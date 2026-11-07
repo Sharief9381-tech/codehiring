@@ -2,8 +2,11 @@
  * POST /api/student/problem-detail
  * Returns problem data. Flow:
  * 1. Check static problem-bank (instant, no AI needed)
- * 2. Check MongoDB cache
- * 3. Generate via Groq/OpenAI, cache in MongoDB, return
+ * 2. Check MongoDB problem_details_v8 (seeded problems — no AI needed)
+ * 3. Generate via AI ONLY for unknown/daily/assessment problems
+ *
+ * After running scripts/seed-all-problems.ts, known problems
+ * (720 TOPIC_QUESTIONS) will always hit tier 1 or 2 — zero AI cost.
  */
 import { NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/auth"
@@ -237,7 +240,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ problem: bankToWire(sp, title, difficulty), fromCache: false, source: "static" })
     }
 
-    // -- 2. MongoDB cache ------------------------------------------------------
+    // -- 2. MongoDB (seeded problems + AI cache) ───────────────────────────────
     const db = await getDatabase()
     const cacheKey = title.toLowerCase().replace(/[^a-z0-9]+/g, "-")
     const cached = await db.collection("problem_details_v8").findOne({ cacheKey })
@@ -249,7 +252,38 @@ export async function POST(req: Request) {
       return NextResponse.json({ problem: cached.problem, fromCache: true, source: "db" })
     }
 
-    // -- 3. AI generation ------------------------------------------------------
+    // -- 3. Known TOPIC_QUESTIONS problem not yet seeded → return stub, NO AI ──
+    // After running scripts/seed-all-problems.ts, this branch is never hit.
+    const isKnownProblem = !!PROBLEM_MAP[body.problemId ?? ""]
+    if (isKnownProblem) {
+      // Return a loading stub — student sees the problem title and can try tomorrow
+      // or admin can re-run seed-all-problems to fill it in.
+      const stub = {
+        title, difficulty, badge: difficulty,
+        desc: `**${title}** — Problem data is being prepared. Please check back shortly or try a different problem.`,
+        inputFormat: "This problem is being indexed. Try again in a few minutes.",
+        outputFormat: "Print the answer on a single line.",
+        constraints: [],
+        examples: [],
+        starters: {
+          Python:     "# Problem is being indexed. Try again shortly.\n",
+          JavaScript: "// Problem is being indexed. Try again shortly.\n",
+          TypeScript: "// Problem is being indexed. Try again shortly.\n",
+          Java:       "public class Main { public static void main(String[] args) { /* Try again shortly */ } }",
+          "C++":      "#include<bits/stdc++.h>\nusing namespace std;\nint main(){ return 0; }",
+        },
+        stdin1: "", expected1: "", public1: true,
+        stdin2: "", expected2: "", public2: false,
+        stdin3: "", expected3: "", public3: false,
+        stdin4: "", expected4: "", public4: false,
+        stdin5: "", expected5: "", public5: false,
+        static: false,
+        notSeededYet: true,
+      }
+      return NextResponse.json({ problem: stub, fromCache: false, source: "pending" })
+    }
+
+    // -- 4. AI generation — ONLY for daily/assessment/unknown problems ──────────
     const aiData = await generateProblem(title, difficulty)
 
     if (!aiData) {
