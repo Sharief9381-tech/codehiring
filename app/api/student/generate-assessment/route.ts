@@ -21,7 +21,7 @@ import { NextResponse }              from "next/server"
 import { ALL_COMPANIES }             from "@/lib/companies-data"
 import { getCompanyPatternSections } from "@/lib/rag/pattern-search"
 import { getStaticQuestions, isStaticSection } from "@/lib/question-gen/static-service"
-import { generateQuestions }         from "@/lib/question-gen"
+import { getCodingProblems }         from "@/lib/question-gen/coding-static-service"
 
 // ── Exact test formats per company (sections + question counts) ───────────────
 // Based on real exam patterns from FALLBACK_PATTERNS in company-pattern.ts
@@ -298,31 +298,21 @@ export async function POST(req: Request) {
       })
     }
 
-    // ── Coding sections: use AI via QGen pipeline ────────────────────────────
-    const SECTION_NAMES: Record<string, string> = {
-      "basic-coding":    "Basic Coding",
-      "advanced-coding": "Advanced Coding",
-      "coding":          "Coding",
-    }
-
-    const result = await generateQuestions({
+    // ── Coding sections: serve from static problem banks (NO AI) ────────────
+    const problems = await getCodingProblems({
       company,
-      companyName,
       section,
-      sectionName: SECTION_NAMES[section] ?? section,
       count,
       difficulty,
       topics,
-      liveTopics,
     })
 
     return NextResponse.json({
-      questions: result.questions,
-      company:   result.company,
-      section:   result.section,
-      source:    result.source,
-      model:     result.model,
-      count:     result.questions.length,
+      questions: problems,
+      company:   companyName,
+      section:   section,
+      source:    "static_coding_bank",
+      count:     problems.length,
     })
 
   } catch (err: any) {
