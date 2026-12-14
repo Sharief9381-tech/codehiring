@@ -15290,20 +15290,13 @@ const STDIN_BANK: Record<string, any> = {
 
 } // end STDIN_BANK
 
-// Merge STDIN_BANK into PROBLEM_BANK at runtime
-Object.assign(PROBLEM_BANK, STDIN_BANK)
 
 
-
-// -----------------------------------------------------------------------------
-// Lookup helper - returns problem by title (case-insensitive)
-// -----------------------------------------------------------------------------
-export function getProblem(title: string): StaticProblem | null {
-  const exact = PROBLEM_BANK[title]
-  if (exact) return exact
+// ── Lookup helper (uses unified bank) ────────────────────────────────────────
+export function getProblem(title: string): CodingProblem | null {
+  const all = ALL_CODING_PROBLEMS()
   const lower = title.toLowerCase()
-  const found = Object.values(PROBLEM_BANK).find(p => p.title.toLowerCase() === lower)
-  return found ?? null
+  return all.find(p => p.title.toLowerCase() === lower) ?? null
 }
 
 // ── Build unified array (deduplicated by title) ───────────────────────────────
@@ -15335,6 +15328,7 @@ function buildAll(): CodingProblem[] {
   for (const [k, p] of Object.entries(_IT_SERVICES_PROBLEMS)) add(k, p)
   for (const [k, p] of Object.entries(_FINTECH_PROBLEMS))  add(k, p)
   for (const [k, p] of Object.entries(_GENERAL_PROBLEMS))  add(k, p)
+  for (const [k, p] of Object.entries(STDIN_BANK))         add(k, p)
 
   return result
 }
