@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth"
 const GEMINI_URL  = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
 const OPENAI_URL  = "https://api.openai.com/v1/chat/completions"
 const GROQ_URL    = "https://api.groq.com/openai/v1/chat/completions"
-const GROQ_MODEL  = "llama-3.1-8b-instant"
+const GROQ_MODEL  = "openai/gpt-oss-20b"
 
 // ── Multi-provider AI caller — Gemini → OpenAI → Groq ────────────────────────
 async function callAI(
@@ -77,7 +77,9 @@ async function callAI(
       })
       if (r.ok) {
         const d = await r.json()
-        return d.choices?.[0]?.message?.content?.trim() ?? ""
+        const msg = d.choices?.[0]?.message ?? {}
+        // gpt-oss-* reasoning models return answer in msg.reasoning when msg.content is empty
+        return (msg.content?.trim() || msg.reasoning?.trim() || "")
       }
     } catch {}
   }

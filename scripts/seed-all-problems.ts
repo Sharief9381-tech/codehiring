@@ -31,7 +31,7 @@ const getArg = (flag: string, def: string = "") => {
 const DRY_RUN   = args.includes("--dry-run")
 const START     = parseInt(getArg("--start", "0"), 10)
 const TOPIC_FILTER = getArg("--topic", "").toLowerCase()
-const DELAY_MS  = 800   // ms between AI calls to avoid rate limits
+const DELAY_MS  = 300   // ms between AI calls (Groq is fast)
 
 // ── All problems flat ─────────────────────────────────────────────────────────
 const ALL_PROBLEMS = TOPIC_QUESTIONS.flatMap(t =>
@@ -84,6 +84,65 @@ Return ONLY valid JSON (no markdown, no text before/after):
 async function callAI(title: string, difficulty: string, topic: string): Promise<any | null> {
   const prompt = buildPrompt(title, difficulty, topic)
 
+  const fixStarters = (parsed: any) => {
+    for (const k of ["pythonStarter","jsStarter","tsStarter","javaStarter","cppStarter"]) {
+      if (typeof parsed[k] === "string") {
+        parsed[k] = parsed[k].replace(/\\n/g, "\n").replace(/\\t/g, "  ")
+      }
+    }
+    return parsed
+  }
+
+  const parseJSON = (raw: string) => {
+    raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim()
+    if (raw.length < 100) return null
+    return fixStarters(JSON.parse(raw))
+  }
+
+  // ── 1. Groq (fastest, no daily rate limit) ────────────────────────────────
+  if (process.env.GROQ_API_KEY) {
+    for (const model of ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]) {
+      try {
+        const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+          body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature: 0.1, max_tokens: 1800 }),
+          signal: AbortSignal.timeout(30000),
+        })
+        if (r.ok) {
+          const d = await r.json()
+          const msg = d.choices?.[0]?.message ?? {}
+          // gpt-oss-* reasoning models: answer is in msg.reasoning when msg.content is empty
+          const raw = (msg.content?.trim() || msg.reasoning?.trim() || "")
+          const parsed = parseJSON(raw)
+          if (parsed) return parsed
+        } else if (r.status === 429) {
+          await new Promise(res => setTimeout(res, 5000))
+          continue
+        }
+      } catch { continue }
+    }
+  }
+
+  // ── 2. OpenAI fallback ────────────────────────────────────────────────────
+  if (process.env.OPENAI_API_KEY) {
+    try {
+      const r = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+        body: JSON.stringify({ model: "gpt-4o-mini", messages: [{ role: "user", content: prompt }], temperature: 0.1, max_tokens: 1800 }),
+        signal: AbortSignal.timeout(30000),
+      })
+      if (r.ok) {
+        const d = await r.json()
+        const raw = d.choices?.[0]?.message?.content?.trim() ?? ""
+        const parsed = parseJSON(raw)
+        if (parsed) return parsed
+      }
+    } catch {}
+  }
+
+  // ── 3. Gemini (last resort — may be rate-limited) ─────────────────────────
   const geminiKeys = [
     process.env.GEMINI_API_KEY_4,
     process.env.GEMINI_API_KEY_3,
@@ -91,7 +150,6 @@ async function callAI(title: string, difficulty: string, topic: string): Promise
     process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY,
   ].filter(Boolean) as string[]
 
-  // Try Gemini keys
   for (const key of geminiKeys) {
     try {
       const r = await fetch(`${GEMINI_URL}?key=${key}`, {
@@ -105,59 +163,14 @@ async function callAI(title: string, difficulty: string, topic: string): Promise
       })
       if (r.ok) {
         const d = await r.json()
-        let raw = d.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? ""
-        raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim()
-        if (raw.length > 100) {
-          const parsed = JSON.parse(raw)
-          // Fix escaped newlines in starters
-          for (const k of ["pythonStarter","jsStarter","tsStarter","javaStarter","cppStarter"]) {
-            if (typeof parsed[k] === "string") {
-              parsed[k] = parsed[k].replace(/\\n/g, "\n").replace(/\\t/g, "  ")
-            }
-          }
-          return parsed
-        }
+        const raw = d.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? ""
+        const parsed = parseJSON(raw)
+        if (parsed) return parsed
       } else if (r.status === 429 || r.status === 403) {
-        await new Promise(r => setTimeout(r, 15000)) // wait 15s on rate limit
+        await new Promise(res => setTimeout(res, 15000))
         continue
       }
     } catch { continue }
-  }
-
-  // OpenAI fallback
-  if (process.env.OPENAI_API_KEY) {
-    try {
-      const r = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-        body: JSON.stringify({ model: "gpt-4o-mini", messages: [{ role: "user", content: prompt }], temperature: 0.1, max_tokens: 1800 }),
-        signal: AbortSignal.timeout(30000),
-      })
-      if (r.ok) {
-        const d = await r.json()
-        let raw = d.choices?.[0]?.message?.content?.trim() ?? ""
-        raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim()
-        if (raw.length > 100) return JSON.parse(raw)
-      }
-    } catch {}
-  }
-
-  // Groq fallback
-  if (process.env.GROQ_API_KEY) {
-    try {
-      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
-        body: JSON.stringify({ model: "llama-3.1-8b-instant", messages: [{ role: "user", content: prompt }], temperature: 0.1, max_tokens: 1800 }),
-        signal: AbortSignal.timeout(30000),
-      })
-      if (r.ok) {
-        const d = await r.json()
-        let raw = d.choices?.[0]?.message?.content?.trim() ?? ""
-        raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim()
-        if (raw.length > 100) return JSON.parse(raw)
-      }
-    } catch {}
   }
 
   return null

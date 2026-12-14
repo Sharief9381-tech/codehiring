@@ -73,7 +73,7 @@ async function callAI(systemPrompt: string, userPrompt: string): Promise<string>
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
         body: JSON.stringify({
-          model: "llama-3.1-8b-instant",
+          model: "openai/gpt-oss-20b",
           messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
           temperature: 0.3, max_tokens: 1000,
         }),
@@ -81,7 +81,9 @@ async function callAI(systemPrompt: string, userPrompt: string): Promise<string>
       })
       if (r.ok) {
         const d = await r.json()
-        return d.choices?.[0]?.message?.content?.trim() ?? ""
+        const msg = d.choices?.[0]?.message ?? {}
+        // gpt-oss-* reasoning models return answer in msg.reasoning when msg.content is empty
+        return (msg.content?.trim() || msg.reasoning?.trim() || "")
       }
     } catch {}
   }

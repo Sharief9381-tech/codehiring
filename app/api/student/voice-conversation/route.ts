@@ -97,12 +97,14 @@ async function callAI(history: any[], userText: string): Promise<string> {
       const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
-        body: JSON.stringify({ model: "llama-3.1-8b-instant", messages, temperature: 0.85, max_tokens: 200 }),
+        body: JSON.stringify({ model: "openai/gpt-oss-20b", messages, temperature: 0.85, max_tokens: 200 }),
         signal: AbortSignal.timeout(25000),
       })
       if (r.ok) {
         const d = await r.json()
-        return d.choices?.[0]?.message?.content?.trim() ?? ""
+        const msg = d.choices?.[0]?.message ?? {}
+        // gpt-oss-* reasoning models return answer in msg.reasoning when msg.content is empty
+        return (msg.content?.trim() || msg.reasoning?.trim() || "")
       }
     } catch {}
   }

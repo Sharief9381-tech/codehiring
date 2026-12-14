@@ -69,7 +69,7 @@ All stdin values must be plain numbers only.`
 
   const stripThink = (s: string) => s.replace(/<think>[\s\S]*?<\/think>/gi, "").trim()
 
-  // Standard OpenAI-compatible call
+  // Standard OpenAI-compatible call — also handles Groq reasoning models (content is in msg.reasoning)
   const callOpenAI = async (key: string, url: string, model: string) => {
     const r = await fetch(url, {
       method: "POST",
@@ -79,7 +79,9 @@ All stdin values must be plain numbers only.`
     })
     if (!r.ok) throw new Error("HTTP " + r.status)
     const d = await r.json()
-    let raw = stripThink(d.choices?.[0]?.message?.content?.trim() ?? "")
+    const msg = d.choices?.[0]?.message ?? {}
+    // gpt-oss-* reasoning models return answer in msg.reasoning when msg.content is empty
+    let raw = stripThink((msg.content?.trim() || msg.reasoning?.trim() || ""))
     raw = raw.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "").trim()
     return parseResult(raw)
   }
@@ -87,7 +89,7 @@ All stdin values must be plain numbers only.`
   // Gemini call
   const callGemini = async (key: string) => {
     const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${key}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${key}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -141,7 +143,7 @@ All stdin values must be plain numbers only.`
   }
   if (groqKey) {
     try {
-      const result = await callOpenAI(groqKey, "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-20b")
+      const result = await callOpenAI(groqKey, "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-120b")
       console.log("[problem-detail] Groq succeeded for:", title)
       return result
     } catch (e) {

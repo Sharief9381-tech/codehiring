@@ -265,15 +265,15 @@ export function AnalyticsDashboard({ student }: Props) {
         <div className="flex items-center gap-2 flex-wrap shrink-0">
           <Link href="/student/prep?path=aptitude"
             className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold transition-colors whitespace-nowrap">
-            Practise Aptitude
+            Practice Aptitude
           </Link>
           <Link href="/student/prep?path=coding"
             className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors whitespace-nowrap">
-            Practise Coding
+            Practice Coding
           </Link>
           <Link href="/student/prep?path=communication"
             className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-semibold transition-colors whitespace-nowrap">
-            Practise Verbal
+            Practice Verbal
           </Link>
         </div>
       </div>

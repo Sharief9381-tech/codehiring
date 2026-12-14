@@ -23,6 +23,15 @@ export interface LLMResponse {
 
 const stripThink = (s: string) => s.replace(/<think>[\s\S]*?<\/think>/gi, "").trim()
 
+/** Groq reasoning models return answer in `reasoning`, not `content` */
+function extractGroqText(d: any): string {
+  const msg = d.choices?.[0]?.message ?? {}
+  const content = (msg.content ?? "").trim()
+  if (content.length > 0) return content
+  // gpt-oss-* reasoning models put the answer in msg.reasoning
+  return stripThink((msg.reasoning ?? "").trim())
+}
+
 async function callGeminiModel(
   url: string,
   messages: { role: string; content: string }[],
@@ -162,7 +171,7 @@ export async function callLLM(
       })
       if (res.ok) {
         const d = await res.json()
-        const text = stripThink(d.choices?.[0]?.message?.content?.trim() ?? "")
+        const text = extractGroqText(d)
         if (text.length > 20) return { content: text, model: "openai/gpt-oss-20b" }
       }
     } catch {}

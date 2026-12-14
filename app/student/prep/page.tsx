@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
@@ -2004,7 +2004,7 @@ export default function PrepHubPage() {
                     points: ["Synonyms: choose the word closest in meaning","Antonyms: choose the word opposite in meaning","One-word substitution: match the definition exactly","Use prefix/suffix clues (mis-, un-, -tion, -ous)","Eliminate clearly wrong options using process of elimination"],
                   },
                 }
-                const guide = commGuide[t.id] || { emoji: t.icon || "📖", points: ["Review key concepts","Practise with MCQs","Focus on accuracy"] }
+                const guide = commGuide[t.id] || { emoji: t.icon || "📖", points: ["Review key concepts","Practice with MCQs","Focus on accuracy"] }
                 return (
                   <div key={t.id} className="group rounded-2xl border overflow-hidden transition-all duration-200 hover:shadow-lg hover:shadow-black/10 dark:hover:shadow-black/30 bg-card"
                     style={{ borderColor: `${t.color || pathMeta.color}25` }}>
