@@ -261,10 +261,21 @@ export function AnalyticsDashboard({ student }: Props) {
               : "Complete company assessments to see topic strengths."}
           </p>
         </div>
-        <Link href={weakest?.link ?? "/student/prep"}
-          className="shrink-0 px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors whitespace-nowrap">
-          {weakest ? `Practise ${weakest.label}` : "Start Prep"}
-        </Link>
+        {/* Three practice buttons — Aptitude, Coding, Verbal */}
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <Link href="/student/prep?path=aptitude"
+            className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold transition-colors whitespace-nowrap">
+            Practise Aptitude
+          </Link>
+          <Link href="/student/prep?path=coding"
+            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors whitespace-nowrap">
+            Practise Coding
+          </Link>
+          <Link href="/student/prep?path=communication"
+            className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-semibold transition-colors whitespace-nowrap">
+            Practise Verbal
+          </Link>
+        </div>
       </div>
 
       {/* ── 4 stat cards ────────────────────────────────────────────────────── */}
