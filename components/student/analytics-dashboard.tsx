@@ -263,17 +263,20 @@ export function AnalyticsDashboard({ student }: Props) {
         </div>
         {/* Three practice buttons — Aptitude, Coding, Verbal */}
         <div className="flex items-center gap-2 flex-wrap shrink-0">
-          <Link href="/student/prep?path=aptitude"
-            className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold transition-colors whitespace-nowrap">
-            Practice Aptitude
+          <Link href="/student/prep?track=aptitude"
+            style={{ background: "#f59e0b" }}
+            className="px-4 py-2 rounded-lg hover:opacity-90 text-white text-sm font-semibold transition-all whitespace-nowrap shadow-sm">
+            🧮 Practice Aptitude
           </Link>
-          <Link href="/student/prep?path=coding"
-            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors whitespace-nowrap">
-            Practice Coding
+          <Link href="/student/prep?track=coding"
+            style={{ background: "#3b82f6" }}
+            className="px-4 py-2 rounded-lg hover:opacity-90 text-white text-sm font-semibold transition-all whitespace-nowrap shadow-sm">
+            💻 Practice Coding
           </Link>
-          <Link href="/student/prep?path=communication"
-            className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-semibold transition-colors whitespace-nowrap">
-            Practice Verbal
+          <Link href="/student/prep?track=communication"
+            style={{ background: "#10b981" }}
+            className="px-4 py-2 rounded-lg hover:opacity-90 text-white text-sm font-semibold transition-all whitespace-nowrap shadow-sm">
+            🎤 Practice Verbal
           </Link>
         </div>
       </div>
