@@ -229,7 +229,7 @@ Return ONLY valid JSON:
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
+        model: "openai/gpt-oss-120b",
         messages: [{ role: "user", content: prompt }],
         temperature: 0.6,
         max_tokens: 4000,
@@ -241,7 +241,10 @@ Return ONLY valid JSON:
     }
 
     const data = await res.json()
-    const raw = data.choices?.[0]?.message?.content?.trim() ?? ""
+    const msg = data.choices?.[0]?.message ?? {}
+    // gpt-oss-* reasoning models return answer in msg.reasoning when msg.content is empty
+    const rawText = (msg.content?.trim() || msg.reasoning?.trim() || "")
+    const raw = rawText
     const json = raw.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "").trim()
 
     try {
@@ -302,23 +305,29 @@ function buildFallbackReport({ company, companyName, overallScore, readiness, me
     overallScore,
     companyBenchmark: meta.benchmark,
     readinessScore: readiness,
-    readinessLabel: readiness >= 91 ? "Highly Ready" : readiness >= 76 ? "Ready" : readiness >= 61 ? "Moderately Ready" : readiness >= 41 ? "Needs Improvement" : "Not Ready",
-    benchmarkStatus: above ? "Above Benchmark" : overallScore === meta.benchmark ? "At Benchmark" : "Below Benchmark",
-    selectionProbability: { overall: prob },
+    readinessLabel: overallScore >= 85 ? "Shortlisted" : readiness >= 91 ? "Highly Ready" : readiness >= 76 ? "Ready" : readiness >= 61 ? "Moderately Ready" : readiness >= 41 ? "Needs Improvement" : "Not Ready",
+    benchmarkStatus: overallScore >= 85 ? "Shortlisted" : above ? "Above Benchmark" : overallScore === meta.benchmark ? "At Benchmark" : "Below Benchmark",
+    selectionProbability: { overall: overallScore >= 85 ? Math.max(prob, 85) : prob },
     sectionAnalysis,
     hrReport: {
-      candidateSummary: `Candidate demonstrated ${above ? "above average" : "below average"} performance in ${companyName || company} simulation.`,
+      candidateSummary: overallScore >= 85
+        ? `Candidate demonstrated excellent performance in ${companyName || company} simulation and meets the selection threshold.`
+        : `Candidate demonstrated ${above ? "above average" : "below average"} performance in ${companyName || company} simulation.`,
       strengths: ["Completed all sections", "Consistent attempt rate", "Technical awareness"],
-      weaknesses: ["Needs more practice", "Speed improvement required", "Accuracy inconsistency"],
-      riskAreas: ["Time management", "Weak topics need reinforcement"],
+      weaknesses: overallScore >= 85 ? ["Keep practising to maintain score"] : ["Needs more practice", "Speed improvement required", "Accuracy inconsistency"],
+      riskAreas: overallScore >= 85 ? ["Maintain consistency in future rounds"] : ["Time management", "Weak topics need reinforcement"],
       behaviorIndicators: "Candidate showed consistent engagement throughout the test.",
-      learningAbility: "Moderate - responds well to structured practice.",
-      problemSolvingAbility: above ? "Good - above company benchmark." : "Developing - below company benchmark.",
+      learningAbility: overallScore >= 85 ? "High - exceeds company selection threshold." : "Moderate - responds well to structured practice.",
+      problemSolvingAbility: overallScore >= 85 ? "Excellent - cleared company selection cutoff." : above ? "Good - above company benchmark." : "Developing - below company benchmark.",
       communicationAssessment: hasVerbal ? "Evaluated through verbal section." : "Not evaluated in this simulation.",
       technicalAssessment: `Score of ${overallScore}% against ${meta.benchmark}% benchmark.`,
-      overallImpression: above ? "Candidate shows promise and is worth moving forward." : "Candidate needs targeted improvement before the actual exam.",
-      verdict: above ? "Recommended" : overallScore >= meta.benchmark * 0.7 ? "Borderline" : "Needs Improvement",
-      verdictReason: above ? "Score exceeds company benchmark." : "Score is below company selection cutoff.",
+      overallImpression: overallScore >= 85
+        ? "Candidate cleared the selection threshold (85%). Shortlisted for the next round."
+        : above ? "Candidate shows promise and is worth moving forward." : "Candidate needs targeted improvement before the actual exam.",
+      verdict: overallScore >= 85 ? "Shortlisted" : above ? "Recommended" : overallScore >= meta.benchmark * 0.7 ? "Borderline" : "Needs Improvement",
+      verdictReason: overallScore >= 85
+        ? "Score of " + overallScore + "% meets the 85% selection threshold. Candidate is shortlisted."
+        : above ? "Score exceeds company benchmark." : "Score is below company selection cutoff.",
     },
     crackTheCompany: {
       whyMayFail: ["Below benchmark in key sections", "Needs more mock practice", "Speed may be an issue"],

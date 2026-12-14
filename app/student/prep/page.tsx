@@ -1594,6 +1594,24 @@ function CompanyAssessmentGrid({ onSelect, onBack }: { onSelect: (c: any) => voi
   const [companyFilter, setCompanyFilter]   = useState<string>("All")
   const [roleFilter, setRoleFilter]         = useState<string>("All")
   const [search, setSearch]                 = useState("")
+  // Best scores per company from assessment history
+  const [bestScores, setBestScores]         = useState<Record<string, number>>({})
+
+  // Load best scores on mount
+  useEffect(() => {
+    fetch("/api/student/assessment-history", { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (!d?.history) return
+        const bests: Record<string, number> = {}
+        for (const a of d.history) {
+          const co = a.company
+          if (!bests[co] || a.overallScore > bests[co]) bests[co] = a.overallScore
+        }
+        setBestScores(bests)
+      })
+      .catch(() => {})
+  }, [])
 
   const categories = ["All", "IT Services", "Product", "Consulting", "BFSI", "Core Engg", "Telecom", "Analytics", "Pharma", "FMCG", "EV/Auto", "Defence"]
   const allRoles = ["All", ...Array.from(new Set(ALL_COMPANIES.flatMap(c => (c as any).roles ?? [])))]
@@ -1698,22 +1716,35 @@ function CompanyAssessmentGrid({ onSelect, onBack }: { onSelect: (c: any) => voi
             const diffColor = (c as any).difficulty === "Easy" ? "#10b981"
               : (c as any).difficulty === "Hard" || (c as any).difficulty === "Very Hard" ? "#ef4444"
               : "#f59e0b"
+            const best      = bestScores[c.id]
+            const completed = best !== undefined && best >= 85
             return (
               <div key={c.id}
-                className="group rounded-2xl border border-border bg-card hover:border-primary/30 hover:shadow-xl transition-all overflow-hidden flex flex-col cursor-pointer"
+                className={`group rounded-2xl border bg-card hover:shadow-xl transition-all overflow-hidden flex flex-col cursor-pointer ${completed ? "border-emerald-400/60 dark:border-emerald-500/50 ring-1 ring-emerald-400/30" : "border-border hover:border-primary/30"}`}
                 onClick={() => onSelect(c)}>
                 {/* Logo area */}
-                <div className="flex items-center justify-center h-32 border-b border-border/60"
+                <div className="relative flex items-center justify-center h-32 border-b border-border/60"
                   style={{ background: `${c.color}10` }}>
                   <div className="flex h-20 w-20 items-center justify-center rounded-2xl text-3xl font-black text-white shadow-lg"
                     style={{ background: `linear-gradient(135deg,${c.color},${c.color}cc)` }}>
                     {(c as any).logo ?? c.abbr}
                   </div>
+                  {/* Completed badge */}
+                  {completed && (
+                    <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold shadow">
+                      ✓ Cleared
+                    </div>
+                  )}
+                  {/* Best score (if attempted but not cleared) */}
+                  {!completed && best !== undefined && (
+                    <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow">
+                      Best: {best}%
+                    </div>
+                  )}
                 </div>
 
                 {/* Info */}
                 <div className="p-4 flex-1 flex flex-col">
-                  {/* Role - first role in list */}
                   <p className="text-sm font-bold text-foreground group-hover:text-primary transition-colors mb-0.5">
                     {((c as any).roles ?? ["Software Engineer"])[0]}
                   </p>
@@ -1733,11 +1764,11 @@ function CompanyAssessmentGrid({ onSelect, onBack }: { onSelect: (c: any) => voi
                     </span>
                   </div>
 
-                  {/* Start Test button */}
+                  {/* Start/Retake button */}
                   <button
-                    className="mt-auto w-full h-9 rounded-xl border border-border text-sm font-semibold text-foreground hover:bg-primary hover:text-white hover:border-primary transition-all"
+                    className={`mt-auto w-full h-9 rounded-xl border text-sm font-semibold transition-all ${completed ? "border-emerald-400/50 text-emerald-600 hover:bg-emerald-500 hover:text-white hover:border-emerald-500 dark:text-emerald-400" : "border-border text-foreground hover:bg-primary hover:text-white hover:border-primary"}`}
                     onClick={(e) => { e.stopPropagation(); onSelect(c) }}>
-                    Start Test
+                    {completed ? "Retake Test" : best !== undefined ? "Try Again" : "Start Test"}
                   </button>
                 </div>
               </div>
