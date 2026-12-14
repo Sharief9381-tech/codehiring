@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation"
-import { DashboardHeader } from "@/components/dashboard/header"
 import { AnalyticsDashboard } from "@/components/student/analytics-dashboard"
 import { getCurrentUser } from "@/lib/auth"
 import { UserModel } from "@/lib/models/user"
@@ -15,14 +14,8 @@ export default async function AnalyticsPage() {
   if (!student) redirect("/login")
 
   return (
-    <div className="flex flex-col">
-      <DashboardHeader
-        title="Analytics"
-        description="Detailed insights into your coding progress and performance"
-      />
-      <div className="flex-1 p-4 md:p-6 max-w-screen-2xl mx-auto w-full">
-        <AnalyticsDashboard student={serializeUser(student) as any} />
-      </div>
+    <div className="flex-1 p-4 md:p-6 w-full overflow-y-auto">
+      <AnalyticsDashboard student={serializeUser(student) as any} />
     </div>
   )
 }
