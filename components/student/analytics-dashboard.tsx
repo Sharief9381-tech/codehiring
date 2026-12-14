@@ -264,18 +264,15 @@ export function AnalyticsDashboard({ student }: Props) {
         {/* Three practice buttons — Aptitude, Coding, Verbal */}
         <div className="flex items-center gap-2 flex-wrap shrink-0">
           <Link href="/student/prep?track=aptitude"
-            style={{ background: "#f59e0b" }}
-            className="px-4 py-2 rounded-lg hover:opacity-90 text-white text-sm font-semibold transition-all whitespace-nowrap shadow-sm">
+            className="px-4 py-2 rounded-lg border border-indigo-300 dark:border-indigo-600 text-indigo-700 dark:text-indigo-300 bg-white/60 dark:bg-white/5 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 text-sm font-semibold transition-all whitespace-nowrap">
             🧮 Practice Aptitude
           </Link>
           <Link href="/student/prep?track=coding"
-            style={{ background: "#3b82f6" }}
-            className="px-4 py-2 rounded-lg hover:opacity-90 text-white text-sm font-semibold transition-all whitespace-nowrap shadow-sm">
+            className="px-4 py-2 rounded-lg border border-indigo-300 dark:border-indigo-600 text-indigo-700 dark:text-indigo-300 bg-white/60 dark:bg-white/5 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 text-sm font-semibold transition-all whitespace-nowrap">
             💻 Practice Coding
           </Link>
           <Link href="/student/prep?track=communication"
-            style={{ background: "#10b981" }}
-            className="px-4 py-2 rounded-lg hover:opacity-90 text-white text-sm font-semibold transition-all whitespace-nowrap shadow-sm">
+            className="px-4 py-2 rounded-lg border border-indigo-300 dark:border-indigo-600 text-indigo-700 dark:text-indigo-300 bg-white/60 dark:bg-white/5 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 text-sm font-semibold transition-all whitespace-nowrap">
             🎤 Practice Verbal
           </Link>
         </div>
