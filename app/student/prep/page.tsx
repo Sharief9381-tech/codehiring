@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import dynamic from "next/dynamic"
 import {
   Brain, Code2, BookOpen, Building2, ChevronRight, ArrowLeft,
@@ -1791,8 +1791,9 @@ export default function PrepHubPage() {
   const [aptDifficulty, setAptDifficulty] = useState<"Medium+Hard"|"Medium"|"Hard"|"Easy">("Medium+Hard")
   const [showPracticeMenu, setShowPracticeMenu] = useState(false)
   const [studentYear, setStudentYear] = useState<number | null>(null)
-  const [fromPractice, setFromPractice] = useState(false)  // came from Practice flyout
+  const [fromPractice, setFromPractice] = useState(false)
   const router = useRouter()
+  const searchParams = useSearchParams()
   // Role filter states for company grid
   const [roleSearch, setRoleSearch]       = useState("")
   const [roleCategory, setRoleCategory]   = useState("All")
@@ -1815,27 +1816,25 @@ export default function PrepHubPage() {
       .catch(() => {})
   }, [])
 
-  // Open Smart Resume overlay if navigated here with #smart-resume hash
+  // Auto-open track from ?track= param or /student/practice/{track} path
   useEffect(() => {
     if (typeof window !== "undefined" && window.location.hash === "#smart-resume") {
       router.push("/student/resume-analyzer")
       window.history.replaceState(null, "", window.location.pathname)
     }
-    // Auto-open track if ?track= param is present OR if navigated to /student/practice/{track}
-    const urlParams = new URLSearchParams(window.location.search)
-    const trackFromParam = urlParams.get("track")
+    // Use searchParams hook (reactive to URL changes) + fallback to window.location
+    const trackFromParam = searchParams?.get("track") ?? new URLSearchParams(window.location.search).get("track")
     const pathnameTrack = window.location.pathname.match(/\/student\/practice\/(aptitude|coding|communication)/)?.[1]
     const track = pathnameTrack || trackFromParam
     if (track === "aptitude" || track === "coding" || track === "communication") {
       setActivePath(track as Path)
       setSubView("topics")
       setFromPractice(true)
-      // Only strip query param if it came from ?track=, not from pathname
       if (trackFromParam && !pathnameTrack) {
         window.history.replaceState(null, "", window.location.pathname)
       }
     }
-  }, [])
+  }, [searchParams])
 
   // Lock body scroll when any overlay is open — nothing to lock now
   useEffect(() => {
