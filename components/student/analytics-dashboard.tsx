@@ -163,13 +163,31 @@ export function AnalyticsDashboard({ student }: Props) {
     }
   }
   const TOPIC_LABELS: Record<string, string> = {
-    quantitative:"Quantitative", "advanced-aptitude":"Logical Reasoning",
-    verbal:"Verbal Ability", "basic-coding":"Basic Coding", "advanced-coding":"Advanced Coding",
+    quantitative:       "Quantitative Aptitude",
+    "advanced-aptitude":"Logical Reasoning",
+    verbal:             "Verbal Ability",
+    "basic-coding":     "Basic Coding",
+    "advanced-coding":  "Advanced Coding",
+    logical:            "Logical Reasoning",
+    coding:             "Coding",
   }
+
+  // Which prep path/section to link to per topic
+  const TOPIC_LINKS: Record<string, string> = {
+    quantitative:        "/student/prep?path=aptitude&topic=quantitative",
+    "advanced-aptitude": "/student/prep?path=aptitude&topic=logical",
+    verbal:              "/student/prep?path=communication",
+    "basic-coding":      "/student/prep?path=coding",
+    "advanced-coding":   "/student/prep?path=coding",
+    logical:             "/student/prep?path=aptitude&topic=logical",
+    coding:              "/student/prep?path=coding",
+  }
+
   const topics = Object.entries(topicMap).map(([k,v]) => ({
-    key: k, label: TOPIC_LABELS[k]??k,
-    pct: Math.round(v.reduce((a,b)=>a+b,0)/v.length),
-  })).sort((a,b)=>b.pct-a.pct)
+    key: k, label: TOPIC_LABELS[k] ?? k,
+    pct: Math.round(v.reduce((a,b) => a+b, 0) / v.length),
+    link: TOPIC_LINKS[k] ?? "/student/prep",
+  })).sort((a,b) => b.pct - a.pct)
   const weakest = topics[topics.length-1]
 
   // Platform difficulty
@@ -243,7 +261,7 @@ export function AnalyticsDashboard({ student }: Props) {
               : "Complete company assessments to see topic strengths."}
           </p>
         </div>
-        <Link href="/student/prep"
+        <Link href={weakest?.link ?? "/student/prep"}
           className="shrink-0 px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors whitespace-nowrap">
           {weakest ? `Practise ${weakest.label}` : "Start Prep"}
         </Link>
