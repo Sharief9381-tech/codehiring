@@ -136,7 +136,6 @@ export class PlatformSyncService {
     // Sync all linked platforms (both predefined and custom)
     for (const [platformId, platformData] of Object.entries(student.linkedPlatforms || {})) {
       const pd = platformData as any
-      if (!pd?.username) continue
 
       try {
         const platformKey = platformId.toLowerCase()
@@ -145,15 +144,33 @@ export class PlatformSyncService {
           ? predefinedPlatforms.geeksforgeeks
           : predefinedPlatforms[platformKey as keyof typeof predefinedPlatforms]
 
-        const rawUsername = String(pd.username || '').trim()
-        const urlPattern = /^https?:\/\//i
-        const usernameLooksLikeUrl = urlPattern.test(rawUsername)
-        const allowedHost = /^(?:https?:\/\/)?(?:www\.)?(?:leetcode\.com|codeforces\.com|github\.com|codechef\.com|hackerrank\.com|hackerearth\.com|geeksforgeeks\.org|atcoder\.jp|spoj\.com|kattis\.com|topcoder\.com|interviewbit\.com|cses\.fi|codingninjas\.com|exercism\.org|kaggle\.com|onlinejudge\.org)(?:\/|$)/i
-        const isKnownPlatform = Boolean(fetchFunction)
-        if (!rawUsername || (usernameLooksLikeUrl && isKnownPlatform && !allowedHost.test(rawUsername))) {
-          const error = 'Invalid username or unsupported profile URL'
+        const rawUsername = String(pd?.username || (typeof platformData === 'string' ? platformData : '')).trim()
+        const expectedHosts: Record<string, string[]> = {
+          leetcode: ['leetcode.com'], github: ['github.com'], codeforces: ['codeforces.com'],
+          codechef: ['codechef.com'], hackerrank: ['hackerrank.com'], hackerearth: ['hackerearth.com'],
+          geeksforgeeks: ['geeksforgeeks.org'], atcoder: ['atcoder.jp'], spoj: ['spoj.com'],
+          kattis: ['kattis.com'], topcoder: ['topcoder.com'], interviewbit: ['interviewbit.com'],
+          cses: ['cses.fi'], codestudio: ['codingninjas.com', 'naukri.com'],
+          exercism: ['exercism.org'], kaggle: ['kaggle.com'], uva: ['onlinejudge.org'],
+        }
+        const isUrl = /^https?:\/\//i.test(rawUsername)
+        let validProfileInput = rawUsername.length > 0
+        if (isUrl) {
+          try {
+            const parsed = new URL(rawUsername)
+            const hosts = expectedHosts[platformKey]
+            validProfileInput = Boolean(hosts?.some(host => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`)))
+          } catch {
+            validProfileInput = false
+          }
+        } else if (rawUsername.includes('/') || /\s/.test(rawUsername)) {
+          validProfileInput = false
+        }
+        if (!validProfileInput) {
+          const error = rawUsername ? 'Profile URL does not match the selected platform or username is invalid' : 'Username is required'
+          const status = pd?.stats ? 'refresh_failed' : 'not_synced'
           await UserModel.update(userId, {
-            [`linkedPlatforms.${platformId}.syncStatus`]: 'failed',
+            [`linkedPlatforms.${platformId}.syncStatus`]: status,
             [`linkedPlatforms.${platformId}.syncError`]: error,
             [`linkedPlatforms.${platformId}.lastSyncAttempt`]: new Date(),
           })
