@@ -146,7 +146,7 @@ function RecoCard({ title, desc, action, href, timeframe, count }: {
   title: string; desc: string; action: string; href: string; timeframe: string; count?: string;
 }) {
   return (
-    <div className="border border-gray-100 dark:border-gray-800 rounded-xl p-4">
+    <div className="border border-indigo-100 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/20 rounded-2xl p-5 shadow-sm">
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{title}</p>
@@ -366,8 +366,8 @@ export function AnalyticsDashboard({ student }: Props) {
       {/* ── Profile header ───────────────────────────────────────────────────── */}
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl font-black text-gray-900 dark:text-white">{studentName}'s analytics</h1>
-          <p className="text-sm text-gray-400 mt-0.5">Track placement preparation, verified coding activity and the next best practice move.</p>
+          <h1 className="text-3xl font-bold tracking-tight text-gray-950 dark:text-white">{studentName}'s analytics</h1>
+          <p className="text-sm text-gray-400 mt-0.5">A clearer view of your preparation and verified coding activity.</p>
           <div className="flex items-center gap-2 mt-2 flex-wrap">
             {studentCollege&&<span className="text-xs text-gray-500">{studentCollege}</span>}
             {studentCollege&&studentBatch&&<span className="text-gray-300">·</span>}
@@ -392,18 +392,18 @@ export function AnalyticsDashboard({ student }: Props) {
       </div>
 
       {/* ── 4 headline stats ─────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card>
-          <StatBlock label="Assessments completed" value={assessments.length} sub="Across company tracks" change={assessments.length>0?undefined:undefined}/>
+          <StatBlock label="Assessments completed" value={rangeAssessments.length} sub="Attempts in selected period" change={assessments.length>0?undefined:undefined}/>
         </Card>
         <Card>
           <StatBlock label="Avg. assessment accuracy" value={rangeAssessments.length>0?`${avgAccuracy}%`:"—"} sub={`${rangeAssessments.length} attempts in selected period`}/>
         </Card>
         <Card>
-          <StatBlock label="Coding problems solved" value={totalProblems.toLocaleString()} sub="Unique accepted problems"/>
+          <StatBlock label="Coding problems solved" value={totalProblems.toLocaleString()} sub="Connected-platform lifetime total"/>
         </Card>
         <Card>
-          <StatBlock label="Companies cleared" value={clearedCount} sub="85% threshold applied"/>
+          <StatBlock label="Companies cleared" value={clearedCount} sub="Best recorded assessment score ≥85%"/>
         </Card>
       </div>
 
@@ -450,8 +450,8 @@ export function AnalyticsDashboard({ student }: Props) {
         <Card>
           <div className="flex items-center justify-between mb-4">
             <div>
-              <p className="font-bold text-gray-900 dark:text-white">Performance trend</p>
-              <p className="text-xs text-gray-400 mt-0.5">Accepted coding activity over the selected {range === "3m" ? "90 days" : range === "7d" ? "7 days" : "30 days"}. Assessment average uses attempts completed in the same period.</p>
+              <p className="font-bold text-gray-900 dark:text-white">Accepted coding activity</p>
+              <p className="text-xs text-gray-400 mt-0.5">Verified accepted problems recorded over the selected {range === "3m" ? "90 days" : range === "7d" ? "7 days" : "30 days"}.</p>
             </div>
           </div>
           <div className="flex items-end gap-1 h-20 w-full" role="img" aria-label={`Accepted coding activity for the last ${rangeDays} days`}>
@@ -549,7 +549,7 @@ export function AnalyticsDashboard({ student }: Props) {
             <p className="font-bold text-gray-900 dark:text-white">Subject performance</p>
             <p className="text-xs text-gray-400">See where your preparation is compounding and where it needs a reset.</p>
           </div>
-          <div className="grid md:grid-cols-2 gap-3">
+          <div className="grid sm:grid-cols-2 2xl:grid-cols-4 gap-3">
             {pillars.map(p=><PillarAccordion key={p.key} label={p.label} pct={p.pct} attempts={p.attempts} correct={p.correct} icon={p.icon}/>)}
           </div>
         </div>
@@ -562,7 +562,7 @@ export function AnalyticsDashboard({ student }: Props) {
           <Card>
             <div className="flex items-center justify-between mb-4">
               <div>
-                <p className="font-bold text-gray-900 dark:text-white">Topic strengths & weaknesses</p>
+                <p className="font-bold text-gray-900 dark:text-white">Section strengths & improvement areas</p>
                 <p className="text-xs text-gray-400">Classifications only activate after a reliable number of attempts.</p>
               </div>
             </div>
@@ -586,7 +586,7 @@ export function AnalyticsDashboard({ student }: Props) {
           <Card>
             <div className="flex items-center justify-between mb-4">
               <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">Company readiness</p>
-              <p className="text-xs text-gray-400">Cleared means an actual assessment score of 85% or higher.</p>
+              <p className="text-xs text-gray-400">Cleared means a recorded best assessment score of 85% or higher.</p>
             </div>
             {Object.entries(compBests).sort(([,a],[,b])=>b.score-a.score).map(([co,v])=>{
               const abbr=v.name.slice(0,2).toUpperCase()
@@ -635,7 +635,7 @@ export function AnalyticsDashboard({ student }: Props) {
               <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-sm bg-indigo-500"/>More</span>
             </div>
           </div>
-          <ActivityGrid data={activityData}/>
+          <div className="overflow-x-auto pb-2"><ActivityGrid data={activityData}/></div><p className="text-[10px] text-gray-400 mt-3">Dated accepted-problem events returned by connected platforms; empty days indicate no event was returned.</p>
         </Card>
       </div>
 
@@ -646,7 +646,7 @@ export function AnalyticsDashboard({ student }: Props) {
           <p className="font-bold text-gray-900 dark:text-white">AI study advisor</p>
           <p className="text-xs text-gray-400">Recommendations grounded in the performance data available for this profile.</p>
         </div>
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
           {recs.map((r,i)=><RecoCard key={i} {...r}/>)}
         </div>
         <p className="text-[10px] text-gray-300 dark:text-gray-600 mt-4 text-center">CodeHiring analytics · verified skills, clearer preparation</p>
