@@ -191,89 +191,55 @@ function renderList(entries: LeaderboardEntry[], myEmail: string | null) {
   )
 }
 
-function CompareStudents({ entries, myEmail }: { entries: LeaderboardEntry[]; myEmail: string | null }) {
+function CompareStudents() {
   const [isOpen, setIsOpen] = useState(false)
   const [query, setQuery] = useState("")
-  const [selected, setSelected] = useState<LeaderboardEntry | null>(null)
+  const [matches, setMatches] = useState<Array<{ id: string; name: string; college: string; branch: string; graduationYear: number | null }>>([])
+  const [searching, setSearching] = useState(false)
 
-  const matches = query.trim().length >= 2
-    ? entries.filter(entry =>
-        entry.email !== myEmail &&
-        [entry.name, entry.collegeCode, entry.branch, String(entry.graduationYear ?? "")]
-          .some(value => value.toLowerCase().includes(query.trim().toLowerCase()))
-      ).slice(0, 8)
-    : []
-
-  const mine = entries.find(entry => !!myEmail && entry.email === myEmail)
+  useEffect(() => {
+    const value = query.trim()
+    if (value.length < 2) { setMatches([]); return }
+    let active = true
+    const timer = setTimeout(() => {
+      setSearching(true)
+      fetch(`/api/student/compare?q=${encodeURIComponent(value)}`)
+        .then(async response => {
+          const body = await response.json()
+          if (!response.ok) throw new Error(body.error || "Search failed")
+          return body
+        })
+        .then(body => { if (active) setMatches(body.results || []) })
+        .catch(() => { if (active) setMatches([]) })
+        .finally(() => { if (active) setSearching(false) })
+    }, 250)
+    return () => { active = false; clearTimeout(timer) }
+  }, [query])
 
   return (
     <div className="flex flex-col items-start gap-3">
       {!isOpen ? (
-        <button
-          type="button"
-          onClick={() => setIsOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-secondary transition-colors"
-        >
-          <ArrowLeftRight className="h-4 w-4" />
-          Want to compare?
+        <button type="button" onClick={() => setIsOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-secondary transition-colors">
+          <ArrowLeftRight className="h-4 w-4" />Want to compare?
         </button>
       ) : (
         <div className="w-full rounded-xl border border-border bg-card p-4 space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="font-semibold text-foreground">Compare with a student</p>
-              <p className="text-xs text-muted-foreground">Search by name, college, branch or graduation year.</p>
-            </div>
-            <button type="button" onClick={() => { setIsOpen(false); setSelected(null); setQuery("") }} aria-label="Close comparison" className="rounded-md p-2 text-muted-foreground hover:bg-secondary">
-              <X className="h-4 w-4" />
-            </button>
+            <div><p className="font-semibold text-foreground">Choose a student to compare</p><p className="text-xs text-muted-foreground">Search all registered students by name, college, branch or graduation year.</p></div>
+            <button type="button" onClick={() => { setIsOpen(false); setQuery(""); setMatches([]) }} aria-label="Close comparison search" className="rounded-md p-2 text-muted-foreground hover:bg-secondary"><X className="h-4 w-4" /></button>
           </div>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={event => { setQuery(event.target.value); setSelected(null) }}
-              placeholder="Search student name..."
-              className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/40"
-            />
+            <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search student name..." className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/40" />
           </div>
-          {query.trim().length >= 2 && (
-            <div className="divide-y divide-border rounded-lg border border-border">
-              {matches.length ? matches.map(entry => (
-                <button
-                  type="button"
-                  key={entry.email || entry.rank}
-                  onClick={() => setSelected(entry)}
-                  className="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-secondary/60"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-foreground">{entry.name}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{entry.collegeCode || "College not provided"}{entry.branch ? ` · ${entry.branch}` : ""}{entry.graduationYear ? ` · ${entry.graduationYear}` : ""}</span>
-                  </span>
-                  <span className="shrink-0 text-xs font-medium text-primary">Select</span>
-                </button>
-              )) : <p className="p-3 text-sm text-muted-foreground">No matching students found.</p>}
-            </div>
-          )}
-          {selected && (
-            <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-3">
-              <p className="text-sm font-semibold text-foreground">Coding comparison</p>
-              <div className="grid grid-cols-2 gap-3">
-                {[{ label: "You", entry: mine }, { label: selected.name, entry: selected }].map((item, index) => (
-                  <div key={index} className="min-w-0 space-y-1">
-                    <p className="truncate text-xs font-medium text-muted-foreground">{item.label}</p>
-                    <p className="text-xl font-bold text-foreground">{item.entry?.problems ?? "—"}</p>
-                    <p className="text-xs text-muted-foreground">Problems solved</p>
-                    <p className="text-sm font-semibold text-foreground">{item.entry?.contests ?? "—"}</p>
-                    <p className="text-xs text-muted-foreground">Contests</p>
-                    <p className="text-sm font-semibold text-foreground">{item.entry?.platforms.length ?? "—"}</p>
-                    <p className="text-xs text-muted-foreground">Platforms connected</p>
-                  </div>
-                ))}
-              </div>
-              {!mine && <p className="text-xs text-muted-foreground">Your profile statistics are not available in the current leaderboard data.</p>}
-            </div>
-          )}
+          {query.trim().length >= 2 && <div className="divide-y divide-border rounded-lg border border-border">
+            {searching ? <p className="p-3 text-sm text-muted-foreground">Searching students…</p> : matches.length ? matches.map(entry => (
+              <Link key={entry.id} href={`/student/compare/${entry.id}`} className="flex items-center justify-between gap-3 p-3 text-left hover:bg-secondary/60">
+                <span className="min-w-0"><span className="block truncate text-sm font-medium text-foreground">{entry.name}</span><span className="block truncate text-xs text-muted-foreground">{[entry.college, entry.branch, entry.graduationYear].filter(Boolean).join(" · ")}</span></span>
+                <span className="shrink-0 text-xs font-medium text-primary">Compare <ArrowLeftRight className="ml-1 inline h-3 w-3" /></span>
+              </Link>
+            )) : <p className="p-3 text-sm text-muted-foreground">No matching students found.</p>}
+          </div>}
         </div>
       )}
     </div>
