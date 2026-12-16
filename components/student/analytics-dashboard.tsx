@@ -345,10 +345,7 @@ export function AnalyticsDashboard({ student }: Props) {
   if (recs.length === 0) recs.push({ title:"Start your first company assessment", desc:"Take a company simulation to unlock personalized recommendations based on your data.", action:"Start now", href:"/student/prep", timeframe:"Today" })
 
   // Activity heatmap data
-  const activityData = Array.from({length:18*7},(_,i)=>{
-    const val = monthly?.daily?.[i] ?? 0
-    return val
-  })
+  const activityData = Array.from({length:18*7},(_,i)=> monthly?.daily?.[i] ?? 0)
 
   if (loading) return (
     <div className="animate-pulse space-y-4">
@@ -400,7 +397,7 @@ export function AnalyticsDashboard({ student }: Props) {
           <StatBlock label="Avg. assessment accuracy" value={rangeAssessments.length>0?`${avgAccuracy}%`:"—"} sub={`${rangeAssessments.length} attempts in selected period`}/>
         </Card>
         <Card>
-          <StatBlock label="Coding problems solved" value={totalProblems.toLocaleString()} sub="Connected-platform lifetime total"/>
+          <StatBlock label="Coding problems solved" value={totalProblems.toLocaleString()} sub="Platform-reported lifetime totals; may overlap across sites"/>
         </Card>
         <Card>
           <StatBlock label="Companies cleared" value={clearedCount} sub="Best recorded assessment score ≥85%"/>
@@ -468,7 +465,7 @@ export function AnalyticsDashboard({ student }: Props) {
             <span>{range === "7d" ? "7 days ago" : range === "30d" ? "30 days ago" : "90 days ago"}</span>
             <span>Today</span>
           </div>
-          {!monthly?.hasHistoricalData && <p className="text-xs text-gray-400 mt-3">No dated submission history is available from the connected platforms yet.</p>}
+          {!monthly?.hasActivityHistory && <p className="text-xs text-gray-400 mt-3">No dated submission history is available from the connected platforms yet.</p>}
         </Card>
       </div>
 
@@ -611,10 +608,10 @@ export function AnalyticsDashboard({ student }: Props) {
           <div className="flex items-center justify-between mb-4">
             <p className="font-semibold text-gray-800 dark:text-gray-200">Coding telemetry</p>
           </div>
-          <div className="grid grid-cols-3 gap-4 mb-4">
+          <div className="grid grid-cols-3 gap-4 mb-5">
             <div>
               <p className="text-2xl font-black text-gray-900 dark:text-white">{totalProblems.toLocaleString()}</p>
-              <p className="text-xs text-gray-400">Unique solved</p>
+              <p className="text-xs text-gray-400">Problems reported</p>
             </div>
             <div>
               <p className="text-2xl font-black text-gray-900 dark:text-white">{streak}</p>
@@ -623,6 +620,30 @@ export function AnalyticsDashboard({ student }: Props) {
             <div>
               <p className="text-2xl font-black text-gray-900 dark:text-white">{longestStreak}</p>
               <p className="text-xs text-gray-400">Longest streak</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-gray-100 dark:border-gray-800 pt-5">
+            <div>
+              <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-3">LeetCode difficulty breakdown</p>
+              <div className="space-y-3">
+                {(["easy","medium","hard"] as const).map((level) => {
+                  const count = Number(monthly?.difficulty?.[level]) || 0
+                  const total = (Number(monthly?.difficulty?.easy)||0)+(Number(monthly?.difficulty?.medium)||0)+(Number(monthly?.difficulty?.hard)||0)
+                  const color = level === "easy" ? "#10b981" : level === "medium" ? "#f59e0b" : "#ef4444"
+                  return <div key={level}>
+                    <div className="flex justify-between text-xs mb-1"><span className="capitalize text-gray-500">{level}</span><span className="font-semibold text-gray-800 dark:text-gray-200">{count.toLocaleString()}</span></div>
+                    <div className="h-2 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden"><div className="h-full rounded-full" style={{width: total ? `${count/total*100}%` : "0%",background:color}}/></div>
+                  </div>
+                })}
+              </div>
+              <p className="text-[10px] text-gray-400 mt-2">Counts are from the connected LeetCode profile.</p>
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-3">GitHub repository languages</p>
+              {(monthly?.languageData ?? []).length ? <div className="space-y-2">
+                {(monthly.languageData as Array<{language:string;repositories:number}>).map(item=><div key={item.language} className="flex justify-between text-sm"><span className="text-gray-600 dark:text-gray-300">{item.language}</span><span className="font-semibold text-gray-800 dark:text-gray-200">{item.repositories} repos</span></div>)}
+              </div> : <p className="text-xs text-gray-400">Language breakdown is unavailable until repository data is returned by GitHub.</p>}
+              <p className="text-[10px] text-gray-400 mt-2">Based on languages detected in the fetched public repositories, not coding time or proficiency.</p>
             </div>
           </div>
         </Card>
@@ -639,7 +660,7 @@ export function AnalyticsDashboard({ student }: Props) {
               <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-sm bg-indigo-500"/>More</span>
             </div>
           </div>
-          <div className="overflow-x-auto pb-2"><ActivityGrid data={activityData}/></div><p className="text-[10px] text-gray-400 mt-3">Dated accepted-problem events returned by connected platforms; empty days indicate no event was returned.</p>
+          <div className="overflow-x-auto pb-2"><ActivityGrid data={activityData}/></div><p className="text-[10px] text-gray-400 mt-3">Daily platform activity: LeetCode submission counts, Codeforces submissions and GitHub contributions. These are activity events, not a cross-platform unique-solved count.</p>
         </Card>
       </div>
 
