@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, ExternalLink, Github, Linkedin, Loader2, Search, Trophy, Code2, Star, GitBranch, Briefcase, MapPin, GraduationCap } from "lucide-react"
+import { ArrowLeft, Loader2, Search, TrendingUp, Trophy, Code2, Star, GitBranch, CheckCircle2, Minus, ArrowUpRight } from "lucide-react"
 
 type Platform = { id: string; name: string; username: string; url: string | null; stats: Record<string, number | string | boolean>; recentSubmissions: Array<{ title: string; language?: string | null; difficulty?: string | number | null; date?: string | number | null }> }
 type Profile = {
@@ -13,60 +13,40 @@ type Profile = {
   platforms: Platform[]
 }
 type SearchResult = { id: string; name: string; college: string; branch: string; graduationYear: number | null }
+type MetricRow = { label: string; left: number | null; right: number | null; higherIsBetter?: boolean; suffix?: string }
 
-function Metric({ label, value, icon: Icon }: { label: string; value: string | number; icon: any }) {
-  return <div className="rounded-xl border border-border bg-card p-4"><div className="mb-2 flex items-center gap-2 text-muted-foreground"><Icon className="h-4 w-4" /><span className="text-xs">{label}</span></div><p className="text-2xl font-bold text-foreground">{value}</p></div>
+const number = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null
+const format = (value: number | null, suffix = "") => value === null ? "—" : `${value.toLocaleString()}${suffix}`
+
+function MetricComparison({ row, leftName, rightName }: { row: MetricRow; leftName: string; rightName: string }) {
+  const valid = row.left !== null && row.right !== null
+  const leftWins = valid && row.left !== row.right && (row.higherIsBetter === false ? row.left! < row.right! : row.left! > row.right!)
+  const rightWins = valid && row.left !== row.right && !leftWins
+  const max = Math.max(row.left || 0, row.right || 0, 1)
+  return <div className="grid grid-cols-[minmax(0,1fr)_minmax(100px,1.15fr)_minmax(0,1fr)] items-center gap-3 border-b border-border py-4 last:border-0">
+    <div className={`text-right ${leftWins ? "text-emerald-500" : "text-foreground"}`}><p className="text-lg font-bold tabular-nums">{format(row.left,row.suffix)}</p>{leftWins && <span className="text-[10px] font-semibold uppercase tracking-wide">Ahead</span>}</div>
+    <div className="min-w-0 text-center"><p className="text-xs font-medium text-muted-foreground">{row.label}</p><div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-muted"><div className="rounded-full bg-primary" style={{width:`${row.left === null ? 0 : (row.left/max)*50}%`}}/><div className="ml-auto rounded-full bg-sky-500" style={{width:`${row.right === null ? 0 : (row.right/max)*50}%`}}/></div></div>
+    <div className={`${rightWins ? "text-emerald-500" : "text-foreground"}`}><p className="text-lg font-bold tabular-nums">{format(row.right,row.suffix)}</p>{rightWins && <span className="text-[10px] font-semibold uppercase tracking-wide">Ahead</span>}</div>
+  </div>
 }
 
-function ProfileColumn({ profile, label }: { profile: Profile; label: string }) {
-  return (
-    <section className="min-w-0 space-y-4">
-      <div className="rounded-2xl border border-border bg-card p-5">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
-        <div className="flex flex-wrap items-start gap-3">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-xl font-black text-primary">{profile.name.split(/\s+/).map(part => part[0]).slice(0,2).join("").toUpperCase()}</div>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-xl font-bold text-foreground">{profile.name}</h2>
-            <p className="text-sm text-muted-foreground">{[profile.degree, profile.branch].filter(Boolean).join(" · ") || "Course details not provided"}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{profile.college}</p>
-            {profile.graduationYear && <p className="text-xs text-muted-foreground">Graduation year: {profile.graduationYear}</p>}
-          </div>
-          {profile.isOpenToWork && <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-500">Open to work</span>}
-        </div>
-        {profile.location && <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><MapPin className="h-4 w-4" />{profile.location}</p>}
-        {profile.bio && <p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">{profile.bio}</p>}
-        <div className="mt-4 flex flex-wrap gap-3 text-sm">
-          {profile.links.github && <a className="inline-flex items-center gap-1 text-primary hover:underline" href={profile.links.github} target="_blank" rel="noreferrer"><Github className="h-4 w-4"/>GitHub</a>}
-          {profile.links.linkedin && <a className="inline-flex items-center gap-1 text-primary hover:underline" href={profile.links.linkedin} target="_blank" rel="noreferrer"><Linkedin className="h-4 w-4"/>LinkedIn</a>}
-          {profile.links.portfolio && <a className="inline-flex items-center gap-1 text-primary hover:underline" href={profile.links.portfolio} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4"/>Portfolio</a>}
-        </div>
-        {profile.skills.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{profile.skills.map(skill => <span key={skill} className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">{skill}</span>)}</div>}
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <Metric label="Problems solved*" value={profile.summary.problemsSolved} icon={Code2}/>
-        <Metric label="Contests*" value={profile.summary.contests} icon={Trophy}/>
-        <Metric label="Highest rating*" value={profile.summary.highestRating || "—"} icon={Star}/>
-        <Metric label="GitHub contributions" value={profile.summary.githubContributions} icon={GitBranch}/>
-      </div>
-      <div className="rounded-xl border border-border bg-card p-4">
-        <h3 className="mb-3 font-semibold text-foreground">LeetCode breakdown</h3>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div><p className="text-xl font-bold text-emerald-500">{profile.summary.leetcode.easy}</p><p className="text-xs text-muted-foreground">Easy</p></div>
-          <div><p className="text-xl font-bold text-amber-500">{profile.summary.leetcode.medium}</p><p className="text-xs text-muted-foreground">Medium</p></div>
-          <div><p className="text-xl font-bold text-rose-500">{profile.summary.leetcode.hard}</p><p className="text-xs text-muted-foreground">Hard</p></div>
-        </div>
-        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-sm"><p className="text-muted-foreground">Global rank <strong className="float-right text-foreground">{profile.summary.leetcode.ranking || "—"}</strong></p><p className="text-muted-foreground">Streak <strong className="float-right text-foreground">{profile.summary.leetcode.streak || "—"}</strong></p></div>
-      </div>
-      <div className="rounded-xl border border-border bg-card p-4">
-        <h3 className="mb-3 font-semibold text-foreground">Coding platform profiles ({profile.platforms.length})</h3>
-        {profile.platforms.length ? <div className="space-y-3">{profile.platforms.map(platform => <div key={platform.id} className="rounded-lg border border-border p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold text-foreground">{platform.name}</p><p className="text-xs text-muted-foreground">@{platform.username}</p></div>{platform.url && <a href={platform.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Open profile <ExternalLink className="h-3 w-3"/></a>}</div>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{Object.entries(platform.stats).filter(([key]) => !["submissionCalendar","recentAcSubmissions","submissions","contests","contributionCalendar","languages","tags"].includes(key)).map(([key,value]) => <div key={key} className="rounded-md bg-muted/40 p-2"><p className="break-words text-sm font-semibold text-foreground">{String(value)}</p><p className="break-words text-[10px] text-muted-foreground">{key.replace(/([A-Z])/g," $1").replace(/^./,s=>s.toUpperCase())}</p></div>)}</div>
-          {platform.recentSubmissions.length > 0 && <div className="mt-3 border-t border-border pt-2"><p className="mb-2 text-xs font-medium text-muted-foreground">Recent accepted submissions (cached)</p><div className="space-y-1">{platform.recentSubmissions.map((item,index)=><div key={index} className="flex flex-wrap justify-between gap-2 text-xs"><span className="text-foreground">{item.title}</span><span className="text-muted-foreground">{[item.language,item.difficulty].filter(Boolean).join(" · ")}</span></div>)}</div></div>}
-        </div>)}</div> : <p className="text-sm text-muted-foreground">No connected coding platforms.</p>}
-      </div>
-    </section>
-  )
+function ProfileHeading({ profile, side }: { profile: Profile; side: "left" | "right" }) {
+  return <div className={`rounded-xl border border-border bg-card p-4 ${side === "left" ? "text-left" : "text-right"}`}>
+    <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">{side === "left" ? "You" : "Compared student"}</p>
+    <h2 className="mt-1 truncate text-lg font-bold text-foreground">{profile.name}</h2>
+    <p className="mt-1 truncate text-xs text-muted-foreground">{[profile.college,profile.branch,profile.graduationYear].filter(Boolean).join(" · ")}</p>
+    <p className="mt-2 text-xs text-muted-foreground">{profile.platforms.length} coding platforms connected · {profile.skills.length} skills listed</p>
+  </div>
+}
+
+function platformMetricRows(left: Platform, right: Platform) {
+  const ignored = new Set(["submissionCalendar","recentAcSubmissions","submissions","contests","contributionCalendar","languages","tags"])
+  const keys = Object.keys(left.stats).filter(key => !ignored.has(key) && typeof left.stats[key] === "number" && typeof right.stats[key] === "number")
+  return keys.slice(0,10).map(key => ({
+    label:key.replace(/([A-Z])/g," $1").replace(/^./,s=>s.toUpperCase()),
+    left:number(left.stats[key]), right:number(right.stats[key]),
+    higherIsBetter: !/rank|time|penalt/i.test(key)
+  }))
 }
 
 export function ComparisonClient({ studentId }: { studentId: string }) {
@@ -101,21 +81,80 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
     return () => { active = false; clearTimeout(timer) }
   }, [query])
 
-  if (loading) return <div className="flex items-center justify-center py-24 text-muted-foreground"><Loader2 className="mr-2 h-5 w-5 animate-spin"/>Loading both coding profiles…</div>
-  if (error) return <div className="rounded-xl border border-border bg-card p-8 text-center"><p className="font-semibold text-foreground">{error}</p><Link href="/student/leaderboard" className="mt-4 inline-flex text-sm text-primary hover:underline">Back to leaderboard</Link></div>
-  if (!data) return null
+  const comparison = useMemo(() => {
+    if (!data) return null
+    const a=data.me, b=data.peer
+    const rows: MetricRow[] = [
+      {label:"Total problems solved*",left:a.summary.problemsSolved,right:b.summary.problemsSolved},
+      {label:"Contests participated*",left:a.summary.contests,right:b.summary.contests},
+      {label:"Highest coding rating*",left:a.summary.highestRating || null,right:b.summary.highestRating || null},
+      {label:"Coding platforms connected",left:a.platforms.length,right:b.platforms.length},
+      {label:"GitHub contributions",left:a.summary.githubContributions,right:b.summary.githubContributions},
+      {label:"LeetCode · Easy",left:a.summary.leetcode.easy,right:b.summary.leetcode.easy},
+      {label:"LeetCode · Medium",left:a.summary.leetcode.medium,right:b.summary.leetcode.medium},
+      {label:"LeetCode · Hard",left:a.summary.leetcode.hard,right:b.summary.leetcode.hard},
+      {label:"LeetCode global rank",left:a.summary.leetcode.ranking || null,right:b.summary.leetcode.ranking || null,higherIsBetter:false},
+      {label:"LeetCode streak (days)",left:a.summary.leetcode.streak || null,right:b.summary.leetcode.streak || null},
+    ]
+    const scored=rows.filter(row=>row.left!==null && row.right!==null && row.left!==row.right)
+    const leftWins=scored.filter(row=>row.higherIsBetter===false ? row.left!<row.right! : row.left!>row.right!).length
+    const rightWins=scored.length-leftWins
+    const sharedPlatforms=a.platforms.filter(p=>b.platforms.some(q=>q.id===p.id)).length
+    return {rows,leftWins,rightWins,tied:rows.filter(row=>row.left!==null && row.left===row.right).length,sharedPlatforms}
+  },[data])
 
-  return <div className="space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><Link href="/student/leaderboard" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4"/>Back to leaderboard</Link><p className="text-xs text-muted-foreground">*Totals are calculated from cached platform data and may overlap across platforms.</p></div>
-    <div className="rounded-xl border border-border bg-card p-4">
+  if (loading) return <div className="flex items-center justify-center py-24 text-muted-foreground"><Loader2 className="mr-2 h-5 w-5 animate-spin"/>Preparing the comparison…</div>
+  if (error) return <div className="rounded-xl border border-border bg-card p-8 text-center"><p className="font-semibold text-foreground">{error}</p><Link href="/student/leaderboard" className="mt-4 inline-flex text-sm text-primary hover:underline">Back to leaderboard</Link></div>
+  if (!data || !comparison) return null
+
+  const platformPairs=data.me.platforms.map(left=>({left,right:data.peer.platforms.find(p=>p.id===left.id)})).filter(pair=>pair.right)
+  const sharedSkills=data.me.skills.filter(skill=>data.peer.skills.some(s=>s.toLowerCase()===skill.toLowerCase()))
+  const onlyMine=data.me.skills.filter(skill=>!data.peer.skills.some(s=>s.toLowerCase()===skill.toLowerCase()))
+  const onlyPeer=data.peer.skills.filter(skill=>!data.me.skills.some(s=>s.toLowerCase()===skill.toLowerCase()))
+
+  return <div className="mx-auto max-w-6xl space-y-6">
+    <div className="flex flex-wrap items-center justify-between gap-3"><Link href="/student/leaderboard" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4"/>Back to leaderboard</Link><span className="text-xs text-muted-foreground">Head-to-head coding performance</span></div>
+
+    <section className="grid gap-3 sm:grid-cols-2">
+      <ProfileHeading profile={data.me} side="left"/><ProfileHeading profile={data.peer} side="right"/>
+    </section>
+
+    <section className="rounded-2xl border border-border bg-card p-5">
+      <div className="mb-4 flex items-center gap-2"><Trophy className="h-5 w-5 text-primary"/><div><h2 className="font-bold text-foreground">Comparison scorecard</h2><p className="text-xs text-muted-foreground">Wins across metrics where both students have comparable data</p></div></div>
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-xl bg-muted/40 p-3"><p className="text-2xl font-black text-emerald-500">{comparison.leftWins}</p><p className="text-xs text-muted-foreground">{data.me.name}</p></div>
+        <div className="rounded-xl bg-muted/40 p-3"><p className="text-2xl font-black text-foreground">{comparison.tied}</p><p className="text-xs text-muted-foreground">Tied</p></div>
+        <div className="rounded-xl bg-muted/40 p-3"><p className="text-2xl font-black text-sky-500">{comparison.rightWins}</p><p className="text-xs text-muted-foreground">{data.peer.name}</p></div>
+      </div>
+      <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3"><span className="text-xs font-semibold text-muted-foreground">YOU</span><span className="text-xs text-muted-foreground">VS</span><span className="text-right text-xs font-semibold text-muted-foreground">STUDENT</span></div>
+      {comparison.rows.map(row=><MetricComparison key={row.label} row={row} leftName={data.me.name} rightName={data.peer.name}/>)}
+      <p className="mt-3 text-[11px] text-muted-foreground">*Cross-platform totals can overlap or use different definitions. Wins are descriptive comparisons, not an overall ability or employability score. Missing data is excluded.</p>
+    </section>
+
+    <section className="rounded-2xl border border-border bg-card p-5">
+      <div className="mb-4 flex items-center gap-2"><Code2 className="h-5 w-5 text-primary"/><div><h2 className="font-bold text-foreground">Platform-by-platform comparison</h2><p className="text-xs text-muted-foreground">{comparison.sharedPlatforms} platform(s) connected by both students</p></div></div>
+      {platformPairs.length ? <div className="space-y-5">{platformPairs.map(({left,right})=><div key={left.id} className="rounded-xl border border-border p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-foreground">{left.name}</h3><div className="flex gap-3 text-xs text-muted-foreground"><span>{left.username}</span><span>vs</span><span>{right!.username}</span></div></div>
+        {platformMetricRows(left,right!).length ? platformMetricRows(left,right!).map(row=><MetricComparison key={row.label} row={row} leftName={data.me.name} rightName={data.peer.name}/>) : <p className="text-sm text-muted-foreground">No matching numeric metrics are available for this platform yet.</p>}
+        <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs"><a href={left.url || "#"} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary">Your profile <ArrowUpRight className="h-3 w-3"/></a><a href={right!.url || "#"} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary">Their profile <ArrowUpRight className="h-3 w-3"/></a></div>
+      </div>)}</div> : <p className="text-sm text-muted-foreground">No common coding platforms. Connect the same platforms to enable a direct platform comparison.</p>}
+      <div className="mt-4 border-t border-border pt-4"><p className="mb-2 text-sm font-semibold text-foreground">Platforms connected</p><div className="grid gap-2 sm:grid-cols-2"><div><p className="mb-1 text-xs text-muted-foreground">You</p><p className="text-sm text-foreground">{data.me.platforms.map(p=>p.name).join(", ") || "None"}</p></div><div><p className="mb-1 text-xs text-muted-foreground">Compared student</p><p className="text-sm text-foreground">{data.peer.platforms.map(p=>p.name).join(", ") || "None"}</p></div></div></div>
+    </section>
+
+    <section className="rounded-2xl border border-border bg-card p-5">
+      <h2 className="mb-3 font-bold text-foreground">Skills comparison</h2>
+      <p className="mb-3 text-xs text-muted-foreground">Based on skills listed in each CodeHiring profile, not an assessment of proficiency.</p>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div><p className="mb-2 text-xs font-semibold text-muted-foreground">Shared skills ({sharedSkills.length})</p><div className="flex flex-wrap gap-2">{sharedSkills.length?sharedSkills.map(s=><span key={s} className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{s}</span>):<span className="text-xs text-muted-foreground">No shared skills listed</span>}</div></div>
+        <div><p className="mb-2 text-xs font-semibold text-muted-foreground">Only you list ({onlyMine.length})</p><div className="flex flex-wrap gap-2">{onlyMine.length?onlyMine.map(s=><span key={s} className="rounded-full border border-border px-2.5 py-1 text-xs text-foreground">{s}</span>):<span className="text-xs text-muted-foreground">None</span>}</div></div>
+        <div><p className="mb-2 text-xs font-semibold text-muted-foreground">Only they list ({onlyPeer.length})</p><div className="flex flex-wrap gap-2">{onlyPeer.length?onlyPeer.map(s=><span key={s} className="rounded-full border border-border px-2.5 py-1 text-xs text-foreground">{s}</span>):<span className="text-xs text-muted-foreground">None</span>}</div></div>
+      </div>
+    </section>
+
+    <section className="rounded-xl border border-border bg-card p-4">
       <label className="mb-2 block text-sm font-semibold text-foreground">Compare with another student</label>
       <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search name, college, branch or graduation year…" className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-primary/40"/></div>
-      {query.trim().length >= 2 && <div className="mt-2 divide-y divide-border rounded-lg border border-border">{searching ? <p className="p-3 text-sm text-muted-foreground">Searching…</p> : results.length ? results.map(result=><Link key={result.id} href={`/student/compare/${result.id}`} className="block p-3 hover:bg-muted/40"><p className="text-sm font-medium text-foreground">{result.name}</p><p className="text-xs text-muted-foreground">{[result.college,result.branch,result.graduationYear].filter(Boolean).join(" · ")}</p></Link>) : <p className="p-3 text-sm text-muted-foreground">No students found.</p>}</div>}
-    </div>
-    <div className="grid gap-5 xl:grid-cols-2">
-      <ProfileColumn profile={data.me} label="Your coding profile"/>
-      <ProfileColumn profile={data.peer} label="Selected student"/>
-    </div>
-    <p className="text-xs text-muted-foreground">Comparison uses the latest cached statistics available in CodeHiring. Platform totals and contest counts may use different definitions; compare metrics within the same platform where possible. Missing values are shown as unavailable rather than inferred.</p>
+      {query.trim().length>=2 && <div className="mt-2 divide-y divide-border rounded-lg border border-border">{searching?<p className="p-3 text-sm text-muted-foreground">Searching…</p>:results.length?results.map(result=><Link key={result.id} href={`/student/compare/${result.id}`} className="block p-3 hover:bg-muted/40"><p className="text-sm font-medium text-foreground">{result.name}</p><p className="text-xs text-muted-foreground">{[result.college,result.branch,result.graduationYear].filter(Boolean).join(" · ")}</p></Link>):<p className="p-3 text-sm text-muted-foreground">No students found.</p>}</div>}
+    </section>
   </div>
 }
