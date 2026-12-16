@@ -39,8 +39,11 @@ export async function GET(req: Request) {
       { $limit: 50 },
     ]).toArray()
 
-    const leaderboard = top.map((entry: any, index: number) => ({
-      rank: index + 1,
+    const leaderboard = top.map((entry: any) => ({
+      // Competition ranking: tied metric values share a rank.
+      rank: top.filter((candidate: any) =>
+        (Number(candidate[rankField]) || 0) > (Number(entry[rankField]) || 0)
+      ).length + 1,
       // Never expose another student's account identifier or profile details.
       userName: entry._id === userId ? "You" : `Candidate #${index + 1}`,
       bestScore: Number(entry.bestScore) || 0,
