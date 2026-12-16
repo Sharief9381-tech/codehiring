@@ -275,10 +275,10 @@ export function AnalyticsDashboard({ student }: Props) {
   const cnt = (keys: string[]) => { let n=0; for(const k of keys){if(topicMap[k]) n+=topicMap[k].length}; return n }
 
   const pillars = [
-    { key:"quant",   label:"Quantitative Aptitude", icon:"🧮", color:"#4f46e5", keys:["quantitative"],    pct:avg(["quantitative"]),    attempts:cnt(["quantitative"]),    correct:Math.round(cnt(["quantitative"])*avg(["quantitative"])/100) },
-    { key:"logical", label:"Logical Reasoning",      icon:"🧠", color:"#8b5cf6", keys:["advanced-aptitude","logical"], pct:avg(["advanced-aptitude","logical"]), attempts:cnt(["advanced-aptitude","logical"]), correct:Math.round(cnt(["advanced-aptitude","logical"])*avg(["advanced-aptitude","logical"])/100) },
-    { key:"verbal",  label:"Verbal Ability",          icon:"🎤", color:"#06b6d4", keys:["verbal"],           pct:avg(["verbal"]),           attempts:cnt(["verbal"]),           correct:Math.round(cnt(["verbal"])*avg(["verbal"])/100) },
-    { key:"coding",  label:"Coding & DSA",            icon:"💻", color:"#10b981", keys:["advanced-coding","basic-coding","coding"], pct:avg(["advanced-coding","basic-coding","coding"]), attempts:cnt(["advanced-coding","basic-coding","coding"]), correct:Math.round(cnt(["advanced-coding","basic-coding","coding"])*avg(["advanced-coding","basic-coding","coding"])/100) },
+    { key:"quant",   label:"Quantitative Aptitude", icon:"🧮", color:"#4f46e5", keys:["quantitative"],    pct:avg(["quantitative"]),    attempts:cnt(["quantitative"]),    correct:0 },
+    { key:"logical", label:"Logical Reasoning",      icon:"🧠", color:"#8b5cf6", keys:["advanced-aptitude","logical"], pct:avg(["advanced-aptitude","logical"]), attempts:cnt(["advanced-aptitude","logical"]), correct:0 },
+    { key:"verbal",  label:"Verbal Ability",          icon:"🎤", color:"#06b6d4", keys:["verbal"],           pct:avg(["verbal"]),           attempts:cnt(["verbal"]),           correct:0 },
+    { key:"coding",  label:"Coding & DSA",            icon:"💻", color:"#10b981", keys:["advanced-coding","basic-coding","coding"], pct:avg(["advanced-coding","basic-coding","coding"]), attempts:cnt(["advanced-coding","basic-coding","coding"]), correct:0 },
   ]
 
   const activePillars = pillars.filter(p=>p.pct>0)
@@ -517,7 +517,7 @@ export function AnalyticsDashboard({ student }: Props) {
                     const initials = (e.userName??"ST").split(" ").map((w:string)=>w[0]).join("").slice(0,2).toUpperCase()
                     return (
                       <PeerRow key={e.userId??e.rank} rank={e.rank} initials={initials}
-                        name={e.userName??"Student"} detail={[e.collegeCode,"Batch 2025"].filter(Boolean).join(" · ")}
+                        name={e.isCurrentUser ? "You" : `Candidate #${e.rank}`} detail={e.isCurrentUser ? "Your result" : "Anonymous cohort member"}
                         score={val} isMe={e.isCurrentUser}/>
                     )
                   })}
