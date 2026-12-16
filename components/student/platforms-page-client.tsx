@@ -151,7 +151,19 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
     }
 
     const IconComponent = config.icon
-    const stats = (platformData && typeof platformData === 'object' && 'stats' in platformData) ? platformData.stats : {}
+    const syncStatus = platformData?.syncStatus || (platformData?.stats ? 'synced' : 'not_synced')
+    const statusLabels: Record<string, string> = {
+      synced: 'Synced', syncing: 'Syncing', refresh_failed: 'Refresh failed',
+      failed: 'Invalid profile', not_synced: 'Not synced',
+    }
+    const statusStyles: Record<string, string> = {
+      synced: 'bg-emerald-500/10 text-emerald-400',
+      syncing: 'bg-blue-500/10 text-blue-400',
+      refresh_failed: 'bg-amber-500/10 text-amber-400',
+      failed: 'bg-red-500/10 text-red-400',
+      not_synced: 'bg-gray-500/10 text-gray-400',
+    }
+    const stats = (platformData && typeof platformData === 'object' && 'stats' in platformData) ? platformData.stats : null
     let username = typeof platformData === 'object' && platformData?.username ? platformData.username : (typeof platformData === 'string' ? platformData : 'username')
     username = username
       .replace(/^https?:\/\/[^\/]+\//, '')
@@ -182,23 +194,20 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
               </div>
             </div>
             <div className="text-right flex-shrink-0">
-              <p className="text-sm font-medium text-white">{config.getSummary(stats)}</p>
+              <p className="text-sm font-medium text-white">{stats ? config.getSummary(stats) : 'Not available'}</p>
             </div>
           </div>
 
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <Badge className={statusStyles[syncStatus] || statusStyles.not_synced}>{statusLabels[syncStatus] || 'Not synced'}</Badge>
+            {platformData?.lastSuccessfulSync && <span className="text-[10px] text-gray-500">Last successful sync: {new Date(platformData.lastSuccessfulSync).toLocaleString()}</span>}
+            {platformData?.syncError && <span className="text-[10px] text-amber-400">{platformData.syncError}</span>}
+          </div>
           {/* Stats body */}
           <div className="flex-1 space-y-1 overflow-hidden">
             {!stats || Object.keys(stats).length === 0 ? (
-              <div className="text-center py-8">
-                <div className="animate-pulse">
-                  <div className="h-4 bg-gray-700 rounded mb-2" />
-                  <div className="h-4 bg-gray-700 rounded mb-2" />
-                  <div className="h-4 bg-gray-700 rounded" />
-                </div>
-                <div className="mt-4 inline-flex items-center gap-2 text-xs text-gray-400">
-                  <div className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
-                  Fetching latest stats...
-                </div>
+              <div className="text-center py-8 text-xs text-gray-400">
+                {syncStatus === 'syncing' ? 'Fetching latest stats...' : 'No statistics available from this profile.'}
               </div>
             ) : stats?._apiLimited && !stats?.problemsSolved && !stats?.score && !stats?.rating ? (
               /* Profile verified but stats not publicly accessible */
@@ -231,16 +240,16 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                     <div>
                       <p className="text-xs text-gray-400">Problems Solved</p>
                       <div className="flex justify-between items-end">
-                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.easySolved || 0}</div><div className="text-xs text-gray-400">Easy</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-yellow-400">{stats.mediumSolved || 0}</div><div className="text-xs text-gray-400">Medium</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-red-400">{stats.hardSolved || 0}</div><div className="text-xs text-gray-400">Hard</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.easySolved ?? 'Not available'}</div><div className="text-xs text-gray-400">Easy</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-yellow-400">{stats.mediumSolved ?? 'Not available'}</div><div className="text-xs text-gray-400">Medium</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-red-400">{stats.hardSolved ?? 'Not available'}</div><div className="text-xs text-gray-400">Hard</div></div>
                       </div>
                     </div>
                     <div className="flex justify-center"><div className="flex w-full">
                       <div className="w-1/12" />
                       <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-blue-400">{safeNum(stats.ranking)}</div><div className="text-xs text-gray-400">Global Ranking</div></div></div>
                       <div className="w-1/6" />
-                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-purple-400">{stats.contributionPoints || 0}</div><div className="text-xs text-gray-400">Contribution Points</div></div></div>
+                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-purple-400">{stats.contributionPoints ?? 'Not available'}</div><div className="text-xs text-gray-400">Contribution Points</div></div></div>
                       <div className="w-1/12" />
                     </div></div>
                   </>
@@ -310,9 +319,9 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                     <div>
                       <p className="text-xs text-gray-400">Development Activity</p>
                       <div className="flex justify-between items-end">
-                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.totalContributions || 0}</div><div className="text-xs text-gray-400">Contributions</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.publicRepos || 0}</div><div className="text-xs text-gray-400">Repositories</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{safeNum(stats.followers, '0')}</div><div className="text-xs text-gray-400">Followers</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.totalContributions ?? 'Not available'}</div><div className="text-xs text-gray-400">Contributions</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.publicRepos ?? 'Not available'}</div><div className="text-xs text-gray-400">Repositories</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{safeNum(stats.followers)}</div><div className="text-xs text-gray-400">Followers</div></div>
                       </div>
                     </div>
                     <div className="flex justify-center"><div className="flex w-full">
