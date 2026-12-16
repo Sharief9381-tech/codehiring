@@ -622,6 +622,19 @@ export function AnalyticsDashboard({ student }: Props) {
               <p className="text-xs text-gray-400">Longest streak {longestStreak == null ? "(not available)" : ""}</p>
             </div>
           </div>
+          <div className="border-t border-gray-100 dark:border-gray-800 pt-5 mt-2">
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">Recent accepted submissions</p>
+              <span className="text-[10px] text-gray-400">Where the connected platform provides dated records</span>
+            </div>
+            {(monthly?.recentAccepted ?? []).length > 0 ? <div className="divide-y divide-gray-100 dark:divide-gray-800">
+              {(monthly.recentAccepted as Array<{platform:string;title:string;language?:string;difficulty?:string;date:string}>).map((item,index)=><div key={`${item.platform}-${item.title}-${index}`} className="py-2 flex items-center gap-3">
+                <span className="h-7 w-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center text-xs">✓</span>
+                <div className="min-w-0 flex-1"><p className="text-xs font-semibold text-gray-800 dark:text-gray-200 truncate">{item.title}</p><p className="text-[10px] text-gray-400">{item.platform}{item.language ? ` · ${item.language}` : ""}{item.date ? ` · ${new Date(item.date).toLocaleDateString()}` : ""}</p></div>
+                {item.difficulty && <span className="text-[10px] text-gray-500">{item.difficulty}</span>}
+              </div>)}
+            </div> : <p className="text-xs text-gray-400">No recent accepted submission records were returned by the connected platforms.</p>}
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-gray-100 dark:border-gray-800 pt-5">
             <div>
               <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-3">LeetCode difficulty breakdown</p>
