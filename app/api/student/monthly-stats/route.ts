@@ -78,7 +78,7 @@ export async function GET() {
         if (calendar && typeof calendar === "object" && !Array.isArray(calendar)) {
           for (const [timestamp, count] of Object.entries(calendar)) {
             const date = toDate(Number(timestamp))
-            if (date) addActivity("LeetCode submissions", date, count)
+            if (date) { leetcodeSubmissions += Number(count) || 0; addActivity("LeetCode submissions", date, count) }
           }
         }
         const recent: any[] = Array.isArray(stats.recentAcSubmissions) ? stats.recentAcSubmissions : []
