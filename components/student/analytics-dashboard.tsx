@@ -120,27 +120,6 @@ function CompanyTrackerRow({ name, abbr, color, score, cleared, attempts, tier, 
   )
 }
 
-// ── Peer row ──────────────────────────────────────────────────────────────────
-function PeerRow({ rank, initials, name, detail, score, isMe }: {
-  rank: number; initials: string; name: string; detail: string; score: number; isMe?: boolean;
-}) {
-  const color = isMe ? "#4f46e5" : score >= 85 ? "#10b981" : "#6b7280"
-  return (
-    <div className={`flex items-center gap-3 p-3 rounded-xl transition-all ${isMe ? "bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800" : "border border-transparent"}`}>
-      <span className="text-sm text-gray-400 w-4 text-right shrink-0">{rank}</span>
-      <div className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-black text-white shrink-0"
-        style={{ background: color }}>{initials}</div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-          {name} {isMe && <span className="text-[10px] font-bold text-indigo-500">You</span>}
-        </p>
-        <p className="text-[10px] text-gray-400 truncate">{detail}</p>
-      </div>
-      <span className="text-sm font-black shrink-0" style={{ color }}>{score}%</span>
-    </div>
-  )
-}
-
 // ── Recommendation card ───────────────────────────────────────────────────────
 function RecoCard({ title, desc, action, href, timeframe, count }: {
   title: string; desc: string; action: string; href: string; timeframe: string; count?: string;
@@ -196,15 +175,9 @@ export function AnalyticsDashboard({ student }: Props) {
   const [assessments, setAssessments] = useState<any[]>([])
   const [ranking, setRanking]         = useState<any>(null)
   const [monthly, setMonthly]         = useState<any>(null)
-  const [cohort, setCohort]           = useState<any[]>([])
-  const [cohortRank, setCohortRank]   = useState<number | null>(null)
-  const [cohortParticipants, setCohortParticipants] = useState(0)
-  const [cohortCurrentUser, setCohortCurrentUser] = useState<any>(null)
   const [loading, setLoading]         = useState(true)
   const [syncing, setSyncing]         = useState(false)
   const [range, setRange]             = useState<"7d"|"30d"|"3m">("30d")
-  const [benchMetric, setBenchMetric] = useState<"readiness"|"score">("readiness")
-  const [benchCo, setBenchCo]         = useState("")
 
   const fetchAll = useCallback(async () => {
     setLoading(true)
@@ -222,16 +195,7 @@ export function AnalyticsDashboard({ student }: Props) {
       }
       if (rR.status==="fulfilled" && rR.value.ok) setRanking(await rR.value.json())
       if (mR.status==="fulfilled" && mR.value.ok) setMonthly(await mR.value.json())
-      if (history.length > 0) {
-        const compCount: Record<string,number> = {}
-        for (const a of history) { compCount[a.company]=(compCount[a.company]??0)+1 }
-        const topCo = Object.entries(compCount).sort((a,b)=>b[1]-a[1])[0]?.[0]
-        if (topCo) {
-          setBenchCo(topCo)
-          const lr = await fetch(`/api/student/assessment-leaderboard?company=${encodeURIComponent(topCo)}&metric=readiness`, {cache:"no-store"})
-          if (lr.ok) { const d=await lr.json(); setCohort(d.leaderboard??[]); setCohortRank(d.userRank??null); setCohortParticipants(d.totalParticipants??0); setCohortCurrentUser(d.currentUser??null) }
-        }
-      }
+
     } catch {}
     finally { setLoading(false) }
   }, [])
@@ -339,16 +303,6 @@ export function AnalyticsDashboard({ student }: Props) {
     pct:Math.round(v.reduce((a,b)=>a+b,0)/v.length),
     attempts:v.length,
   })).sort((a,b)=>b.pct-a.pct)
-
-  // Cohort data
-  const myEntry = cohort.find((e:any)=>e.isCurrentUser)
-  const getValue=(e:any)=>benchMetric==="score"?(e.bestScore??0):(e.readinessScore??0)
-  const myVal = cohortCurrentUser ? getValue(cohortCurrentUser) : (myEntry ? getValue(myEntry) : null)
-  const myRank = cohortRank
-  const cohortVals = cohort.map(getValue).filter((v:any)=>v>0)
-  const cohortAvg = cohortVals.length>0?Math.round(cohortVals.reduce((a:number,b:number)=>a+b,0)/cohortVals.length):0
-  const cohortDisplay = cohort.slice(0,5)
-  if (cohortCurrentUser && !myEntry && myRank) cohortDisplay.push({rank:myRank,userName:"You",bestScore:cohortCurrentUser.bestScore,readinessScore:cohortCurrentUser.readinessScore,attempts:cohortCurrentUser.attempts,isCurrentUser:true})
 
   // AI recommendations
   const weakest = [...topicList].sort((a,b)=>a.pct-b.pct)[0]
@@ -496,81 +450,6 @@ export function AnalyticsDashboard({ student }: Props) {
         </Card>
       </div>
 
-      </div>
-
-      {/* ── TRANSPARENT BENCHMARKING ────────────────────────────────────────── */}
-      <div>
-        <SectionLabel>Transparent Benchmarking</SectionLabel>
-        <Card>
-          <p className="font-bold text-gray-900 dark:text-white mb-1">Where you stand</p>
-          <p className="text-xs text-gray-400 mb-4">Use peer context to choose your next preparation milestone.</p>
-
-          <div className="border border-gray-100 dark:border-gray-800 rounded-xl p-4 mb-4">
-            <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-              <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">Candidate comparison</p>
-              <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-0.5">
-                {(["readiness","score"] as const).map(m=>(
-                  <button key={m} onClick={async()=>{
-                    setBenchMetric(m)
-                    if (!benchCo) return
-                    const r=await fetch(`/api/student/assessment-leaderboard?company=${encodeURIComponent(benchCo)}&metric=${m}`,{cache:"no-store"})
-                    if(r.ok){const d=await r.json();setCohort(d.leaderboard??[]);setCohortRank(d.userRank??null);setCohortParticipants(d.totalParticipants??0);setCohortCurrentUser(d.currentUser??null)}
-                  }}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${benchMetric===m?"bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm":"text-gray-500"}`}>
-                    {m==="readiness"?"Readiness":"CodeHiring score"}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Company filter */}
-            {assessments.length > 0 && (
-              <div className="flex gap-1 flex-wrap mb-4">
-                {Array.from(new Set(assessments.map((a:any)=>a.company))).slice(0,5).map((co:any)=>(
-                  <button key={co} onClick={async()=>{
-                    setBenchCo(co)
-                    const r=await fetch(`/api/student/assessment-leaderboard?company=${encodeURIComponent(co)}&metric=${benchMetric}`,{cache:"no-store"})
-                    if(r.ok){const d=await r.json();setCohort(d.leaderboard??[]);setCohortRank(d.userRank??null);setCohortParticipants(d.totalParticipants??0); setCohortCurrentUser(d.currentUser??null)}
-                  }}
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${benchCo===co?"bg-indigo-500 border-indigo-500 text-white":"border-gray-200 dark:border-gray-700 text-gray-500 hover:border-indigo-300"}`}>
-                    {assessments.find((a:any)=>a.company===co)?.companyName??co}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {cohort.length === 0 ? (
-              <p className="text-sm text-gray-400 py-4 text-center">Complete a company assessment to see candidate comparison data</p>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 gap-4 mb-4">
-                  <div>
-                    <p className="text-[10px] text-gray-400 uppercase tracking-wide">Your {benchMetric === "readiness" ? "readiness" : "CodeHiring score"} rank</p>
-                    <p className="text-3xl font-black text-indigo-600 dark:text-indigo-400">#{myRank??"—"}<span className="text-sm text-gray-400 font-normal"> / {cohortParticipants || "—"}</span></p>
-                    <p className="text-[10px] text-gray-400">Among {cohortParticipants} candidates for {assessments.find((a:any)=>a.company===benchCo)?.companyName ?? benchCo}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] text-gray-400 uppercase tracking-wide">Top 50 {benchMetric === "readiness" ? "readiness" : "score"} average</p>
-                    <p className="text-3xl font-black text-emerald-500">{cohortAvg}%</p>
-                    {myVal!=null&&cohortAvg>0&&<p className="text-[10px] text-gray-400">{myVal>cohortAvg?"+":""}{myVal-cohortAvg} pts vs average</p>}
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  {cohortDisplay.map((e:any)=>{
-                    const val = getValue(e)
-                    const initials = e.isCurrentUser ? "ME" : "C"
-                    return (
-                      <PeerRow key={e.userId??e.rank} rank={e.rank} initials={initials}
-                        name={e.isCurrentUser ? "You" : `Candidate #${e.rank}`} detail={e.isCurrentUser ? "Your result" : "Other candidate"}
-                        score={val} isMe={e.isCurrentUser}/>
-                    )
-                  })}
-                </div>
-              </>
-            )}
-          </div>
-          <p className="text-[10px] text-gray-300 dark:text-gray-600">Rankings use each candidate’s best recorded {benchMetric === "readiness" ? "readiness percentage" : "CodeHiring assessment score"} for this company. Peer identities are anonymised. This is preparation context, not a hiring prediction.</p>
-        </Card>
       </div>
 
       {/* ── FOUR PILLARS ────────────────────────────────────────────────────── */}
