@@ -584,7 +584,15 @@ export function AnalyticsDashboard({ student }: Props) {
               <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-sm bg-indigo-500"/>More</span>
             </div>
           </div>
-          <div className="overflow-x-auto pb-2"><ActivityGrid data={activityData}/></div><p className="text-[10px] text-gray-400 mt-3">Daily platform activity: LeetCode submission counts, Codeforces submissions and GitHub contributions. These are activity events, not a cross-platform unique-solved count.</p>
+          {monthly?.hasActivityHistory ? (
+            <div className="overflow-x-auto pb-2"><ActivityGrid data={activityData}/></div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-gray-200 dark:border-gray-700 px-4 py-8 text-center">
+              <p className="text-sm font-medium text-gray-600 dark:text-gray-300">No activity data available yet</p>
+              <p className="text-xs text-gray-400 mt-1">Sync a connected LeetCode, Codeforces or GitHub account with dated activity to populate this chart.</p>
+            </div>
+          )}
+          <p className="text-[10px] text-gray-400 mt-3">Daily platform activity: LeetCode submission counts, Codeforces submissions and GitHub contributions. These are activity events, not a cross-platform unique-solved count.</p>
         </Card>
       </div>
 
