@@ -149,7 +149,8 @@ export class PlatformSyncService {
         const urlPattern = /^https?:\/\//i
         const usernameLooksLikeUrl = urlPattern.test(rawUsername)
         const allowedHost = /^(?:https?:\/\/)?(?:www\.)?(?:leetcode\.com|codeforces\.com|github\.com|codechef\.com|hackerrank\.com|hackerearth\.com|geeksforgeeks\.org|atcoder\.jp|spoj\.com|kattis\.com|topcoder\.com|interviewbit\.com|cses\.fi|codingninjas\.com|exercism\.org|kaggle\.com|onlinejudge\.org)(?:\/|$)/i
-        if (!rawUsername || (usernameLooksLikeUrl && !allowedHost.test(rawUsername))) {
+        const isKnownPlatform = Boolean(fetchFunction)
+        if (!rawUsername || (usernameLooksLikeUrl && isKnownPlatform && !allowedHost.test(rawUsername))) {
           const error = 'Invalid username or unsupported profile URL'
           await UserModel.update(userId, {
             [`linkedPlatforms.${platformId}.syncStatus`]: 'failed',
@@ -167,11 +168,13 @@ export class PlatformSyncService {
         })
 
         let stats = null
-        if (fetchFunction) {
-          stats = await fetchFunction(rawUsername)
-        } else {
-          stats = await fetchGenericPlatformStats(platformId, rawUsername, pd.platformUrl)
-        }
+        const fetchPromise = fetchFunction
+          ? fetchFunction(rawUsername)
+          : fetchGenericPlatformStats(platformId, rawUsername, pd.platformUrl)
+        stats = await Promise.race([
+          fetchPromise,
+          new Promise<null>((_, reject) => setTimeout(() => reject(new Error('Platform request timed out after 20 seconds')), 20_000)),
+        ])
 
         if (stats) {
           const newEvents = generateActivityEvents(platformId, pd.username, stats)
