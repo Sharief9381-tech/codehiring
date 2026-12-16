@@ -201,6 +201,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <Badge className={statusStyles[syncStatus] || statusStyles.not_synced}>{statusLabels[syncStatus] || 'Not synced'}</Badge>
             {platformData?.lastSuccessfulSync && <span className="text-[10px] text-gray-500">Last successful sync: {new Date(platformData.lastSuccessfulSync).toLocaleString()}</span>}
+            {platformData?.lastSyncAttempt && <span className="text-[10px] text-gray-500">Last attempt: {new Date(platformData.lastSyncAttempt).toLocaleString()}</span>}
             {platformData?.syncError && <span className="text-[10px] text-amber-400">{platformData.syncError}</span>}
           </div>
           {/* Stats body */}
