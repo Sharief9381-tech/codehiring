@@ -22,9 +22,11 @@ export async function GET(req: Request) {
 
     const pipeline = [
       { $match: { company } },
+      { $sort: { overallScore: -1, completedAt: -1 } },
       { $group: {
           _id: "$userId",
-          bestScore: { $max: "$overallScore" },
+          bestScore: { $first: "$overallScore" },
+          readinessScore: { $first: "$readinessScore" },
           attempts: { $sum: 1 },
           lastAttempt: { $max: "$completedAt" },
       }},
@@ -38,6 +40,7 @@ export async function GET(req: Request) {
       // Do not expose another student's account identifier or profile details.
       userName: entry._id === userId ? "You" : `Candidate #${index + 1}`,
       bestScore: Number(entry.bestScore) || 0,
+      readinessScore: Number(entry.readinessScore) || 0,
       attempts: Number(entry.attempts) || 0,
       lastAttempt: entry.lastAttempt ?? null,
       isCurrentUser: entry._id === userId,
