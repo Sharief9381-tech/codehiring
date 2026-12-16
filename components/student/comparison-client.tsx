@@ -49,10 +49,6 @@ function platformMetricRows(left: Platform, right: Platform) {
   }))
 }
 
-function platformMetricRows(left: Platform, right: Platform) {
- const ignored=new Set(["submissionCalendar","recentAcSubmissions","submissions","contests","contributionCalendar","languages","tags"])
- return Object.keys(left.stats).filter(k=>!ignored.has(k)&&typeof left.stats[k]==="number"&&typeof right.stats[k]==="number").slice(0,10).map(k=>({label:k.replace(/([A-Z])/g," $1").replace(/^./,s=>s.toUpperCase()),left:number(left.stats[k]),right:number(right.stats[k]),higherIsBetter:!/rank|time|penalt/i.test(k)}))
-}
 function PlatformComparison({left,right,rows}:{left:Platform;right:Platform;rows:MetricRow[]}){
  const id=left.id.toLowerCase();
  const header=<div className="mb-3 flex items-center justify-between gap-2"><h3 className="font-bold">{left.name}</h3><span className="text-xs text-muted-foreground">{left.username} vs {right.username}</span></div>;
