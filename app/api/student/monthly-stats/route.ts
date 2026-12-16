@@ -1,136 +1,170 @@
 /**
- * GET /api/student/monthly-stats?year=2026
- * Returns month-wise problems solved for the given year.
- *
- * Since most platforms don't expose per-month history via unauthenticated APIs,
- * we derive monthly data by:
- * 1. Using LeetCode's recent submissions (if available in cached stats)
- * 2. Using Codeforces contests/submissions by date (if available)
- * 3. For all other platforms, distributing their total evenly based on the
- *    platform's linkedAt date and current total - giving a realistic growth curve
+ * GET /api/student/monthly-stats
+ * Builds activity and coding insights only from dated, cached platform records.
+ * LeetCode calendar values are submission counts (not accepted-solve counts);
+ * Codeforces events count accepted submissions; GitHub values are contributions.
  */
 import { NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/auth"
 import { UserModel } from "@/lib/models/user"
 
-const MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+const DAY_MS = 24 * 60 * 60 * 1000
+const WINDOW_DAYS = 126
 
-function buildEmptyYear(): Record<number, number> {
-  return Object.fromEntries(MONTH_NAMES.map((_, i) => [i, 0]))
+function toDate(value: unknown): Date | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const date = new Date(value < 1e12 ? value * 1000 : value)
+    return Number.isNaN(date.getTime()) ? null : date
+  }
+  if (typeof value === "string" && value.trim()) {
+    const numeric = Number(value)
+    const date = new Date(Number.isFinite(numeric) ? (numeric < 1e12 ? numeric * 1000 : numeric) : value)
+    return Number.isNaN(date.getTime()) ? null : date
+  }
+  return null
 }
 
-export async function GET(request: Request) {
+function dayKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+}
+
+export async function GET() {
   try {
     const user = await getCurrentUser()
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
-
-    const { searchParams } = new URL(request.url)
-    const year = parseInt(searchParams.get("year") || String(new Date().getFullYear()))
-
     const doc = await UserModel.findById(user._id as string)
     if (!doc) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
-    const lp: Record<string, any> = (doc as any).linkedPlatforms || {}
-    const monthly = buildEmptyYear()   // index 0-11 = Jan-Dec
+    const linkedPlatforms: Record<string, any> = (doc as any).linkedPlatforms || {}
     const now = new Date()
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    start.setDate(start.getDate() - (WINDOW_DAYS - 1))
+    const daily = Array(WINDOW_DAYS).fill(0) as number[]
+    const sourceCounts: Record<string, number> = {}
+    const monthly: Record<string, number> = {}
+    const languages: Record<string, number> = {}
+    const recentAccepted: Array<{ platform: string; title: string; language?: string; difficulty?: string; date: string }> = []
+    const difficulty = { easy: 0, medium: 0, hard: 0 }
+    let hasActivityHistory = false
+    let leetcodeSubmissions = 0
+    let codeforcesAccepted = 0
+    let githubContributions = 0
 
-    for (const [pid, pdata] of Object.entries(lp)) {
-      if (!pdata || typeof pdata !== "object") continue
-      const s = (pdata as any).stats
-      if (!s) continue
+    const addActivity = (platform: string, dateValue: unknown, countValue: unknown) => {
+      const date = toDate(dateValue)
+      const count = Math.max(0, Math.floor(Number(countValue) || 0))
+      if (!date || date > now || count === 0) return
+      const dateOnly = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+      const index = Math.floor((dateOnly.getTime() - start.getTime()) / DAY_MS)
+      if (index >= 0 && index < WINDOW_DAYS) {
+        daily[index] += count
+        hasActivityHistory = true
+        sourceCounts[platform] = (sourceCounts[platform] || 0) + count
+      }
+      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
+      monthly[monthKey] = (monthly[monthKey] || 0) + count
+    }
 
-      const linkedAt = (pdata as any).linkedAt ? new Date((pdata as any).linkedAt) : null
+    for (const [platformId, platformData] of Object.entries(linkedPlatforms)) {
+      const stats = platformData && typeof platformData === "object" ? (platformData as any).stats : null
+      if (!stats) continue
+      const platform = platformId.toLowerCase()
 
-      // -- LeetCode: use recentSubmissions if cached -------------------------
-      if (pid === "leetcode") {
-        const subs: any[] = s.recentSubmissions || s.recentAcSubmissions || []
-        if (subs.length > 0) {
-          // Count accepted submissions per month
-          for (const sub of subs) {
-            const ts = sub.timestamp || sub.time
-            if (!ts) continue
-            const d = new Date(typeof ts === "number" && ts < 1e12 ? ts * 1000 : ts)
-            if (d.getFullYear() !== year) continue
-            if (sub.statusDisplay === "Accepted" || sub.status === "AC" || !sub.statusDisplay) {
-              monthly[d.getMonth()]++
+      if (platform === "leetcode") {
+        difficulty.easy += Number(stats.easySolved) || 0
+        difficulty.medium += Number(stats.mediumSolved) || 0
+        difficulty.hard += Number(stats.hardSolved) || 0
+        const calendar = stats.submissionCalendar
+        if (calendar && typeof calendar === "object" && !Array.isArray(calendar)) {
+          for (const [timestamp, count] of Object.entries(calendar)) {
+            const date = toDate(Number(timestamp))
+            if (date) { leetcodeSubmissions += Number(count) || 0; addActivity("LeetCode submissions", date, count) }
+          }
+        }
+        const recent: any[] = Array.isArray(stats.recentAcSubmissions) ? stats.recentAcSubmissions : []
+        for (const sub of recent) {
+          const date = toDate(sub.timestamp || sub.time || sub.date)
+          if (!date) continue
+          recentAccepted.push({
+            platform: "LeetCode",
+            title: String(sub.title || sub.titleSlug || "Accepted submission"),
+            language: sub.lang || sub.language || undefined,
+            difficulty: sub.difficulty || undefined,
+            date: date.toISOString(),
+          })
+        }
+      }
+
+      if (platform === "codeforces") {
+        const submissions: any[] = Array.isArray(stats.submissions) ? stats.submissions : []
+        const seenAccepted = new Set<string>()
+        for (const sub of submissions) {
+          const date = toDate(sub.creationTimeSeconds)
+          if (sub.verdict === "OK") {
+            codeforcesAccepted++
+            const problemKey = sub.problem?.name || `${sub.creationTimeSeconds}:${sub.problem?.rating || ""}`
+            if (!seenAccepted.has(problemKey)) {
+              seenAccepted.add(problemKey)
+              recentAccepted.push({
+                platform: "Codeforces",
+                title: String(sub.problem?.name || "Accepted problem"),
+                language: sub.language || undefined,
+                difficulty: sub.problem?.rating ? String(sub.problem.rating) : undefined,
+                date: date?.toISOString() || "",
+              })
             }
           }
-        } else {
-          // Fallback: distribute totalSolved across months platform was active
-          distributeProblems(monthly, s.totalSolved || 0, linkedAt, year, now)
+          if (date) addActivity("Codeforces submissions", date, 1)
         }
-        continue
       }
 
-      // -- Codeforces: use submissions array ---------------------------------
-      if (pid === "codeforces") {
-        const subs: any[] = s.submissions || []
-        if (subs.length > 0) {
-          const seen = new Set<string>()
-          for (const sub of subs) {
-            if (sub.verdict !== "OK") continue
-            const d = new Date((sub.creationTimeSeconds || 0) * 1000)
-            if (d.getFullYear() !== year) continue
-            const key = `${sub.problem?.name || sub.problem?.index}`
-            if (!seen.has(key)) { seen.add(key); monthly[d.getMonth()]++ }
+      if (platform === "github") {
+        const calendar = stats.contributionCalendar
+        const weeks = Array.isArray(calendar?.weeks) ? calendar.weeks : []
+        for (const week of weeks) {
+          for (const day of week.contributionDays || []) {
+            const count = Number(day.contributionCount) || 0
+            githubContributions += count
+            addActivity("GitHub contributions", day.date, count)
           }
-        } else {
-          distributeProblems(monthly, s.problemsSolved || 0, linkedAt, year, now)
         }
-        continue
-      }
-
-      // -- All other platforms: distribute total evenly ----------------------
-      const total = s.totalSolved || s.problemsSolved || s.completedExercises || 0
-      if (total > 0) {
-        distributeProblems(monthly, total, linkedAt, year, now)
+        for (const [language, count] of Object.entries(stats.languages || {})) {
+          languages[language] = (languages[language] || 0) + (Number(count) || 0)
+        }
       }
     }
 
-    const data = MONTH_NAMES.map((month, i) => ({ month, problems: monthly[i] }))
+    recentAccepted.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    const monthKeys = Array.from({ length: 12 }, (_, index) => {
+      const date = new Date(now.getFullYear(), now.getMonth() - (11 - index), 1)
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
+    })
+    const monthlyData = monthKeys.map(key => ({
+      month: new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1).toLocaleString("en", { month: "short" }),
+      activity: monthly[key] || 0,
+    }))
+    const languageData = Object.entries(languages)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([language, repositories]) => ({ language, repositories }))
 
-    // Available years - from earliest linkedAt to current year
-    const years: number[] = []
-    for (const pdata of Object.values(lp)) {
-      if (pdata && typeof pdata === "object" && (pdata as any).linkedAt) {
-        const y = new Date((pdata as any).linkedAt).getFullYear()
-        if (!years.includes(y)) years.push(y)
-      }
-    }
-    if (!years.includes(now.getFullYear())) years.push(now.getFullYear())
-    years.sort((a, b) => b - a)
-
-    return NextResponse.json({ year, data, availableYears: years })
+    return NextResponse.json({
+      daily,
+      monthly: monthlyData,
+      hasActivityHistory,
+      activityWindowDays: WINDOW_DAYS,
+      activitySources: sourceCounts,
+      difficulty,
+      languageData,
+      recentAccepted: recentAccepted.slice(0, 5),
+      codingCounts: {
+        leetcodeSubmissions,
+        codeforcesAccepted,
+        githubContributions,
+      },
+    })
   } catch (err) {
     console.error("monthly-stats error:", err)
-    return NextResponse.json({ error: "Failed" }, { status: 500 })
-  }
-}
-
-/**
- * Distribute `total` problems across months proportionally based on when
- * the platform was linked vs now, within the requested year.
- * Creates a realistic growth curve rather than flat distribution.
- */
-function distributeProblems(
-  monthly: Record<number, number>,
-  total: number,
-  linkedAt: Date | null,
-  year: number,
-  now: Date
-) {
-  if (total === 0) return
-  const start = linkedAt && linkedAt.getFullYear() <= year
-    ? (linkedAt.getFullYear() === year ? linkedAt.getMonth() : 0)
-    : 0
-  const end = now.getFullYear() === year ? now.getMonth() : 11
-  const activeMonths = end - start + 1
-  if (activeMonths <= 0) return
-
-  // Use a growth-weighted distribution (more recent months slightly higher)
-  const weights = Array.from({ length: activeMonths }, (_, i) => 1 + i * 0.3)
-  const totalWeight = weights.reduce((s, w) => s + w, 0)
-  for (let i = 0; i < activeMonths; i++) {
-    monthly[start + i] += Math.round((weights[i] / totalWeight) * total)
+    return NextResponse.json({ error: "Failed to load coding insights" }, { status: 500 })
   }
 }
