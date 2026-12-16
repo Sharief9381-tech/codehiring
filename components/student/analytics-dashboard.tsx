@@ -375,10 +375,10 @@ export function AnalyticsDashboard({ student }: Props) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-0.5">
+          <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-xl p-1">
             {(["7d","30d","3m"] as const).map(r=>(
               <button key={r} onClick={()=>setRange(r)}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${range===r?"bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm":"text-gray-500 dark:text-gray-400"}`}>
+                className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all ${range===r?"bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm":"text-gray-500 dark:text-gray-400"}`}>
                 {r==="7d"?"7 days":r==="30d"?"30 days":"3 months"}
               </button>
             ))}
@@ -407,6 +407,7 @@ export function AnalyticsDashboard({ student }: Props) {
         </Card>
       </div>
 
+      <div className="grid grid-cols-1 xl:grid-cols-[0.85fr_1.5fr] gap-4 items-stretch">
       {/* ── PREPARATION INDICATOR ───────────────────────────────────────────── */}
       <div>
         <SectionLabel>Preparation Indicator</SectionLabel>
@@ -469,6 +470,8 @@ export function AnalyticsDashboard({ student }: Props) {
           </div>
           {!monthly?.hasHistoricalData && <p className="text-xs text-gray-400 mt-3">No dated submission history is available from the connected platforms yet.</p>}
         </Card>
+      </div>
+
       </div>
 
       {/* ── TRANSPARENT BENCHMARKING ────────────────────────────────────────── */}
@@ -600,6 +603,7 @@ export function AnalyticsDashboard({ student }: Props) {
         </div>
       )}
 
+      <div className="grid grid-cols-1 xl:grid-cols-[1.15fr_0.85fr] gap-4 items-stretch">
       {/* ── VERIFIED CODING ACTIVITY ─────────────────────────────────────────── */}
       <div>
         <SectionLabel>Verified Coding Activity</SectionLabel>
@@ -637,6 +641,8 @@ export function AnalyticsDashboard({ student }: Props) {
           </div>
           <div className="overflow-x-auto pb-2"><ActivityGrid data={activityData}/></div><p className="text-[10px] text-gray-400 mt-3">Dated accepted-problem events returned by connected platforms; empty days indicate no event was returned.</p>
         </Card>
+      </div>
+
       </div>
 
       {/* ── AI STUDY ADVISOR ─────────────────────────────────────────────────── */}
