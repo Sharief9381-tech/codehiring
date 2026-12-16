@@ -46,7 +46,7 @@ export async function fetchCodeChefStats(username: string): Promise<CodeChefStat
             data.solved ??
             data.totalSolved ??
             0
-          const stars = data.stars ?? getStarsFromRating(currentRating)
+          const stars = data.stars ?? (currentRating > 0 ? getStarsFromRating(currentRating) : "Unrated")
 
           // heatMap comes as array of { date: "YYYY-MM-DD", value: N }
           // or as object { "YYYY-MM-DD": N } - normalise to Record<string,number>
@@ -64,6 +64,7 @@ export async function fetchCodeChefStats(username: string): Promise<CodeChefStat
         }
       }
     } catch (e: any) {
+      console.warn("CodeChef community API failed; trying public profile page:", e?.message || e)
     }
 
     // -- 2. Web scraping fallback -------------------------------------------
@@ -136,15 +137,16 @@ export async function fetchCodeChefStats(username: string): Promise<CodeChefStat
         }
 
         // Stars
-        let stars = getStarsFromRating(currentRating)
+        let stars = currentRating > 0 ? getStarsFromRating(currentRating) : "Unrated"
         const starsMatch = html.match(/(\d+)[?*]\s*(?:Coder|rated)/i)
         if (starsMatch) stars = starsMatch[1] + '*'
 
-        if (currentRating > 0 || problemsSolved > 0 || globalRank > 0) {
+        if (currentRating > 0 || highestRating > 0 || problemsSolved > 0 || globalRank > 0 || countryRank > 0) {
           return { username: cleanUsername, currentRating, highestRating: highestRating || currentRating, stars, globalRank, countryRank, problemsSolved }
         }
       }
     } catch (e: any) {
+      console.warn("CodeChef public profile fetch failed:", e?.message || e)
     }
 
     return null
