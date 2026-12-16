@@ -48,7 +48,13 @@ export async function GET(req: Request) {
 
     const currentBest = await collection.aggregate([
       { $match: { company, userId } },
-      { $group: { _id: null, bestScore: { $max: "$overallScore" }, attempts: { $sum: 1 } } },
+      { $sort: { overallScore: -1, completedAt: -1 } },
+      { $group: {
+          _id: null,
+          bestScore: { $first: "$overallScore" },
+          readinessScore: { $first: "$readinessScore" },
+          attempts: { $sum: 1 },
+      } },
     ]).toArray()
 
     const totalParticipants = await collection.distinct("userId", { company }).then((ids: any[]) => ids.length)
@@ -63,7 +69,13 @@ export async function GET(req: Request) {
       userRank = (better[0]?.total ?? 0) + 1
     }
 
-    return NextResponse.json({ leaderboard, userRank, totalParticipants, company })
+    const currentUser = currentBest.length > 0 ? {
+      bestScore: Number(currentBest[0].bestScore) || 0,
+      readinessScore: Number(currentBest[0].readinessScore) || 0,
+      attempts: Number(currentBest[0].attempts) || 0,
+    } : null
+
+    return NextResponse.json({ leaderboard, userRank, totalParticipants, currentUser, company })
   } catch (err) {
     console.error("Leaderboard error:", err)
     return NextResponse.json({ leaderboard: [], userRank: null, totalParticipants: 0 }, { status: 500 })
