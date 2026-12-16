@@ -112,7 +112,7 @@ function CompanyTrackerRow({ name, abbr, color, score, cleared, attempts, tier, 
         <p className="text-xs text-gray-400">{tier} · {category} · {attempts > 0 ? `${attempts} attempt${attempts > 1 ? "s" : ""}` : "No assessment history"}</p>
       </div>
       <div className="text-right shrink-0 space-y-0.5">
-        <p className="text-xs text-gray-400">Readiness</p>
+        <p className="text-xs text-gray-400">Best score</p>
         <p className="text-sm font-black" style={{ color: sc }}>{score != null ? `${score}%` : "—"}</p>
         <p className="text-[10px] font-semibold" style={{ color: sc }}>{status}</p>
       </div>
@@ -250,8 +250,8 @@ export function AnalyticsDashboard({ student }: Props) {
   // ── Derived ─────────────────────────────────────────────────────────────────
   const ag           = analytics?.aggregatedStats ?? {}
   const totalProblems= ag.totalProblems ?? 0
-  const streak       = ag.currentStreak ?? 0
-  const longestStreak= ag.longestStreak ?? streak
+  const streak       = ag.currentStreak ?? null
+  const longestStreak= ag.longestStreak ?? null
   const platforms    = analytics?.linkedPlatforms ?? []
 
   const now = new Date()
@@ -391,7 +391,7 @@ export function AnalyticsDashboard({ student }: Props) {
       {/* ── 4 headline stats ─────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card>
-          <StatBlock label="Assessments completed" value={rangeAssessments.length} sub="Attempts in selected period" change={assessments.length>0?undefined:undefined}/>
+          <StatBlock label="Assessments completed" value={rangeAssessments.length} sub="Attempts in selected period"/>
         </Card>
         <Card>
           <StatBlock label="Avg. assessment accuracy" value={rangeAssessments.length>0?`${avgAccuracy}%`:"—"} sub={`${rangeAssessments.length} attempts in selected period`}/>
@@ -585,15 +585,15 @@ export function AnalyticsDashboard({ student }: Props) {
           </div>
           <Card>
             <div className="flex items-center justify-between mb-4">
-              <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">Company readiness</p>
+              <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">Best assessment scores</p>
               <p className="text-xs text-gray-400">Cleared means a recorded best assessment score of 85% or higher.</p>
             </div>
             {Object.entries(compBests).sort(([,a],[,b])=>b.score-a.score).map(([co,v])=>{
               const abbr=v.name.slice(0,2).toUpperCase()
               const COLORS: Record<string,string>={tcs:"#7c3aed",infosys:"#059669",wipro:"#0284c7",amazon:"#f59e0b",google:"#ef4444",microsoft:"#3b82f6",deloitte:"#15803d","goldman-sachs":"#1a56db"}
               const color=COLORS[co]??"#6366f1"
-              const tier=["amazon","google","microsoft","meta","goldman-sachs","jpmorgan"].includes(co)?"Tier 1":"Tier 2"
-              const cat=["amazon","google","microsoft","meta","apple","adobe"].includes(co)?"Product":["deloitte","pwc","kpmg","ey"].includes(co)?"Consulting":"Campus"
+              const tier="Company assessment"
+              const cat="Recorded attempts"
               return <CompanyTrackerRow key={co} name={v.name} abbr={abbr} color={color} score={v.score>0?v.score:null} cleared={v.score>=85} attempts={v.attempts} tier={tier} category={cat}/>
             })}
           </Card>
@@ -614,12 +614,12 @@ export function AnalyticsDashboard({ student }: Props) {
               <p className="text-xs text-gray-400">Problems reported</p>
             </div>
             <div>
-              <p className="text-2xl font-black text-gray-900 dark:text-white">{streak}</p>
-              <p className="text-xs text-gray-400">Current streak</p>
+              <p className="text-2xl font-black text-gray-900 dark:text-white">{streak ?? "—"}</p>
+              <p className="text-xs text-gray-400">Current streak {streak == null ? "(not available)" : ""}</p>
             </div>
             <div>
-              <p className="text-2xl font-black text-gray-900 dark:text-white">{longestStreak}</p>
-              <p className="text-xs text-gray-400">Longest streak</p>
+              <p className="text-2xl font-black text-gray-900 dark:text-white">{longestStreak ?? "—"}</p>
+              <p className="text-xs text-gray-400">Longest streak {longestStreak == null ? "(not available)" : ""}</p>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-gray-100 dark:border-gray-800 pt-5">
