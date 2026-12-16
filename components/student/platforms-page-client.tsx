@@ -36,11 +36,17 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
 
   // Auto-sync on mount if any platform has no stats yet
   useEffect(() => {
-    const hasEmptyStats = connectedIds.some(id => {
+    const now = Date.now()
+    const refreshIntervalMs = 24 * 60 * 60 * 1000
+    const needsRefresh = connectedIds.some(id => {
       const p = linkedPlatforms[id]
-      return p && (!p.stats || Object.keys(p.stats).length === 0)
+      if (!p) return false
+      if (!p.stats || Object.keys(p.stats).length === 0) return true
+      const lastSuccess = p.lastSuccessfulSync || p.lastSync
+      const lastSuccessTime = lastSuccess ? new Date(lastSuccess).getTime() : 0
+      return !Number.isFinite(lastSuccessTime) || now - lastSuccessTime >= refreshIntervalMs
     })
-    if (hasEmptyStats && !syncing) {
+    if (needsRefresh && !syncing) {
       setSyncing(true)
       fetch("/api/platforms/sync", { method: "POST" })
         .then(r => r.json())
@@ -517,7 +523,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
         </p>
         <div className="flex gap-2">
           {connectedIds.length > 0 && (
-            <Button variant="outline" size="sm" className="gap-2" onClick={handleSyncAll} disabled={syncing}>
+            <Button variant="outline" size="sm" className="gap-2" onClick={handleSyncAll} disabled={syncing || Boolean(syncingPlatform)}>
               <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
               {syncing ? "Syncing..." : "Sync All"}
             </Button>
