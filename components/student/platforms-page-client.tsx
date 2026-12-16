@@ -148,16 +148,16 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
       codeforces:   { name: "Codeforces",        icon: Trophy,    getSummary: (s: any) => s?.rating == null ? 'Not available' : `${s.rating} rating`,               getProfileUrl: (u: string) => `https://codeforces.com/profile/${u}` },
       hackerearth:  { name: "HackerEarth",       icon: Code,      getSummary: (s: any) => s?._apiLimited && s?.problemsSolved == null ? 'Stats restricted' : s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`, getProfileUrl: (u: string) => `https://www.hackerearth.com/@${u}` },
       geeksforgeeks:{ name: "GeeksforGeeks",     icon: Globe,     getSummary: (s: any) => (s?.codingScore ?? s?.score) == null ? 'Not available' : `${s.codingScore ?? s.score} score`, getProfileUrl: (u: string) => `https://auth.geeksforgeeks.org/user/${u}/profile` },
-      atcoder:      { name: "AtCoder",           icon: Trophy,    getSummary: (s: any) => `${s?.rating || 0} rating`,               getProfileUrl: (u: string) => `https://atcoder.jp/users/${u}` },
+      atcoder:      { name: "AtCoder",           icon: Trophy,    getSummary: (s: any) => s?.rating == null ? 'Not available' : `${s.rating} rating`,               getProfileUrl: (u: string) => `https://atcoder.jp/users/${u}` },
       spoj:         { name: "SPOJ",              icon: Code,      getSummary: (s: any) => s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`,       getProfileUrl: (u: string) => `https://www.spoj.com/users/${u}/` },
-      kattis:       { name: "Kattis",            icon: Trophy,    getSummary: (s: any) => `${s?.problemsSolved || 0} solved`,       getProfileUrl: (u: string) => `https://open.kattis.com/users/${u}` },
-      topcoder:     { name: "TopCoder",          icon: Trophy,    getSummary: (s: any) => `${s?.rating || 0} rating`,               getProfileUrl: (u: string) => `https://www.topcoder.com/members/${u}` },
+      kattis:       { name: "Kattis",            icon: Trophy,    getSummary: (s: any) => s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`,       getProfileUrl: (u: string) => `https://open.kattis.com/users/${u}` },
+      topcoder:     { name: "TopCoder",          icon: Trophy,    getSummary: (s: any) => s?.rating == null ? 'Not available' : `${s.rating} rating`,               getProfileUrl: (u: string) => `https://www.topcoder.com/members/${u}` },
       interviewbit: { name: "InterviewBit",      icon: Code,      getSummary: (s: any) => s?._apiLimited && !s?.problemsSolved ? 'Connected' : `${s?.problemsSolved || 0} solved`, getProfileUrl: (u: string) => `https://www.interviewbit.com/profile/${u}` },
-      cses:         { name: "CSES Problem Set",  icon: Trophy,    getSummary: (s: any) => `${s?.problemsSolved || 0} solved`,       getProfileUrl: (u: string) => `https://cses.fi/user/${u}` },
-      codestudio:   { name: "CodeStudio",        icon: Code,      getSummary: (s: any) => `${s?.problemsSolved || 0} solved`,       getProfileUrl: (u: string) => `https://www.codingninjas.com/studio/profile/${u}` },
+      cses:         { name: "CSES Problem Set",  icon: Trophy,    getSummary: (s: any) => s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`,       getProfileUrl: (u: string) => `https://cses.fi/user/${u}` },
+      codestudio:   { name: "CodeStudio",        icon: Code,      getSummary: (s: any) => s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`,       getProfileUrl: (u: string) => `https://www.codingninjas.com/studio/profile/${u}` },
       exercism:     { name: "Exercism",          icon: Globe,     getSummary: (s: any) => s?.completedExercises == null ? 'Not available' : `${s.completedExercises} exercises`, getProfileUrl: (u: string) => `https://exercism.org/profiles/${u}` },
       kaggle:       { name: "Kaggle",            icon: Trophy,    getSummary: (s: any) => s?.tier == null ? 'Not available' : `${s.tier} tier`,            getProfileUrl: (u: string) => `https://www.kaggle.com/${u}` },
-      uva:          { name: "UVa Online Judge",  icon: Code,      getSummary: (s: any) => `${s?.problemsSolved || 0} solved`,       getProfileUrl: (u: string) => `https://uhunt.onlinejudge.org/id/${u}` },
+      uva:          { name: "UVa Online Judge",  icon: Code,      getSummary: (s: any) => s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`,       getProfileUrl: (u: string) => `https://uhunt.onlinejudge.org/id/${u}` },
     }
 
     const config = platformConfigs[platformId] || {
@@ -298,15 +298,15 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                     <div>
                       <p className="text-xs text-gray-400">GeeksforGeeks Performance</p>
                       <div className="flex justify-between items-end">
-                        <div className="text-center"><div className="text-lg font-bold text-orange-400">{stats.codingScore || stats.score || 0}</div><div className="text-xs text-gray-400">Coding Score</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-orange-400">{stats.codingScore ?? stats.score ?? 'Not available'}</div><div className="text-xs text-gray-400">Coding Score</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.instituteRank || 0}</div><div className="text-xs text-gray-400">Institute Rank</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.instituteRank ?? 'Not available'}</div><div className="text-xs text-gray-400">Institute Rank</div></div>
                       </div>
                     </div>
                     <div className="flex justify-center"><div className="flex w-full">
                       <div className="w-1/6" />
-                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-green-400">{stats.currentStreak || 0}</div><div className="text-xs text-gray-400">Current Streak</div></div></div>
-                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-cyan-400">{stats.potdsSolved || 0}</div><div className="text-xs text-gray-400">POTDs Solved</div></div></div>
+                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-green-400">{stats.currentStreak ?? 'Not available'}</div><div className="text-xs text-gray-400">Current Streak</div></div></div>
+                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-cyan-400">{stats.potdsSolved ?? 'Not available'}</div><div className="text-xs text-gray-400">POTDs Solved</div></div></div>
                       <div className="w-1/6" />
                     </div></div>
                   </>
@@ -317,14 +317,14 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                     <div>
                       <p className="text-xs text-gray-400">Achievements Overview</p>
                       <div className="flex justify-between items-end">
-                        <div className="text-center"><div className="text-lg font-bold text-yellow-400">{stats.badges?.length || 0}</div><div className="text-xs text-gray-400">Badges</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.certifications?.length || 0}</div><div className="text-xs text-gray-400">Certifications</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.skills?.length || 0}</div><div className="text-xs text-gray-400">Skills</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-yellow-400">{(Array.isArray(stats.badges) ? stats.badges.length : 'Not available')}</div><div className="text-xs text-gray-400">Badges</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{(Array.isArray(stats.certifications) ? stats.certifications.length : 'Not available')}</div><div className="text-xs text-gray-400">Certifications</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{(Array.isArray(stats.skills) ? stats.skills.length : 'Not available')}</div><div className="text-xs text-gray-400">Skills</div></div>
                       </div>
                     </div>
                     <div className="flex justify-center"><div className="flex w-full">
                       <div className="w-1/12" />
-                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-green-400">{stats.totalScore || 0}</div><div className="text-xs text-gray-400">Total Score</div></div></div>
+                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-green-400">{stats.totalScore ?? 'Not available'}</div><div className="text-xs text-gray-400">Total Score</div></div></div>
                       <div className="w-1/6" />
                       <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-orange-400">{safeNum(stats.globalRank)}</div><div className="text-xs text-gray-400">Global Rank</div></div></div>
                       <div className="w-1/12" />
@@ -344,9 +344,9 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                     </div>
                     <div className="flex justify-center"><div className="flex w-full">
                       <div className="w-1/12" />
-                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-yellow-400">{Object.keys(stats.languages || {}).length}</div><div className="text-xs text-gray-400">Languages</div></div></div>
+                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-yellow-400">{(stats.languages && typeof stats.languages === 'object' ? Object.keys(stats.languages).length : 'Not available')}</div><div className="text-xs text-gray-400">Languages</div></div></div>
                       <div className="w-1/6" />
-                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-orange-400">{safeNum(stats.following, '0')}</div><div className="text-xs text-gray-400">Following</div></div></div>
+                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-orange-400">{safeNum(stats.following)}</div><div className="text-xs text-gray-400">Following</div></div></div>
                       <div className="w-1/12" />
                     </div></div>
                   </>
@@ -358,15 +358,15 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                       <p className="text-xs text-gray-400">Competitive Programming</p>
                       <div className="flex justify-between items-end">
                         <div className="text-center"><div className="text-lg font-bold text-orange-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.rating || 0}</div><div className="text-xs text-gray-400">Rating</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.contests?.length || 0}</div><div className="text-xs text-gray-400">Contests</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.rating ?? 'Not available'}</div><div className="text-xs text-gray-400">Rating</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{(Array.isArray(stats.contests) ? stats.contests.length : 'Not available')}</div><div className="text-xs text-gray-400">Contests</div></div>
                       </div>
                     </div>
                     <div className="flex justify-center"><div className="flex w-full">
                       <div className="w-1/12" />
-                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-red-400">{stats.maxRating || 0}</div><div className="text-xs text-gray-400">Max Rating</div></div></div>
+                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-red-400">{stats.maxRating ?? 'Not available'}</div><div className="text-xs text-gray-400">Max Rating</div></div></div>
                       <div className="w-1/6" />
-                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-green-400">{stats.rank || 'Unrated'}</div><div className="text-xs text-gray-400">Rank</div></div></div>
+                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-green-400">{stats.rank ?? 'Not available'}</div><div className="text-xs text-gray-400">Rank</div></div></div>
                       <div className="w-1/12" />
                     </div></div>
                   </>
@@ -378,13 +378,13 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                       <p className="text-xs text-gray-400">Coding Performance</p>
                       <div className="flex justify-between items-end">
                         <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.rating || 0}</div><div className="text-xs text-gray-400">Rating</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.contests?.length || 0}</div><div className="text-xs text-gray-400">Contests</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.rating ?? 'Not available'}</div><div className="text-xs text-gray-400">Rating</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-green-400">{(Array.isArray(stats.contests) ? stats.contests.length : 'Not available')}</div><div className="text-xs text-gray-400">Contests</div></div>
                       </div>
                     </div>
                     <div className="flex justify-center"><div className="flex w-full">
                       <div className="w-1/12" />
-                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-red-400">{stats.maxRating || 0}</div><div className="text-xs text-gray-400">Max Rating</div></div></div>
+                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-red-400">{stats.maxRating ?? 'Not available'}</div><div className="text-xs text-gray-400">Max Rating</div></div></div>
                       <div className="w-1/6" />
                       <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-yellow-400">{safeNum(stats.globalRank)}</div><div className="text-xs text-gray-400">Global Rank</div></div></div>
                       <div className="w-1/12" />
@@ -400,15 +400,15 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                     <div>
                       <p className="text-xs text-gray-400">Competitive Programming</p>
                       <div className="flex justify-between items-end">
-                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.rating || 0}</div><div className="text-xs text-gray-400">Rating</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.rating ?? 'Not available'}</div><div className="text-xs text-gray-400">Rating</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.contests?.length || 0}</div><div className="text-xs text-gray-400">Contests</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{(Array.isArray(stats.contests) ? stats.contests.length : 'Not available')}</div><div className="text-xs text-gray-400">Contests</div></div>
                       </div>
                     </div>
                     <div className="flex justify-center"><div className="flex w-full">
                       <div className="w-1/6" />
                       <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-orange-400">{stats.highestRating ?? "Not available"}</div><div className="text-xs text-gray-400">Highest Rating</div></div></div>
-                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-cyan-400">{stats.rank || 'Unrated'}</div><div className="text-xs text-gray-400">Rank</div></div></div>
+                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-cyan-400">{stats.rank ?? 'Not available'}</div><div className="text-xs text-gray-400">Rank</div></div></div>
                       <div className="w-1/6" />
                     </div></div>
                   </>
@@ -420,8 +420,8 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                       <p className="text-xs text-gray-400">Judge Performance</p>
                       <div className="flex justify-between items-end">
                         <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.score || 0}</div><div className="text-xs text-gray-400">Score</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.rank || stats.worldRank || 0}</div><div className="text-xs text-gray-400">World Rank</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.score ?? 'Not available'}</div><div className="text-xs text-gray-400">Score</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.rank ?? stats.worldRank ?? 'Not available'}</div><div className="text-xs text-gray-400">World Rank</div></div>
                       </div>
                     </div>
                   </>
@@ -433,8 +433,8 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                       <p className="text-xs text-gray-400">Contest Performance</p>
                       <div className="flex justify-between items-end">
                         <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.score || 0}</div><div className="text-xs text-gray-400">Score</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.rank || 0}</div><div className="text-xs text-gray-400">Rank</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.score ?? 'Not available'}</div><div className="text-xs text-gray-400">Score</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.rank ?? 'Not available'}</div><div className="text-xs text-gray-400">Rank</div></div>
                       </div>
                     </div>
                   </>
@@ -446,11 +446,11 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                       <p className="text-xs text-gray-400">Interview Prep</p>
                       <div className="flex justify-between items-end">
                         <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Solved</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.score || 0}</div><div className="text-xs text-gray-400">Score</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.rank || 0}</div><div className="text-xs text-gray-400">Rank</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.score ?? 'Not available'}</div><div className="text-xs text-gray-400">Score</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.rank ?? 'Not available'}</div><div className="text-xs text-gray-400">Rank</div></div>
                       </div>
                     </div>
-                    {stats.streakDays > 0 && (
+                    {stats.streakDays != null && stats.streakDays > 0 && (
                       <div className="flex justify-center">
                         <div className="text-center"><div className="text-sm font-bold text-orange-400">{stats.streakDays}</div><div className="text-xs text-gray-400">Day Streak</div></div>
                       </div>
