@@ -301,10 +301,13 @@ export function AnalyticsDashboard({ student }: Props) {
   // Company bests
   const compBests: Record<string,{score:number;readiness:number;name:string;attempts:number}> = {}
   for (const a of assessments) {
-    if (!compBests[a.company]) compBests[a.company]={score:0,readiness:0,name:a.companyName??a.company,attempts:0}
+    if (!compBests[a.company]) compBests[a.company]={score:-1,readiness:0,name:a.companyName??a.company,attempts:0}
     compBests[a.company].attempts++
-    if (a.overallScore>compBests[a.company].score) compBests[a.company].score=a.overallScore
-    if ((a.readinessScore??0)>compBests[a.company].readiness) compBests[a.company].readiness=a.readinessScore??0
+    // Keep readiness tied to the same attempt that produced the best overall score.
+    if (Number(a.overallScore) > compBests[a.company].score) {
+      compBests[a.company].score = Number(a.overallScore) || 0
+      compBests[a.company].readiness = Number(a.readinessScore) || 0
+    }
   }
   const clearedCount = Object.values(compBests).filter(v=>v.score>=85).length
   const avgAccuracy  = rangeAssessments.length>0 ? Math.round(rangeAssessments.reduce((s,a)=>s+(a.overallScore??0),0)/rangeAssessments.length) : 0
