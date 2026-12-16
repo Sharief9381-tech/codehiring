@@ -430,7 +430,7 @@ export class AnalyticsService {
       progressData,
       platformStats,
       achievements,
-      ranking: null, // Rank requires a real comparison cohort; no rank is available here.
+      ranking: null, // Rank requires a real comparison group; no rank is available here.
       linkedPlatforms: connectedIds,
       isOpenToWork: student.isOpenToWork,
     }
