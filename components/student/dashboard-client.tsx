@@ -669,7 +669,7 @@ export function DashboardClient({ student: initialStudent }: DashboardClientProp
   }
 
   return (
-    <div className="space-y-6">
+    <div className="w-full min-w-0 space-y-6 overflow-x-clip">
       {(isUpdating || isAutoSyncing) && (
         <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-primary/10 border border-primary/20 text-xs text-primary w-fit">
           <div className="w-3 h-3 border-2 border-primary border-t-transparent rounded-full animate-spin" />
@@ -698,11 +698,11 @@ export function DashboardClient({ student: initialStudent }: DashboardClientProp
       {/* Connected Platforms */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle>Connected Platforms</CardTitle>
-            <div className="flex gap-2">
-              <a href="/student/platforms">
-                <Button variant="ghost" size="sm" className="gap-1 text-muted-foreground hover:text-foreground text-xs">
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle className="min-w-0">Connected Platforms</CardTitle>
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+              <a href="/student/platforms" className="min-w-0 flex-1 sm:flex-none">
+                <Button variant="ghost" size="sm" className="w-full gap-1 text-muted-foreground hover:text-foreground text-xs">
                   Manage All
                   <ExternalLink className="h-3 w-3" />
                 </Button>
@@ -758,7 +758,7 @@ export function DashboardClient({ student: initialStudent }: DashboardClientProp
                   }
                 }}
                 disabled={isUpdating || isAutoSyncing || !hasLinkedPlatforms}
-                className="gap-2"
+                className="min-w-0 flex-1 gap-2 sm:flex-none"
               >
                 <TrendingUp className="h-4 w-4" />
                 {isAutoSyncing ? 'Auto-syncing...' : 'Sync Stats'}
@@ -769,12 +769,12 @@ export function DashboardClient({ student: initialStudent }: DashboardClientProp
               />
             </div>
           </div>
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-muted-foreground">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="min-w-0 text-sm text-muted-foreground">
               Link your coding platforms to track your progress
             </p>
             {hasLinkedPlatforms && (
-              <div className="text-xs text-muted-foreground">
+              <div className="text-xs text-muted-foreground sm:text-right">
                 {isAutoSyncing ? (
                   <span className="flex items-center gap-1">
                     <div className="w-3 h-3 border border-gray-400 border-t-transparent rounded-full animate-spin"></div>
