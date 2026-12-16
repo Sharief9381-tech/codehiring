@@ -57,7 +57,10 @@ export async function fetchCodeforcesStats(username: string): Promise<Codeforces
     _cfLastCall[cleanUsername] = now
 
 
-    // Use the official API for dated submissions so the activity heatmap has\n    // genuine timestamps and verdicts, not an aggregate-only third-party response.\n\n    // Official Codeforces API with rate-limit-aware helper
+    // Use the official API for dated submissions so the activity heatmap has
+    // genuine timestamps and verdicts, not an aggregate-only third-party response.
+
+    // Official Codeforces API with rate-limit-aware helper
     const userRes = await cfFetch(`https://codeforces.com/api/user.info?handles=${cleanUsername}`)
     if (!userRes.ok) return null
 
