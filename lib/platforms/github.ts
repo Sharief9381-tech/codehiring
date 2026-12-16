@@ -250,7 +250,8 @@ export async function fetchGitHubStats(username: string): Promise<GitHubStats | 
       publicRepos: userData.public_repos,
       followers: userData.followers,
       following: userData.following,
-      totalContributions: contributionCalendar.totalContributions,\n      publicActivityCalendar,
+      totalContributions: contributionCalendar.totalContributions,
+      publicActivityCalendar,
       repositories: reposData.map((repo: {
         name: string
         description: string
