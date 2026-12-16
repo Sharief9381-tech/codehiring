@@ -119,10 +119,11 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
         } else {
           await refreshStudent()
         }
-        const failed = data.summary?.failed ?? 0
-        toast[failed > 0 ? "warning" : "success"](
-          failed > 0 ? `Synced €" ${failed} platform(s) unavailable` : `All ${data.summary?.successful ?? 0} platforms synced`
-        )
+        const failedPlatforms = Array.isArray(data.results) ? data.results.filter((result: any) => !result.success).map((result: any) => result.platform) : []
+        const failed = data.summary?.failed ?? failedPlatforms.length
+        const displayNames: Record<string, string> = { leetcode: "LeetCode", codechef: "CodeChef" }
+        const failedNames = failedPlatforms.map((id: string) => displayNames[id] || id)
+        toast[failed > 0 ? "warning" : "success"](failed > 0 ? "Sync completed. Unavailable: " + (failedNames.length ? failedNames.join(", ") : failed + " platform(s)") : "All " + (data.summary?.successful ?? 0) + " platforms synced")
         // Invalidate server cache so dashboard picks up fresh stats
         router.refresh()
       } else {

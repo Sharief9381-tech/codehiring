@@ -37,6 +37,7 @@ export async function fetchLeetCodeStats(username: string): Promise<LeetCodeStat
           }
           profile {
             ranking
+            reputation
           }
           contributions {
             points
@@ -51,8 +52,12 @@ export async function fetchLeetCodeStats(username: string): Promise<LeetCodeStat
       headers: {
         "Content-Type": "application/json",
         "Referer": "https://leetcode.com",
-        "User-Agent": "Mozilla/5.0 (compatible; CodeTrack/1.0)",
+        "User-Agent": "Mozilla/5.0 (compatible; CodeHiring/1.0; +https://codehiring.vercel.app)",
+        "Accept": "application/json",
+        "Cache-Control": "no-cache",
       },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
       body: JSON.stringify({
         query,
         variables: { username: cleanUsername },
@@ -67,7 +72,7 @@ export async function fetchLeetCodeStats(username: string): Promise<LeetCodeStat
     const data = await response.json()
     
     // Check for GraphQL errors
-    if (data.errors) {
+    if (data.errors && !data.data?.matchedUser) {
       console.error("LeetCode GraphQL errors:", data.errors)
       return null
     }
@@ -91,12 +96,20 @@ export async function fetchLeetCodeStats(username: string): Promise<LeetCodeStat
       hardSolved,
       ranking: user.profile?.ranking || 0,
       contributionPoints: user.contributions?.points || 0,
-      reputation: 0,
+      reputation: user.profile?.reputation ?? 0,
       // submissionCalendar: JSON string like '{"1735689600":3,"1735776000":1,...}'
       // Keys are unix timestamps (day start), values are submission counts
-      submissionCalendar: user.submissionCalendar
-        ? JSON.parse(user.submissionCalendar)
-        : undefined,
+      submissionCalendar: (() => {
+        if (!user.submissionCalendar) return undefined
+        try {
+          const parsed = JSON.parse(user.submissionCalendar)
+          return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+            ? parsed as Record<string, number>
+            : undefined
+        } catch {
+          return undefined
+        }
+      })(),
     }
   } catch (error) {
     console.error("Error fetching LeetCode stats:", error)
