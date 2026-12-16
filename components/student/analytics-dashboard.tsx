@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { RefreshCw, ChevronRight, Target, Zap } from "lucide-react"
+import { RefreshCw, ChevronRight, Target, Zap, Users, TrendingUp, Medal } from "lucide-react"
 import Link from "next/link"
 import type { StudentProfile } from "@/lib/types"
 import { toast } from "sonner"
@@ -104,9 +104,12 @@ export function AnalyticsDashboard({ student }: Props) {
   const [assessments, setAssessments] = useState<any[]>([])
   const [ranking, setRanking]         = useState<any>(null)
   const [monthly, setMonthly]         = useState<any>(null)
+  const [cohort, setCohort]           = useState<any[]>([])
   const [loading, setLoading]         = useState(true)
   const [syncing, setSyncing]         = useState(false)
   const [range, setRange]             = useState<"30d"|"90d"|"all">("30d")
+  const [benchMetric, setBenchMetric] = useState<"score"|"readiness">("score")
+  const [benchFilter, setBenchFilter] = useState({ batch:"", company:"" })
 
   const fetchAll = useCallback(async () => {
     setLoading(true)
@@ -118,9 +121,27 @@ export function AnalyticsDashboard({ student }: Props) {
         fetch("/api/student/monthly-stats",   { cache:"no-store" }),
       ])
       if (aR.status==="fulfilled" && aR.value.ok) setAnalytics(await aR.value.json())
-      if (hR.status==="fulfilled" && hR.value.ok) { const d=await hR.value.json(); setAssessments(d.history??[]) }
+      let history: any[] = []
+      if (hR.status==="fulfilled" && hR.value.ok) {
+        const d=await hR.value.json(); history = d.history??[]; setAssessments(history)
+      }
       if (rR.status==="fulfilled" && rR.value.ok) setRanking(await rR.value.json())
       if (mR.status==="fulfilled" && mR.value.ok) setMonthly(await mR.value.json())
+
+      // Load cohort leaderboard for the most-attempted company
+      if (history.length > 0) {
+        const compCount: Record<string, number> = {}
+        for (const a of history) { compCount[a.company] = (compCount[a.company] ?? 0) + 1 }
+        const topCompany = Object.entries(compCount).sort((a, b) => b[1] - a[1])[0]?.[0]
+        if (topCompany) {
+          const lR = await fetch(`/api/student/assessment-leaderboard?company=${topCompany}`, { cache:"no-store" })
+          if (lR.ok) {
+            const lData = await lR.json()
+            setCohort(lData.leaderboard ?? [])
+            setBenchFilter(f => ({ ...f, company: topCompany }))
+          }
+        }
+      }
     } catch {}
     finally { setLoading(false) }
   }, [])
@@ -403,6 +424,109 @@ export function AnalyticsDashboard({ student }: Props) {
           )}
         </div>
       )}
+
+      {/* ── Where you stand — Cohort Benchmark ─────────────────────────────── */}
+      <div className="rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-5">
+        <div className="flex items-center justify-between gap-3 flex-wrap mb-1">
+          <div className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-indigo-500" />
+            <p className="font-bold text-gray-900 dark:text-white">Where you stand</p>
+          </div>
+          <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-0.5">
+            {(["score","readiness"] as const).map(m => (
+              <button key={m} onClick={() => setBenchMetric(m)}
+                className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${benchMetric===m?"bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm":"text-gray-500 dark:text-gray-400"}`}>
+                {m==="score" ? "Score" : "Readiness"}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {assessments.length > 0 && (
+          <div className="flex items-center gap-2 flex-wrap mb-4 mt-2">
+            <span className="text-xs text-gray-400">Company:</span>
+            <div className="flex gap-1 flex-wrap">
+              {Array.from(new Set(assessments.map(a => a.company))).slice(0, 6).map((co: any) => (
+                <button key={co} onClick={async () => {
+                  setBenchFilter(f => ({ ...f, company: co }))
+                  const r = await fetch(`/api/student/assessment-leaderboard?company=${co}`, { cache:"no-store" })
+                  if (r.ok) { const d = await r.json(); setCohort(d.leaderboard ?? []) }
+                }}
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition-all ${benchFilter.company===co?"bg-indigo-500 border-indigo-500 text-white":"border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-indigo-300"}`}>
+                  {assessments.find((a:any)=>a.company===co)?.companyName ?? co}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {cohort.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-24 gap-2">
+            <Medal className="h-8 w-8 text-gray-200 dark:text-gray-700" />
+            <p className="text-sm text-gray-400">Complete a company assessment to see how you compare</p>
+          </div>
+        ) : (() => {
+          const myEntry = cohort.find((e:any) => e.isCurrentUser)
+          const getValue = (e: any) => benchMetric==="score" ? (e.bestScore??0) : (e.readinessScore??0)
+          const myVal = myEntry ? getValue(myEntry) : null
+          const vals = cohort.map(getValue).filter((v:any) => v > 0)
+          const avg = vals.length>0 ? Math.round(vals.reduce((a:number,b:number)=>a+b,0)/vals.length) : 0
+          const maxVal = Math.max(...vals, 1)
+          const myRank = myEntry?.rank ?? null
+          const companyName = assessments.find((a:any)=>a.company===benchFilter.company)?.companyName ?? benchFilter.company
+          return (
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { label:"Your rank", val: myRank!=null?`#${myRank}`:"—", color:"text-indigo-600 dark:text-indigo-400" },
+                  { label:`Your ${benchMetric}`, val: myVal!=null?`${myVal}%`:"—", color:"text-gray-800 dark:text-gray-200" },
+                  { label:"Cohort avg", val:`${avg}%`, color:"text-emerald-600 dark:text-emerald-400" },
+                ].map(c=>(
+                  <div key={c.label} className="rounded-lg bg-gray-50 dark:bg-gray-800/50 p-3 text-center">
+                    <p className={`text-2xl font-black ${c.color}`}>{c.val}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">{c.label}</p>
+                  </div>
+                ))}
+              </div>
+              <div>
+                <p className="text-xs text-gray-400 mb-2">
+                  Top performers — {companyName} · {benchMetric==="score"?"Assessment Score":"Readiness Score"}
+                  <span className="ml-1 text-gray-300 dark:text-gray-600">({cohort.length} students)</span>
+                </p>
+                <div className="space-y-1.5">
+                  {cohort.slice(0,8).map((e:any) => {
+                    const val = getValue(e)
+                    const w = Math.max(2,(val/maxVal)*100)
+                    const isMe = e.isCurrentUser
+                    return (
+                      <div key={e.userId??e.rank} className="flex items-center gap-2 text-xs">
+                        <span className="w-4 text-right text-gray-400 shrink-0">#{e.rank}</span>
+                        <div className="flex-1 h-5 rounded bg-gray-100 dark:bg-gray-800 overflow-hidden">
+                          <div className="h-full rounded transition-all flex items-center pl-2"
+                            style={{ width:`${w}%`, background:isMe?"#4f46e5":val>=85?"#10b981":val>=60?"#6366f1":"#cbd5e1" }}>
+                            {w>20&&<span className={`text-[10px] font-semibold ${isMe?"text-white":"text-gray-600 dark:text-gray-300"}`}>
+                              {isMe?"You":(e.userName??"Student").split(" ")[0]}
+                            </span>}
+                          </div>
+                        </div>
+                        <span className={`w-10 text-right font-semibold shrink-0 ${isMe?"text-indigo-600 dark:text-indigo-400":"text-gray-500"}`}>{val}%</span>
+                      </div>
+                    )
+                  })}
+                </div>
+                <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
+                  <div className="h-px flex-1 border-t border-dashed border-gray-300 dark:border-gray-600" />
+                  <span>Cohort avg: {avg}%</span>
+                  <div className="h-px flex-1 border-t border-dashed border-gray-300 dark:border-gray-600" />
+                </div>
+                <p className="text-[10px] text-gray-300 dark:text-gray-600 mt-2 text-center">
+                  Based on {cohort.length} students who attempted the {companyName} assessment on this platform
+                </p>
+              </div>
+            </div>
+          )
+        })()}
+      </div>
 
     </div>
   )
