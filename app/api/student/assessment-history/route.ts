@@ -39,15 +39,21 @@ export async function POST(req: Request) {
 
     const db = await getDatabase()
 
-    // Get rank among all students for this company
-    const allScores = await db.collection("assessment_history")
-      .find({ company })
-      .project({ overallScore: 1 })
-      .toArray()
+    // Compare against each student's best score, not individual attempts.
+    const existingBests = await db.collection("assessment_history").aggregate([
+      { $match: { company } },
+      { $group: { _id: "$userId", bestScore: { $max: "$overallScore" } } },
+    ]).toArray()
 
-    const rank = allScores.filter((s: any) => s.overallScore > overallScore).length + 1
-    const totalParticipants = allScores.length + 1
-    const percentile = Math.round(((totalParticipants - rank) / totalParticipants) * 100)
+    const currentUserId = user._id?.toString()
+    const currentUserAlreadyParticipated = existingBests.some((entry: any) => entry._id === currentUserId)
+    const rank = existingBests.filter((entry: any) =>
+      entry._id !== currentUserId && Number(entry.bestScore) > Number(overallScore)
+    ).length + 1
+    const totalParticipants = existingBests.length + (currentUserAlreadyParticipated ? 0 : 1)
+    const percentile = totalParticipants > 0
+      ? Math.round(((totalParticipants - rank) / totalParticipants) * 100)
+      : 0
 
     const doc = {
       _id: new ObjectId(),
