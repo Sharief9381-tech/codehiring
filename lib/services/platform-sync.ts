@@ -184,14 +184,21 @@ export class PlatformSyncService {
           [`linkedPlatforms.${platformId}.lastSyncAttempt`]: new Date(),
         })
 
-        let stats = null
         const fetchPromise = fetchFunction
           ? fetchFunction(rawUsername)
           : fetchGenericPlatformStats(platformId, rawUsername, pd.platformUrl)
-        stats = await Promise.race([
-          fetchPromise,
-          new Promise<null>((_, reject) => setTimeout(() => reject(new Error('Platform request timed out after 20 seconds')), 20_000)),
-        ])
+        let timeoutId: ReturnType<typeof setTimeout> | undefined
+        let stats = null
+        try {
+          stats = await Promise.race([
+            fetchPromise,
+            new Promise<null>((_, reject) => {
+              timeoutId = setTimeout(() => reject(new Error('Platform request timed out after 20 seconds')), 20_000)
+            }),
+          ])
+        } finally {
+          if (timeoutId) clearTimeout(timeoutId)
+        }
 
         if (stats) {
           const newEvents = generateActivityEvents(platformId, pd.username, stats)
