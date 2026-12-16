@@ -385,15 +385,8 @@ export class AnalyticsService {
       }
     }
 
-    // Simulated progress curve based on total problems
-    const progressData = [
-      { month: 'Jan', problems: Math.floor(totalProblems * 0.1) },
-      { month: 'Feb', problems: Math.floor(totalProblems * 0.2) },
-      { month: 'Mar', problems: Math.floor(totalProblems * 0.4) },
-      { month: 'Apr', problems: Math.floor(totalProblems * 0.6) },
-      { month: 'May', problems: Math.floor(totalProblems * 0.8) },
-      { month: 'Jun', problems: totalProblems },
-    ]
+    // No dated event history is available here; do not fabricate a progress curve.
+    const progressData: Array<{ month: string; problems: number }> = []
 
     // Activity level
     const totalActivity = totalProblems + Math.floor(githubContributions / 10) + contestsAttended * 5
@@ -437,7 +430,7 @@ export class AnalyticsService {
       progressData,
       platformStats,
       achievements,
-      ranking: { overallRank: 1, problemsRank: 1, contributionsRank: 1, contestsRank: 1, ratingRank: 1 },
+      ranking: null, // Rank requires a real comparison cohort; no rank is available here.
       linkedPlatforms: connectedIds,
       isOpenToWork: student.isOpenToWork,
     }
