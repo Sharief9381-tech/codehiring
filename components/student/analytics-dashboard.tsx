@@ -199,6 +199,7 @@ export function AnalyticsDashboard({ student }: Props) {
   const [cohort, setCohort]           = useState<any[]>([])
   const [cohortRank, setCohortRank]   = useState<number | null>(null)
   const [cohortParticipants, setCohortParticipants] = useState(0)
+  const [cohortCurrentUser, setCohortCurrentUser] = useState<any>(null)
   const [loading, setLoading]         = useState(true)
   const [syncing, setSyncing]         = useState(false)
   const [range, setRange]             = useState<"7d"|"30d"|"3m">("30d")
@@ -228,7 +229,7 @@ export function AnalyticsDashboard({ student }: Props) {
         if (topCo) {
           setBenchCo(topCo)
           const lr = await fetch(`/api/student/assessment-leaderboard?company=${topCo}`, {cache:"no-store"})
-          if (lr.ok) { const d=await lr.json(); setCohort(d.leaderboard??[]); setCohortRank(d.userRank??null); setCohortParticipants(d.totalParticipants??0) }
+          if (lr.ok) { const d=await lr.json(); setCohort(d.leaderboard??[]); setCohortRank(d.userRank??null); setCohortParticipants(d.totalParticipants??0); setCohortCurrentUser(d.currentUser??null) }
         }
       }
     } catch {}
@@ -324,10 +325,12 @@ export function AnalyticsDashboard({ student }: Props) {
   // Cohort data
   const myEntry = cohort.find((e:any)=>e.isCurrentUser)
   const getValue=(e:any)=>benchMetric==="score"?(e.bestScore??0):(e.readinessScore??0)
+  const myVal = cohortCurrentUser ? getValue(cohortCurrentUser) : (myEntry ? getValue(myEntry) : null)
+  const myRank = cohortRank
   const cohortVals = cohort.map(getValue).filter((v:any)=>v>0)
   const cohortAvg = cohortVals.length>0?Math.round(cohortVals.reduce((a:number,b:number)=>a+b,0)/cohortVals.length):0
-  const myVal = myEntry ? getValue(myEntry) : null
-  const myRank = cohortRank
+  const cohortDisplay = cohort.slice(0,5)
+  if (cohortCurrentUser && !myEntry && myRank) cohortDisplay.push({rank:myRank,userName:"You",bestScore:cohortCurrentUser.bestScore,readinessScore:cohortCurrentUser.readinessScore,attempts:cohortCurrentUser.attempts,isCurrentUser:true})
 
   // AI recommendations
   const weakest = [...topicList].sort((a,b)=>a.pct-b.pct)[0]
@@ -495,7 +498,7 @@ export function AnalyticsDashboard({ student }: Props) {
                   <button key={co} onClick={async()=>{
                     setBenchCo(co)
                     const r=await fetch(`/api/student/assessment-leaderboard?company=${co}`,{cache:"no-store"})
-                    if(r.ok){const d=await r.json();setCohort(d.leaderboard??[]);setCohortRank(d.userRank??null);setCohortParticipants(d.totalParticipants??0)}
+                    if(r.ok){const d=await r.json();setCohort(d.leaderboard??[]);setCohortRank(d.userRank??null);setCohortParticipants(d.totalParticipants??0); setCohortCurrentUser(d.currentUser??null)}
                   }}
                     className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${benchCo===co?"bg-indigo-500 border-indigo-500 text-white":"border-gray-200 dark:border-gray-700 text-gray-500 hover:border-indigo-300"}`}>
                     {assessments.find((a:any)=>a.company===co)?.companyName??co}
@@ -515,15 +518,15 @@ export function AnalyticsDashboard({ student }: Props) {
                     <p className="text-[10px] text-gray-400">{benchMetric} cohort</p>
                   </div>
                   <div>
-                    <p className="text-[10px] text-gray-400 uppercase tracking-wide">Cohort average</p>
+                    <p className="text-[10px] text-gray-400 uppercase tracking-wide">Top 50 average</p>
                     <p className="text-3xl font-black text-emerald-500">{cohortAvg}%</p>
                     {myVal!=null&&cohortAvg>0&&<p className="text-[10px] text-gray-400">{myVal>cohortAvg?"+":""}{myVal-cohortAvg} pts vs average</p>}
                   </div>
                 </div>
                 <div className="space-y-1">
-                  {cohort.slice(0,5).map((e:any)=>{
+                  {cohortDisplay.map((e:any)=>{
                     const val = getValue(e)
-                    const initials = (e.userName??"ST").split(" ").map((w:string)=>w[0]).join("").slice(0,2).toUpperCase()
+                    const initials = e.isCurrentUser ? "ME" : "C"
                     return (
                       <PeerRow key={e.userId??e.rank} rank={e.rank} initials={initials}
                         name={e.isCurrentUser ? "You" : `Candidate #${e.rank}`} detail={e.isCurrentUser ? "Your result" : "Anonymous cohort member"}
