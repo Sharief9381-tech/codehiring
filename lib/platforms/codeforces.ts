@@ -57,33 +57,10 @@ export async function fetchCodeforcesStats(username: string): Promise<Codeforces
     _cfLastCall[cleanUsername] = now
 
 
-    // Method 1: cp-rating-api (faster, no rate limit issues)
-    try {
-      const cpRes = await fetch(`https://cp-rating-api.vercel.app/codeforces/${cleanUsername}`, {
-        headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' },
-        signal: AbortSignal.timeout(8000),
-      })
-      if (cpRes.ok) {
-        const cpData = await cpRes.json()
-        if (cpData && !cpData.error && cpData.success !== false) {
-          return {
-            username: cleanUsername,
-            rating: cpData.rating || cpData.current_rating || 0,
-            maxRating: cpData.max_rating || cpData.highest_rating || cpData.rating || 0,
-            rank: cpData.rank || 'unrated',
-            maxRank: cpData.max_rank || cpData.rank || 'unrated',
-            contribution: cpData.contribution || 0,
-            friendOfCount: cpData.friend_of_count || 0,
-            avatar: cpData.avatar || 'https://userpic.codeforces.org/no-avatar.jpg',
-            problemsSolved: cpData.problems_solved || cpData.solved || 0,
-            contests: cpData.contests || [],
-            submissions: cpData.submissions || [],
-          }
-        }
-      }
-    } catch { /* fall through to official API */ }
+    // Use the official API for dated submissions so the activity heatmap has
+    // genuine timestamps and verdicts, not an aggregate-only third-party response.
 
-    // Method 2: Official Codeforces API with rate-limit-aware helper
+    // Official Codeforces API with rate-limit-aware helper
     const userRes = await cfFetch(`https://codeforces.com/api/user.info?handles=${cleanUsername}`)
     if (!userRes.ok) return null
 

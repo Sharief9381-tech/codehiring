@@ -25,6 +25,10 @@ export interface GitHubStats {
       }[]
     }[]
   }
+  publicActivityCalendar?: {
+    totalEvents: number
+    days: { date: string; count: number }[]
+  }
 }
 
 export async function fetchGitHubStats(username: string): Promise<GitHubStats | null> {
@@ -194,36 +198,48 @@ export async function fetchGitHubStats(username: string): Promise<GitHubStats | 
       }
     }
 
-    // Fallback: use public events API to estimate contributions when no token
-    if (contributionCalendar.totalContributions === 0) {
-      try {
-        const eventsRes = await fetch(
-          `https://api.github.com/users/${cleanUsername}/events/public?per_page=100`,
-          {
-            headers: {
-              Accept: "application/vnd.github.v3+json",
-              "User-Agent": "CodeTrack/1.0",
-              ...(process.env.GITHUB_TOKEN && process.env.GITHUB_TOKEN !== 'your-github-token'
-                ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
-                : {}),
-            },
-          }
-        )
-        if (eventsRes.ok) {
-          const events: any[] = await eventsRes.json()
-          // Count push events (commits) + PR events + issue events as contributions
-          const contributionTypes = ['PushEvent', 'PullRequestEvent', 'IssuesEvent', 'CreateEvent', 'CommitCommentEvent']
-          const count = events.filter((e: any) => contributionTypes.includes(e.type)).length
-          // PushEvent can have multiple commits - sum them up
-          const pushCount = events
-            .filter((e: any) => e.type === 'PushEvent')
-            .reduce((sum: number, e: any) => sum + (e.payload?.commits?.length || 1), 0)
-          const nonPushCount = events.filter((e: any) => e.type !== 'PushEvent' && contributionTypes.includes(e.type)).length
-          contributionCalendar.totalContributions = pushCount + nonPushCount
+    // Public events are a limited, dated activity source when GraphQL is unavailable.
+    // Keep them separate from GitHub's full contribution calendar: the events API
+    // only exposes a limited recent window and must not be presented as total contributions.
+    let publicActivityCalendar: { totalEvents: number; days: { date: string; count: number }[] } = {
+      totalEvents: 0,
+      days: [],
+    }
+    try {
+      const eventsRes = await fetch(
+        `https://api.github.com/users/${cleanUsername}/events/public?per_page=100`,
+        {
+          headers: {
+            Accept: "application/vnd.github.v3+json",
+            "User-Agent": "CodeTrack/1.0",
+            ...(process.env.GITHUB_TOKEN && process.env.GITHUB_TOKEN !== 'your-github-token'
+              ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
+              : {}),
+          },
+          signal: AbortSignal.timeout(10000),
         }
-      } catch (_) {
-        // events API failed, leave at 0
+      )
+      if (eventsRes.ok) {
+        const events: any[] = await eventsRes.json()
+        const contributionTypes = ['PushEvent', 'PullRequestEvent', 'IssuesEvent', 'CreateEvent', 'CommitCommentEvent']
+        const counts = new Map<string, number>()
+        for (const event of events) {
+          if (!contributionTypes.includes(event.type) || !event.created_at) continue
+          const date = new Date(event.created_at)
+          if (Number.isNaN(date.getTime())) continue
+          const key = date.toISOString().slice(0, 10)
+          const count = event.type === 'PushEvent'
+            ? Math.max(1, event.payload?.commits?.length || 1)
+            : 1
+          counts.set(key, (counts.get(key) || 0) + count)
+        }
+        publicActivityCalendar = {
+          totalEvents: [...counts.values()].reduce((sum, count) => sum + count, 0),
+          days: [...counts.entries()].map(([date, count]) => ({ date, count })),
+        }
       }
+    } catch (_) {
+      // Keep activity unavailable rather than inventing dated events.
     }
 
     return {
@@ -235,6 +251,7 @@ export async function fetchGitHubStats(username: string): Promise<GitHubStats | 
       followers: userData.followers,
       following: userData.following,
       totalContributions: contributionCalendar.totalContributions,
+      publicActivityCalendar,
       repositories: reposData.map((repo: {
         name: string
         description: string

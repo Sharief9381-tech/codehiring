@@ -121,11 +121,25 @@ export async function GET() {
       if (platform === "github") {
         const calendar = stats.contributionCalendar
         const weeks = Array.isArray(calendar?.weeks) ? calendar.weeks : []
+        let hasFullContributionCalendar = false
         for (const week of weeks) {
           for (const day of week.contributionDays || []) {
             const count = Number(day.contributionCount) || 0
+            if (day.date && Number.isFinite(count)) hasFullContributionCalendar = true
             githubContributions += count
             addActivity("GitHub contributions", day.date, count)
+          }
+        }
+
+        // If GitHub GraphQL contribution-calendar data is unavailable, use only
+        // dated public events returned by GitHub's events API. This is a limited
+        // activity window, not a substitute for lifetime/yearly contribution totals.
+        if (!hasFullContributionCalendar) {
+          const publicDays = Array.isArray(stats.publicActivityCalendar?.days)
+            ? stats.publicActivityCalendar.days
+            : []
+          for (const day of publicDays) {
+            addActivity("GitHub public events", day.date, day.count)
           }
         }
         for (const [language, count] of Object.entries(stats.languages || {})) {
