@@ -43,6 +43,7 @@ export async function GET(request: Request) {
     const daily: number[] = Array(WINDOW_DAYS).fill(0)
     const now = new Date()
     const windowStart = new Date(now.getTime() - (WINDOW_DAYS - 1) * DAY_MS)
+    const rollingMonthStart = new Date(now.getFullYear(), now.getMonth() - 11, 1)
     const seen = new Set<string>()
     let datedEvents = 0
 
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
       seen.add(key)
       datedEvents++
 
-      if (date.getFullYear() === year) {
+      if (date >= rollingMonthStart && date <= now) {
         const monthKey = `${year}-${String(date.getMonth() + 1).padStart(2, "0")}`
         monthly[monthKey] = (monthly[monthKey] || 0) + 1
       }
