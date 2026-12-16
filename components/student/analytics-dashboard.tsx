@@ -507,7 +507,7 @@ export function AnalyticsDashboard({ student }: Props) {
 
           <div className="border border-gray-100 dark:border-gray-800 rounded-xl p-4 mb-4">
             <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-              <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">Cohort comparison</p>
+              <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">Candidate comparison</p>
               <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-0.5">
                 {(["readiness","score"] as const).map(m=>(
                   <button key={m} onClick={async()=>{
@@ -540,7 +540,7 @@ export function AnalyticsDashboard({ student }: Props) {
             )}
 
             {cohort.length === 0 ? (
-              <p className="text-sm text-gray-400 py-4 text-center">Complete a company assessment to see cohort data</p>
+              <p className="text-sm text-gray-400 py-4 text-center">Complete a company assessment to see candidate comparison data</p>
             ) : (
               <>
                 <div className="grid grid-cols-2 gap-4 mb-4">
@@ -561,7 +561,7 @@ export function AnalyticsDashboard({ student }: Props) {
                     const initials = e.isCurrentUser ? "ME" : "C"
                     return (
                       <PeerRow key={e.userId??e.rank} rank={e.rank} initials={initials}
-                        name={e.isCurrentUser ? "You" : `Candidate #${e.rank}`} detail={e.isCurrentUser ? "Your result" : "Anonymous cohort member"}
+                        name={e.isCurrentUser ? "You" : `Candidate #${e.rank}`} detail={e.isCurrentUser ? "Your result" : "Other candidate"}
                         score={val} isMe={e.isCurrentUser}/>
                     )
                   })}
