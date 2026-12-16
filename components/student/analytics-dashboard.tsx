@@ -270,6 +270,21 @@ export function AnalyticsDashboard({ student }: Props) {
     return values.reduce((sum: number, value: number) => sum + (Number(value) || 0), 0)
   })
   const trendMax = Math.max(...trendData, 1)
+  const accuracyTrend = Array.from({ length: trendBucketCount }, (_, index) => {
+    const bucketStart = new Date(rangeStart.getTime() + Math.floor(index * rangeDays / trendBucketCount) * 24 * 60 * 60 * 1000)
+    const bucketEnd = new Date(rangeStart.getTime() + Math.floor((index + 1) * rangeDays / trendBucketCount) * 24 * 60 * 60 * 1000)
+    const bucketAttempts = rangeAssessments.filter((attempt) => {
+      const date = new Date(attempt.completedAt)
+      return date >= bucketStart && (index === trendBucketCount - 1 ? date <= now : date < bucketEnd)
+    })
+    return bucketAttempts.length
+      ? Math.round(bucketAttempts.reduce((sum, attempt) => sum + (Number(attempt.overallScore) || 0), 0) / bucketAttempts.length)
+      : null
+  })
+  const accuracyPoints = accuracyTrend
+    .map((value, index) => value == null ? null : `${trendBucketCount === 1 ? 50 : (index / (trendBucketCount - 1)) * 100},${100 - value}`)
+    .filter((point): point is string => point !== null)
+  const accuracyLine = accuracyPoints.join(" ")
 
   // Topic/section scores use only attempts inside the selected date window.
   const topicMap: Record<string,number[]> = {}
@@ -455,14 +470,23 @@ export function AnalyticsDashboard({ student }: Props) {
               <p className="text-xs text-gray-400 mt-0.5">Verified accepted problems recorded over the selected {range === "3m" ? "90 days" : range === "7d" ? "7 days" : "30 days"}.</p>
             </div>
           </div>
-          <div className="flex items-end gap-1 h-20 w-full" role="img" aria-label={`Accepted coding activity for the last ${rangeDays} days`}>
-            {trendData.map((value,index)=>(
-              <div key={index} className="flex-1 h-full flex items-end min-w-0">
-                <div className="w-full rounded-sm bg-indigo-200 dark:bg-indigo-900"
-                  style={{height:`${Math.max(value > 0 ? 5 : 2, Math.round(value / trendMax * 100))}%`, background:value > 0 ? "#4f46e5" : undefined}}
-                  title={`${value} accepted problems`}/>
-              </div>
-            ))}
+          <div className="relative h-32 w-full" role="img" aria-label={`Platform activity bars and assessment score trend for the last ${rangeDays} days`}>
+            <div className="absolute inset-0 flex items-end gap-1">
+              {trendData.map((value,index)=>(
+                <div key={index} className="flex-1 h-full flex items-end min-w-0">
+                  <div className="w-full rounded-t-sm bg-emerald-500/75 dark:bg-emerald-500/60"
+                    style={{height:`${Math.max(value > 0 ? 5 : 1, Math.round(value / trendMax * 100))}%`}}
+                    title={`${value} platform activity events`}/>
+                </div>
+              ))}
+            </div>
+            {accuracyPoints.length > 0 && <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <polyline points={accuracyLine} fill="none" stroke="#2563eb" strokeWidth="2.2" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>}
+          </div>
+          <div className="flex flex-wrap items-center gap-4 mt-3 text-[10px] text-gray-500">
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-500"/>Platform activity</span>
+            <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-blue-600"/>Assessment score average {accuracyPoints.length === 0 ? "(no dated attempts)" : ""}</span>
           </div>
           <div className="flex justify-between mt-2 text-[9px] text-gray-400">
             <span>{range === "7d" ? "7 days ago" : range === "30d" ? "30 days ago" : "90 days ago"}</span>
