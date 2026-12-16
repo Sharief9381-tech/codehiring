@@ -1,6 +1,6 @@
 /**
  * GET /api/student/assessment-leaderboard?company=tcs
- * Returns top 20 scores for a company + current user's rank
+ * Returns an anonymised top-50 leaderboard and the current user's rank.
  */
 import { NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/auth"
@@ -11,79 +11,58 @@ export async function GET(req: Request) {
     const user = await getCurrentUser()
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
 
-    const { searchParams } = new URL(req.url)
-    const company = searchParams.get("company") ?? ""
+    const company = new URL(req.url).searchParams.get("company")?.trim() ?? ""
+    if (!company) {
+      return NextResponse.json({ leaderboard: [], userRank: null, totalParticipants: 0, company })
+    }
 
     const db = await getDatabase()
+    const collection = db.collection("assessment_history")
+    const userId = user._id?.toString()
 
-    // Best score per user for this company
     const pipeline = [
       { $match: { company } },
-      { $sort: { overallScore: -1, completedAt: 1 } },
       { $group: {
           _id: "$userId",
-          bestScore: { $first: "$overallScore" },
-          userName: { $first: "$userName" },
-          collegeCode: { $first: "$collegeCode" },
+          bestScore: { $max: "$overallScore" },
           attempts: { $sum: 1 },
-          lastAttempt: { $first: "$completedAt" },
-          percentile: { $first: "$percentile" },
-          readinessScore: { $first: "$readinessScore" },
+          lastAttempt: { $max: "$completedAt" },
       }},
-      { $sort: { bestScore: -1 } },
+      { $sort: { bestScore: -1, _id: 1 } },
       { $limit: 50 },
     ]
 
-    const top = await db.collection("assessment_history").aggregate(pipeline).toArray()
-
-    // Add rank numbers
-    const leaderboard = top.map((e: any, i: number) => ({
-      rank: i + 1,
-      userId: e._id,
-      userName: e.userName,
-      collegeCode: e.collegeCode,
-      bestScore: e.bestScore,
-      attempts: e.attempts,
-      lastAttempt: e.lastAttempt,
-      readinessScore: e.readinessScore,
-      isCurrentUser: e._id === user._id?.toString(),
+    const top = await collection.aggregate(pipeline).toArray()
+    const leaderboard = top.map((entry: any, index: number) => ({
+      rank: index + 1,
+      // Do not expose another student's account identifier or profile details.
+      userName: entry._id === userId ? "You" : `Candidate #${index + 1}`,
+      bestScore: Number(entry.bestScore) || 0,
+      attempts: Number(entry.attempts) || 0,
+      lastAttempt: entry.lastAttempt ?? null,
+      isCurrentUser: entry._id === userId,
     }))
 
-    // Current user's rank (even if outside top 50)
-    const userEntry = leaderboard.find(e => e.isCurrentUser)
-    let userRank = userEntry?.rank ?? null
+    const currentBest = await collection.aggregate([
+      { $match: { company, userId } },
+      { $group: { _id: null, bestScore: { $max: "$overallScore" }, attempts: { $sum: 1 } } },
+    ]).toArray()
 
-    if (!userRank) {
-      const betterCount = await db.collection("assessment_history").aggregate([
+    const totalParticipants = await collection.distinct("userId", { company }).then((ids: any[]) => ids.length)
+    let userRank: number | null = null
+    if (currentBest.length > 0) {
+      const better = await collection.aggregate([
         { $match: { company } },
         { $group: { _id: "$userId", bestScore: { $max: "$overallScore" } } },
-        { $match: { bestScore: { $gt: 0 } } },
+        { $match: { bestScore: { $gt: Number(currentBest[0].bestScore) || 0 } } },
         { $count: "total" },
       ]).toArray()
-      const userBest = await db.collection("assessment_history")
-        .find({ company, userId: user._id?.toString() })
-        .sort({ overallScore: -1 })
-        .limit(1)
-        .toArray()
-
-      if (userBest.length > 0) {
-        const aboveMe = await db.collection("assessment_history").aggregate([
-          { $match: { company } },
-          { $group: { _id: "$userId", bestScore: { $max: "$overallScore" } } },
-          { $match: { bestScore: { $gt: userBest[0].overallScore } } },
-          { $count: "total" },
-        ]).toArray()
-        userRank = (aboveMe[0]?.total ?? 0) + 1
-      }
+      userRank = (better[0]?.total ?? 0) + 1
     }
-
-    const totalParticipants = await db.collection("assessment_history")
-      .distinct("userId", { company })
-      .then((ids: any[]) => ids.length)
 
     return NextResponse.json({ leaderboard, userRank, totalParticipants, company })
   } catch (err) {
     console.error("Leaderboard error:", err)
-    return NextResponse.json({ leaderboard: [], userRank: null, totalParticipants: 0 })
+    return NextResponse.json({ leaderboard: [], userRank: null, totalParticipants: 0 }, { status: 500 })
   }
 }
