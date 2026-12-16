@@ -132,7 +132,7 @@ export function DashboardHero({ student, onSync, isSyncing }: DashboardHeroProps
   const initials = student.name.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()
 
   return (
-    <div className="space-y-5">
+    <div className="w-full min-w-0 space-y-5">
 
       {/* "€"€ HERO BANNER "€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€"€ */}
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}
@@ -228,7 +228,7 @@ export function DashboardHero({ student, onSync, isSyncing }: DashboardHeroProps
               { label: "Contests", pct: Math.min((contestsAttended / 20) * 100, 100),        color: "bg-blue-500"   },
               { label: "Profile",  pct: profileComplete,                                      color: "bg-pink-500"   },
             ].map(({ label, pct, color }) => (
-              <div key={label} className="flex items-center gap-2">
+              <div key={label} className="flex min-w-0 items-center gap-2">
                 <span className="text-[10px] text-muted-foreground w-14 shrink-0">{label}</span>
                 <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
                   <motion.div initial={{ width: 0 }} animate={{ width: `${pct}%` }}
@@ -266,8 +266,8 @@ export function DashboardHero({ student, onSync, isSyncing }: DashboardHeroProps
 
         {/* Job Matches - 2 cols */}
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
-          className="lg:col-span-2 rounded-2xl border border-border bg-card p-5 flex flex-col">
-          <div className="flex items-center justify-between mb-4">
+          className="w-full min-w-0 lg:col-span-2 rounded-2xl border border-border bg-card p-5 flex flex-col">
+          <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2">
               <Zap className="h-4 w-4 text-amber-500" />
               <h3 className="font-semibold text-sm text-foreground">Top Job Matches</h3>
@@ -287,10 +287,10 @@ export function DashboardHero({ student, onSync, isSyncing }: DashboardHeroProps
                 <motion.div key={job._id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.3 + i * 0.07 }}>
                   <Link href="/student/jobs">
-                    <div className="flex items-center gap-3 rounded-xl border border-border hover:border-primary/30 hover:bg-primary/3 transition-all p-3 cursor-pointer group">
+                    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border hover:border-primary/30 hover:bg-primary/3 transition-all p-3 cursor-pointer group">
                       <div className="flex-1 min-w-0">
                         <p className="font-semibold text-foreground text-sm truncate group-hover:text-primary transition-colors">{job.title}</p>
-                        <p className="text-xs text-muted-foreground">{job.companyName} . {job.type}</p>
+                        <p className="text-xs text-muted-foreground break-words">{job.companyName} . {job.type}</p>
                       </div>
                       <div className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-bold ${
                         job.matchScore >= 80 ? "bg-emerald-500/10 text-emerald-600" :
