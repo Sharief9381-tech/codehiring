@@ -58,8 +58,8 @@ function PillarAccordion({ label, pct, attempts, correct, icon }: {
           <p className="text-[10px] text-gray-400">Accuracy</p>
         </div>
         <div>
-          <p className="text-2xl font-black text-gray-800 dark:text-gray-200">{correct > 0 ? correct : "—"}</p>
-          <p className="text-[10px] text-gray-400">Correct</p>
+          <p className="text-2xl font-black text-gray-800 dark:text-gray-200">{"—"}</p>
+          <p className="text-[10px] text-gray-400">Correct count unavailable</p>
         </div>
         <div>
           <p className="text-2xl font-black text-gray-800 dark:text-gray-200">—</p>
@@ -197,6 +197,8 @@ export function AnalyticsDashboard({ student }: Props) {
   const [ranking, setRanking]         = useState<any>(null)
   const [monthly, setMonthly]         = useState<any>(null)
   const [cohort, setCohort]           = useState<any[]>([])
+  const [cohortRank, setCohortRank]   = useState<number | null>(null)
+  const [cohortParticipants, setCohortParticipants] = useState(0)
   const [loading, setLoading]         = useState(true)
   const [syncing, setSyncing]         = useState(false)
   const [range, setRange]             = useState<"7d"|"30d"|"3m">("30d")
@@ -226,7 +228,7 @@ export function AnalyticsDashboard({ student }: Props) {
         if (topCo) {
           setBenchCo(topCo)
           const lr = await fetch(`/api/student/assessment-leaderboard?company=${topCo}`, {cache:"no-store"})
-          if (lr.ok) { const d=await lr.json(); setCohort(d.leaderboard??[]) }
+          if (lr.ok) { const d=await lr.json(); setCohort(d.leaderboard??[]); setCohortRank(d.userRank??null); setCohortParticipants(d.totalParticipants??0) }
         }
       }
     } catch {}
@@ -252,16 +254,25 @@ export function AnalyticsDashboard({ student }: Props) {
   const platforms    = analytics?.linkedPlatforms ?? []
 
   const now = new Date()
-  const monthlyData = Array.from({length:12},(_,i)=>{
-    const d = new Date(now.getFullYear(), now.getMonth()-11+i, 1)
-    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`
-    return { month:MONTHS_SHORT[d.getMonth()], value:monthly?.monthly?.[key]??0 }
+  const rangeDays = range === "7d" ? 7 : range === "30d" ? 30 : 90
+  const rangeStart = new Date(now.getTime() - (rangeDays - 1) * 24 * 60 * 60 * 1000)
+  const rangeAssessments = assessments.filter((attempt) => {
+    const completedAt = new Date(attempt.completedAt)
+    return !Number.isNaN(completedAt.getTime()) && completedAt >= rangeStart && completedAt <= now
   })
-  const thisMonth = monthlyData[11].value
+  const rangeDaily = (monthly?.daily ?? []).slice(-rangeDays) as number[]
+  const trendBucketCount = range === "7d" ? 7 : range === "30d" ? 10 : 13
+  const trendData = Array.from({ length: trendBucketCount }, (_, index) => {
+    const start = Math.floor(index * rangeDays / trendBucketCount)
+    const end = Math.floor((index + 1) * rangeDays / trendBucketCount)
+    const values = rangeDaily.slice(start, Math.max(start + 1, end))
+    return values.reduce((sum: number, value: number) => sum + (Number(value) || 0), 0)
+  })
+  const trendMax = Math.max(...trendData, 1)
 
-  // Topic/section scores from assessments
+  // Topic/section scores use only attempts inside the selected date window.
   const topicMap: Record<string,number[]> = {}
-  for (const a of assessments) {
+  for (const a of rangeAssessments) {
     for (const [sec,score] of Object.entries(a.sectionScores??{})) {
       if (!topicMap[sec]) topicMap[sec]=[]
       topicMap[sec].push(Number(score))
@@ -295,7 +306,7 @@ export function AnalyticsDashboard({ student }: Props) {
     if ((a.readinessScore??0)>compBests[a.company].readiness) compBests[a.company].readiness=a.readinessScore??0
   }
   const clearedCount = Object.values(compBests).filter(v=>v.score>=85).length
-  const avgAccuracy  = assessments.length>0 ? Math.round(assessments.reduce((s,a)=>s+(a.overallScore??0),0)/assessments.length) : 0
+  const avgAccuracy  = rangeAssessments.length>0 ? Math.round(rangeAssessments.reduce((s,a)=>s+(a.overallScore??0),0)/rangeAssessments.length) : 0
 
   // Topic list for skill map
   const PILLAR_LABEL: Record<string,string> = {
@@ -316,7 +327,7 @@ export function AnalyticsDashboard({ student }: Props) {
   const cohortVals = cohort.map(getValue).filter((v:any)=>v>0)
   const cohortAvg = cohortVals.length>0?Math.round(cohortVals.reduce((a:number,b:number)=>a+b,0)/cohortVals.length):0
   const myVal = myEntry ? getValue(myEntry) : null
-  const myRank = myEntry?.rank ?? null
+  const myRank = cohortRank
 
   // AI recommendations
   const weakest = [...topicList].sort((a,b)=>a.pct-b.pct)[0]
@@ -383,7 +394,7 @@ export function AnalyticsDashboard({ student }: Props) {
           <StatBlock label="Assessments completed" value={assessments.length} sub="Across company tracks" change={assessments.length>0?undefined:undefined}/>
         </Card>
         <Card>
-          <StatBlock label="Avg. assessment accuracy" value={avgAccuracy>0?`${avgAccuracy}%`:"—"} sub="Current connected history"/>
+          <StatBlock label="Avg. assessment accuracy" value={rangeAssessments.length>0?`${avgAccuracy}%`:"—"} sub={`${rangeAssessments.length} attempts in selected period`}/>
         </Card>
         <Card>
           <StatBlock label="Coding problems solved" value={totalProblems.toLocaleString()} sub="Unique accepted problems"/>
@@ -437,25 +448,23 @@ export function AnalyticsDashboard({ student }: Props) {
           <div className="flex items-center justify-between mb-4">
             <div>
               <p className="font-bold text-gray-900 dark:text-white">Performance trend</p>
-              <p className="text-xs text-gray-400 mt-0.5">Assessment accuracy and coding activity across your selected window.</p>
+              <p className="text-xs text-gray-400 mt-0.5">Accepted coding activity over the selected {range === "3m" ? "90 days" : range === "7d" ? "7 days" : "30 days"}. Assessment average uses attempts completed in the same period.</p>
             </div>
           </div>
-          <div className="flex items-end gap-[2px] h-20 w-full">
-            {monthlyData.map((d,i)=>{
-              const max = Math.max(...monthlyData.map(x=>x.value),1)
-              const h = Math.max(2,Math.round((d.value/max)*100))
-              return (
-                <div key={i} className="flex flex-col items-center flex-1 min-w-0 gap-1">
-                  <div className="w-full rounded-sm" style={{height:`${h}%`,background:i===11?"#4f46e5":"#e0e7ff",minHeight:3}}/>
-                </div>
-              )
-            })}
-          </div>
-          <div className="flex justify-between mt-2">
-            {monthlyData.filter((_,i)=>i%2===0).map((d,i)=>(
-              <span key={i} className="text-[9px] text-gray-400">{d.month}</span>
+          <div className="flex items-end gap-1 h-20 w-full" role="img" aria-label={`Accepted coding activity for the last ${rangeDays} days`}>
+            {trendData.map((value,index)=>(
+              <div key={index} className="flex-1 h-full flex items-end min-w-0">
+                <div className="w-full rounded-sm bg-indigo-200 dark:bg-indigo-900"
+                  style={{height:`${Math.max(value > 0 ? 5 : 2, Math.round(value / trendMax * 100))}%`, background:value > 0 ? "#4f46e5" : undefined}}
+                  title={`${value} accepted problems`}/>
+              </div>
             ))}
           </div>
+          <div className="flex justify-between mt-2 text-[9px] text-gray-400">
+            <span>{range === "7d" ? "7 days ago" : range === "30d" ? "30 days ago" : "90 days ago"}</span>
+            <span>Today</span>
+          </div>
+          {!monthly?.hasHistoricalData && <p className="text-xs text-gray-400 mt-3">No dated submission history is available from the connected platforms yet.</p>}
         </Card>
       </div>
 
@@ -486,7 +495,7 @@ export function AnalyticsDashboard({ student }: Props) {
                   <button key={co} onClick={async()=>{
                     setBenchCo(co)
                     const r=await fetch(`/api/student/assessment-leaderboard?company=${co}`,{cache:"no-store"})
-                    if(r.ok){const d=await r.json();setCohort(d.leaderboard??[])}
+                    if(r.ok){const d=await r.json();setCohort(d.leaderboard??[]);setCohortRank(d.userRank??null);setCohortParticipants(d.totalParticipants??0)}
                   }}
                     className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${benchCo===co?"bg-indigo-500 border-indigo-500 text-white":"border-gray-200 dark:border-gray-700 text-gray-500 hover:border-indigo-300"}`}>
                     {assessments.find((a:any)=>a.company===co)?.companyName??co}
@@ -502,7 +511,7 @@ export function AnalyticsDashboard({ student }: Props) {
                 <div className="grid grid-cols-2 gap-4 mb-4">
                   <div>
                     <p className="text-[10px] text-gray-400 uppercase tracking-wide">Current rank</p>
-                    <p className="text-3xl font-black text-indigo-600 dark:text-indigo-400">#{myRank??"—"}<span className="text-sm text-gray-400 font-normal"> / {cohort.length}</span></p>
+                    <p className="text-3xl font-black text-indigo-600 dark:text-indigo-400">#{myRank??"—"}<span className="text-sm text-gray-400 font-normal"> / {cohortParticipants || "—"}</span></p>
                     <p className="text-[10px] text-gray-400">{benchMetric} cohort</p>
                   </div>
                   <div>
