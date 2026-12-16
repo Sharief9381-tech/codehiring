@@ -82,7 +82,7 @@ function generateActivityEvents(platformId: string, username: string, stats: any
 }
 
 export class PlatformSyncService {
-  static async syncUserPlatforms(userId: string): Promise<PlatformSyncResult[]> {
+  static async syncUserPlatforms(userId: string, onlyPlatform?: string): Promise<PlatformSyncResult[]> {
     const user = await UserModel.findById(userId)
     if (!user || user.role !== 'student') {
       throw new Error('User not found or not a student')
@@ -135,6 +135,7 @@ export class PlatformSyncService {
 
     // Sync all linked platforms (both predefined and custom)
     for (const [platformId, platformData] of Object.entries(student.linkedPlatforms || {})) {
+      if (onlyPlatform && platformId !== onlyPlatform) continue
       const pd = platformData as any
 
       try {
