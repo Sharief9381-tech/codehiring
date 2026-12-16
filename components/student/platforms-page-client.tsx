@@ -152,7 +152,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
       spoj:         { name: "SPOJ",              icon: Code,      getSummary: (s: any) => s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`,       getProfileUrl: (u: string) => `https://www.spoj.com/users/${u}/` },
       kattis:       { name: "Kattis",            icon: Trophy,    getSummary: (s: any) => s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`,       getProfileUrl: (u: string) => `https://open.kattis.com/users/${u}` },
       topcoder:     { name: "TopCoder",          icon: Trophy,    getSummary: (s: any) => s?.rating == null ? 'Not available' : `${s.rating} rating`,               getProfileUrl: (u: string) => `https://www.topcoder.com/members/${u}` },
-      interviewbit: { name: "InterviewBit",      icon: Code,      getSummary: (s: any) => s?._apiLimited && !s?.problemsSolved ? 'Connected' : `${s?.problemsSolved || 0} solved`, getProfileUrl: (u: string) => `https://www.interviewbit.com/profile/${u}` },
+      interviewbit: { name: "InterviewBit",      icon: Code,      getSummary: (s: any) => s?._apiLimited && s?.problemsSolved == null ? 'Stats restricted' : s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`, getProfileUrl: (u: string) => `https://www.interviewbit.com/profile/${u}` },
       cses:         { name: "CSES Problem Set",  icon: Trophy,    getSummary: (s: any) => s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`,       getProfileUrl: (u: string) => `https://cses.fi/user/${u}` },
       codestudio:   { name: "CodeStudio",        icon: Code,      getSummary: (s: any) => s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`,       getProfileUrl: (u: string) => `https://www.codingninjas.com/studio/profile/${u}` },
       exercism:     { name: "Exercism",          icon: Globe,     getSummary: (s: any) => s?.completedExercises == null ? 'Not available' : `${s.completedExercises} exercises`, getProfileUrl: (u: string) => `https://exercism.org/profiles/${u}` },
@@ -477,7 +477,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
           </div>
         </CardContent>
 
-        {/* Footer bar €" View Details | Verified | Delete */}
+        {/* Footer actions: view, refresh, unlink */}
         <div className="absolute bottom-0 left-0 right-0 p-2 border-t border-gray-700 bg-gray-800/50">
           <div className="flex items-center justify-between">
             <a
