@@ -25,6 +25,10 @@ export interface GitHubStats {
       }[]
     }[]
   }
+  publicActivityCalendar?: {
+    totalEvents: number
+    days: { date: string; count: number }[]
+  }
 }
 
 export async function fetchGitHubStats(username: string): Promise<GitHubStats | null> {
