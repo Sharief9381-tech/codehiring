@@ -2515,7 +2515,14 @@ export default function PrepHubPage() {
             {activePath !== "aptitude" && (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {pathMeta.topics.map((t: any) => (
-                  <button key={t.id} onClick={() => setActiveTopic({ id: t.id, name: t.name })}
+                  <button key={t.id} onClick={() => {
+                    // For coding: navigate to problems page filtered by topic
+                    if (activePath === "coding") {
+                      router.push(`/student/problems?topic=${t.id}`)
+                    } else {
+                      setActiveTopic({ id: t.id, name: t.name })
+                    }
+                  }}
                     className="group rounded-xl border border-border bg-card/40 hover:border-primary/30 hover:bg-card p-5 text-left transition-all hover:scale-[1.02]">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl mb-3 text-lg"
                       style={{ background: `${t.color || pathMeta.color}15`, border: `1px solid ${t.color || pathMeta.color}30` }}>
@@ -2523,7 +2530,7 @@ export default function PrepHubPage() {
                     </div>
                     <p className="font-semibold text-foreground">{t.name}</p>
                     <p className="text-xs text-muted-foreground mt-1 group-hover:text-primary transition-colors flex items-center gap-1">
-                      Practice <ChevronRight className="h-3 w-3" />
+                      {activePath === "coding" ? "Solve Problems" : "Practice"} <ChevronRight className="h-3 w-3" />
                     </p>
                   </button>
                 ))}
