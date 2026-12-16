@@ -156,11 +156,19 @@ export class PlatformSyncService {
         }
         const isUrl = /^https?:\/\//i.test(rawUsername)
         let validProfileInput = rawUsername.length > 0
+        let fetchUsername = rawUsername
         if (isUrl) {
           try {
             const parsed = new URL(rawUsername)
-            const hosts = expectedHosts[platformKey]
-            validProfileInput = Boolean(hosts?.some(host => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`)))
+            const hosts = expectedHosts[platformKey] || []
+            const customHost = pd?.platformUrl ? new URL(pd.platformUrl).hostname : null
+            const hostAllowed = hosts.some(host => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`)) ||
+              (!fetchFunction && customHost && parsed.hostname === customHost)
+            validProfileInput = parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.port && Boolean(hostAllowed)
+            const segments = parsed.pathname.split('/').filter(Boolean)
+            fetchUsername = (segments.pop() || '').replace(/^@/, '')
+            if (platformKey === 'github' && segments.length === 0) fetchUsername = parsed.pathname.split('/').filter(Boolean)[0] || ''
+            validProfileInput = validProfileInput && fetchUsername.length > 0
           } catch {
             validProfileInput = false
           }
@@ -186,8 +194,8 @@ export class PlatformSyncService {
         })
 
         const fetchPromise = fetchFunction
-          ? fetchFunction(rawUsername)
-          : fetchGenericPlatformStats(platformId, rawUsername, pd.platformUrl)
+          ? fetchFunction(fetchUsername)
+          : fetchGenericPlatformStats(platformId, fetchUsername, pd.platformUrl)
         let timeoutId: ReturnType<typeof setTimeout> | undefined
         let stats = null
         try {
