@@ -4,7 +4,7 @@ import { UserModel } from "@/lib/models/user"
 import { PlatformSyncService } from "@/lib/services/platform-sync"
 import { aggregateStudentStats } from "@/lib/services/stats-aggregator"
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
     const user = await getCurrentUser()
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
@@ -20,7 +20,11 @@ export async function POST() {
       return NextResponse.json({ success: true, results: [], summary: { total: 0, successful: 0, failed: 0 } })
     }
 
-    const results = await PlatformSyncService.syncUserPlatforms(userId)
+    const requestedPlatform = new URL(request.url).searchParams.get("platform") || undefined
+    if (requestedPlatform && !Object.prototype.hasOwnProperty.call(linkedPlatforms, requestedPlatform)) {
+      return NextResponse.json({ error: "Platform is not linked to this account" }, { status: 404 })
+    }
+    const results = await PlatformSyncService.syncUserPlatforms(userId, requestedPlatform)
     // aggregateStudentStats is called inside syncUserPlatforms,
     // but call it again here to ensure the response reflects fresh stats
     let aggregatedStats = null

@@ -82,7 +82,7 @@ function generateActivityEvents(platformId: string, username: string, stats: any
 }
 
 export class PlatformSyncService {
-  static async syncUserPlatforms(userId: string): Promise<PlatformSyncResult[]> {
+  static async syncUserPlatforms(userId: string, onlyPlatform?: string): Promise<PlatformSyncResult[]> {
     const user = await UserModel.findById(userId)
     if (!user || user.role !== 'student') {
       throw new Error('User not found or not a student')
@@ -135,29 +135,78 @@ export class PlatformSyncService {
 
     // Sync all linked platforms (both predefined and custom)
     for (const [platformId, platformData] of Object.entries(student.linkedPlatforms || {})) {
+      if (onlyPlatform && platformId !== onlyPlatform) continue
       const pd = platformData as any
-      if (!pd?.username) continue
 
       try {
-        let stats = null
-        
-        
-        // Check if it's a predefined platform (including GeeksforGeeks)
         const platformKey = platformId.toLowerCase()
         const isGeeksforGeeks = platformKey === 'geeksforgeeks' || platformKey.includes('geek')
-        
-        if (predefinedPlatforms[platformKey as keyof typeof predefinedPlatforms] || isGeeksforGeeks) {
-          let fetchFunction
-          
-          if (isGeeksforGeeks) {
-            fetchFunction = predefinedPlatforms['geeksforgeeks']
-          } else {
-            fetchFunction = predefinedPlatforms[platformKey as keyof typeof predefinedPlatforms]
+        const fetchFunction = isGeeksforGeeks
+          ? predefinedPlatforms.geeksforgeeks
+          : predefinedPlatforms[platformKey as keyof typeof predefinedPlatforms]
+
+        const rawUsername = String(pd?.username || (typeof platformData === 'string' ? platformData : '')).trim()
+        const expectedHosts: Record<string, string[]> = {
+          leetcode: ['leetcode.com'], github: ['github.com'], codeforces: ['codeforces.com'],
+          codechef: ['codechef.com'], hackerrank: ['hackerrank.com'], hackerearth: ['hackerearth.com'],
+          geeksforgeeks: ['geeksforgeeks.org'], atcoder: ['atcoder.jp'], spoj: ['spoj.com'],
+          kattis: ['kattis.com'], topcoder: ['topcoder.com'], interviewbit: ['interviewbit.com'],
+          cses: ['cses.fi'], codestudio: ['codingninjas.com', 'naukri.com'],
+          exercism: ['exercism.org'], kaggle: ['kaggle.com'], uva: ['onlinejudge.org'],
+        }
+        const isUrl = /^https?:\/\//i.test(rawUsername)
+        let validProfileInput = rawUsername.length > 0
+        let fetchUsername = rawUsername
+        if (isUrl) {
+          try {
+            const parsed = new URL(rawUsername)
+            const hosts = expectedHosts[platformKey] || []
+            const customHost = pd?.platformUrl ? new URL(pd.platformUrl).hostname : null
+            const hostAllowed = hosts.some(host => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`)) ||
+              (!fetchFunction && customHost && parsed.hostname === customHost)
+            validProfileInput = parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.port && Boolean(hostAllowed)
+            const segments = parsed.pathname.split('/').filter(Boolean)
+            fetchUsername = (segments.pop() || '').replace(/^@/, '')
+            if (platformKey === 'github' && segments.length === 0) fetchUsername = parsed.pathname.split('/').filter(Boolean)[0] || ''
+            validProfileInput = validProfileInput && fetchUsername.length > 0
+          } catch {
+            validProfileInput = false
           }
-          
-          stats = await fetchFunction(pd.username)
-        } else {
-          stats = await fetchGenericPlatformStats(platformId, pd.username, pd.platformUrl)
+        } else if (rawUsername.includes('/') || /\s/.test(rawUsername)) {
+          validProfileInput = false
+        }
+        if (!validProfileInput) {
+          const error = rawUsername ? 'Profile URL does not match the selected platform or username is invalid' : 'Username is required'
+          const status = pd?.stats ? 'refresh_failed' : 'not_synced'
+          await UserModel.update(userId, {
+            [`linkedPlatforms.${platformId}.syncStatus`]: status,
+            [`linkedPlatforms.${platformId}.syncError`]: error,
+            [`linkedPlatforms.${platformId}.lastSyncAttempt`]: new Date(),
+          })
+          results.push({ platform: platformId, success: false, error })
+          continue
+        }
+
+        await UserModel.update(userId, {
+          [`linkedPlatforms.${platformId}.syncStatus`]: 'syncing',
+          [`linkedPlatforms.${platformId}.syncError`]: null,
+          [`linkedPlatforms.${platformId}.lastSyncAttempt`]: new Date(),
+        })
+
+        const fetchPromise = fetchFunction
+          ? fetchFunction(fetchUsername)
+          : fetchGenericPlatformStats(platformId, fetchUsername, pd.platformUrl)
+        let timeoutId: ReturnType<typeof setTimeout> | undefined
+        let stats = null
+        try {
+          stats = await Promise.race([
+            fetchPromise,
+            new Promise<null>((_, reject) => {
+              timeoutId = setTimeout(() => reject(new Error('Platform request timed out after 20 seconds')), 20_000)
+            }),
+          ])
+        } finally {
+          if (timeoutId) clearTimeout(timeoutId)
         }
 
         if (stats) {
@@ -167,7 +216,10 @@ export class PlatformSyncService {
           // (which may contain arrays like badges[]) is stored correctly
           await UserModel.update(userId, {
             [`linkedPlatforms.${platformId}.lastSync`]: new Date(),
-            [`linkedPlatforms.${platformId}.stats`]:    stats,
+            [`linkedPlatforms.${platformId}.lastSuccessfulSync`]: new Date(),
+            [`linkedPlatforms.${platformId}.syncStatus`]: 'synced',
+            [`linkedPlatforms.${platformId}.syncError`]: null,
+            [`linkedPlatforms.${platformId}.stats`]: stats,
             [`linkedPlatforms.${platformId}.isActive`]: true,
           })
 
@@ -192,20 +244,33 @@ export class PlatformSyncService {
           results.push({ platform: platformId, success: true, data: stats })
         } else {
 
+          const error = 'Unable to fetch data. The profile may be private, unavailable, or rate limited.'
+          const previousStats = pd.stats
+          const status = previousStats ? 'refresh_failed' : 'not_synced'
           await UserModel.update(userId, {
-            [`linkedPlatforms.${platformId}.lastSync`]: new Date(),
-            // Do NOT null out stats - keep last known good data
+            [`linkedPlatforms.${platformId}.syncStatus`]: status,
+            [`linkedPlatforms.${platformId}.syncError`]: error,
+            [`linkedPlatforms.${platformId}.lastSyncAttempt`]: new Date(),
+            // Keep the last successful stats and timestamp unchanged.
           })
 
-          results.push({
-            platform: platformId,
-            success: false,
-            error: 'Unable to fetch data - profile may be private or rate limited',
-          })
+          results.push({ platform: platformId, success: false, error })
         }
       } catch (error: any) {
         console.error(`Error syncing ${platformId}:`, error)
-        results.push({ platform: platformId, success: false, error: error.message })
+        const message = error instanceof Error ? error.message : 'Unknown platform sync error'
+        const previousStats = pd.stats
+        const status = previousStats ? 'refresh_failed' : 'not_synced'
+        try {
+          await UserModel.update(userId, {
+            [`linkedPlatforms.${platformId}.syncStatus`]: status,
+            [`linkedPlatforms.${platformId}.syncError`]: message,
+            [`linkedPlatforms.${platformId}.lastSyncAttempt`]: new Date(),
+          })
+        } catch (statusError) {
+          console.error(`Unable to save ${platformId} sync status:`, statusError)
+        }
+        results.push({ platform: platformId, success: false, error: message })
       }
     }
 
@@ -226,6 +291,8 @@ export class PlatformSyncService {
         username,
         linkedAt: new Date(),
         isActive: true,
+        syncStatus: 'not_synced',
+        syncError: null,
         platformUrl: platformUrl // Store platform URL for custom platforms
       }
 
