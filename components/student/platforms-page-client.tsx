@@ -28,6 +28,7 @@ function getUniquePlatformColor(platformId: string, allPlatforms: string[]) {
 export function PlatformsPageClient({ student: initialStudent }: PlatformsPageClientProps) {
   const [student, setStudent] = useState(initialStudent)
   const [syncing, setSyncing] = useState(false)
+  const [syncingPlatform, setSyncingPlatform] = useState<string | null>(null)
   const router = useRouter()
 
   const linkedPlatforms: Record<string, any> = student?.linkedPlatforms || {}
@@ -85,6 +86,22 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
     }
   }
 
+  const handleSyncPlatform = async (platformId: string) => {
+    setSyncingPlatform(platformId)
+    try {
+      const res = await fetch(`/api/platforms/sync?platform=${encodeURIComponent(platformId)}`, { method: "POST" })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || "Refresh failed")
+      if (data.linkedPlatforms) setStudent((prev: any) => ({ ...prev, linkedPlatforms: data.linkedPlatforms }))
+      const result = data.results?.[0]
+      if (result?.success) toast.success(`${platformId} refreshed`)
+      else toast.warning(result?.error || `${platformId} could not be refreshed`)
+      router.refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Refresh failed")
+    } finally { setSyncingPlatform(null) }
+  }
+
   const handleSyncAll = async () => {
     setSyncing(true)
     try {
@@ -124,22 +141,22 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
     const platformColor = getUniquePlatformColor(platformId, connectedIds)
 
     const platformConfigs: Record<string, any> = {
-      leetcode:     { name: "LeetCode",         icon: Code,      getSummary: (s: any) => `${s?.totalSolved || 0} solved`,          getProfileUrl: (u: string) => `https://leetcode.com/u/${u}/` },
-      codechef:     { name: "CodeChef",          icon: Code,      getSummary: (s: any) => s?.stars || '1*',                         getProfileUrl: (u: string) => `https://www.codechef.com/users/${u}` },
-      hackerrank:   { name: "HackerRank",        icon: Trophy,    getSummary: (s: any) => `${s?.badges?.length || 0} badges`,       getProfileUrl: (u: string) => `https://www.hackerrank.com/profile/${u}` },
-      github:       { name: "GitHub",            icon: GitBranch, getSummary: (s: any) => `${s?.publicRepos || 0} repos`,           getProfileUrl: (u: string) => `https://github.com/${u}` },
-      codeforces:   { name: "Codeforces",        icon: Trophy,    getSummary: (s: any) => `${s?.rating || 0} rating`,               getProfileUrl: (u: string) => `https://codeforces.com/profile/${u}` },
-      hackerearth:  { name: "HackerEarth",       icon: Code,      getSummary: (s: any) => s?._apiLimited && !s?.problemsSolved ? 'Connected' : `${s?.problemsSolved || 0} solved`, getProfileUrl: (u: string) => `https://www.hackerearth.com/@${u}` },
-      geeksforgeeks:{ name: "GeeksforGeeks",     icon: Globe,     getSummary: (s: any) => `${s?.codingScore || s?.score || 0} score`, getProfileUrl: (u: string) => `https://auth.geeksforgeeks.org/user/${u}/profile` },
+      leetcode:     { name: "LeetCode",         icon: Code,      getSummary: (s: any) => s?.totalSolved == null ? 'Not available' : `${s.totalSolved} solved`,          getProfileUrl: (u: string) => `https://leetcode.com/u/${u}/` },
+      codechef:     { name: "CodeChef",          icon: Code,      getSummary: (s: any) => s?.stars ?? 'Not available',                         getProfileUrl: (u: string) => `https://www.codechef.com/users/${u}` },
+      hackerrank:   { name: "HackerRank",        icon: Trophy,    getSummary: (s: any) => Array.isArray(s?.badges) ? `${s.badges.length} badges` : 'Not available',       getProfileUrl: (u: string) => `https://www.hackerrank.com/profile/${u}` },
+      github:       { name: "GitHub",            icon: GitBranch, getSummary: (s: any) => s?.publicRepos == null ? 'Not available' : `${s.publicRepos} repos`,           getProfileUrl: (u: string) => `https://github.com/${u}` },
+      codeforces:   { name: "Codeforces",        icon: Trophy,    getSummary: (s: any) => s?.rating == null ? 'Not available' : `${s.rating} rating`,               getProfileUrl: (u: string) => `https://codeforces.com/profile/${u}` },
+      hackerearth:  { name: "HackerEarth",       icon: Code,      getSummary: (s: any) => s?._apiLimited && s?.problemsSolved == null ? 'Stats restricted' : s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`, getProfileUrl: (u: string) => `https://www.hackerearth.com/@${u}` },
+      geeksforgeeks:{ name: "GeeksforGeeks",     icon: Globe,     getSummary: (s: any) => (s?.codingScore ?? s?.score) == null ? 'Not available' : `${s.codingScore ?? s.score} score`, getProfileUrl: (u: string) => `https://auth.geeksforgeeks.org/user/${u}/profile` },
       atcoder:      { name: "AtCoder",           icon: Trophy,    getSummary: (s: any) => `${s?.rating || 0} rating`,               getProfileUrl: (u: string) => `https://atcoder.jp/users/${u}` },
-      spoj:         { name: "SPOJ",              icon: Code,      getSummary: (s: any) => `${s?.problemsSolved || 0} solved`,       getProfileUrl: (u: string) => `https://www.spoj.com/users/${u}/` },
+      spoj:         { name: "SPOJ",              icon: Code,      getSummary: (s: any) => s?.problemsSolved == null ? 'Not available' : `${s.problemsSolved} solved`,       getProfileUrl: (u: string) => `https://www.spoj.com/users/${u}/` },
       kattis:       { name: "Kattis",            icon: Trophy,    getSummary: (s: any) => `${s?.problemsSolved || 0} solved`,       getProfileUrl: (u: string) => `https://open.kattis.com/users/${u}` },
       topcoder:     { name: "TopCoder",          icon: Trophy,    getSummary: (s: any) => `${s?.rating || 0} rating`,               getProfileUrl: (u: string) => `https://www.topcoder.com/members/${u}` },
       interviewbit: { name: "InterviewBit",      icon: Code,      getSummary: (s: any) => s?._apiLimited && !s?.problemsSolved ? 'Connected' : `${s?.problemsSolved || 0} solved`, getProfileUrl: (u: string) => `https://www.interviewbit.com/profile/${u}` },
       cses:         { name: "CSES Problem Set",  icon: Trophy,    getSummary: (s: any) => `${s?.problemsSolved || 0} solved`,       getProfileUrl: (u: string) => `https://cses.fi/user/${u}` },
       codestudio:   { name: "CodeStudio",        icon: Code,      getSummary: (s: any) => `${s?.problemsSolved || 0} solved`,       getProfileUrl: (u: string) => `https://www.codingninjas.com/studio/profile/${u}` },
-      exercism:     { name: "Exercism",          icon: Globe,     getSummary: (s: any) => `${s?.completedExercises || 0} exercises`, getProfileUrl: (u: string) => `https://exercism.org/profiles/${u}` },
-      kaggle:       { name: "Kaggle",            icon: Trophy,    getSummary: (s: any) => `${s?.tier || 'Novice'} tier`,            getProfileUrl: (u: string) => `https://www.kaggle.com/${u}` },
+      exercism:     { name: "Exercism",          icon: Globe,     getSummary: (s: any) => s?.completedExercises == null ? 'Not available' : `${s.completedExercises} exercises`, getProfileUrl: (u: string) => `https://exercism.org/profiles/${u}` },
+      kaggle:       { name: "Kaggle",            icon: Trophy,    getSummary: (s: any) => s?.tier == null ? 'Not available' : `${s.tier} tier`,            getProfileUrl: (u: string) => `https://www.kaggle.com/${u}` },
       uva:          { name: "UVa Online Judge",  icon: Code,      getSummary: (s: any) => `${s?.problemsSolved || 0} solved`,       getProfileUrl: (u: string) => `https://uhunt.onlinejudge.org/id/${u}` },
     }
 
@@ -147,7 +164,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
       name: platformId.charAt(0).toUpperCase() + platformId.slice(1),
       icon: Globe,
       getSummary: (s: any) => s?.totalSolved ? `${s.totalSolved} solved` : s?.rating ? `${s.rating} rating` : 'Connected',
-      getProfileUrl: (u: string) => `https://${platformId}.com/profile/${u}`,
+      getProfileUrl: (u: string) => platformData?.platformUrl || '#',
     }
 
     const IconComponent = config.icon
@@ -217,7 +234,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                   <Check className="h-5 w-5 text-emerald-400" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-gray-200">Profile Verified</p>
+                  <p className="text-sm font-semibold text-gray-200">Statistics unavailable</p>
                   <p className="text-xs text-gray-500 mt-1 leading-relaxed px-1">
                     {platformId === 'interviewbit'
                       ? 'InterviewBit stats require login €" all their data APIs are auth-only. Your profile is linked and counts toward your score.'
@@ -261,14 +278,14 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                     <div>
                       <p className="text-xs text-gray-400">Coding Performance</p>
                       <div className="flex justify-between items-end">
-                        <div className="text-center"><div className="text-lg font-bold text-orange-400">{stats.problemsSolved || 0}</div><div className="text-xs text-gray-400">Problems</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.currentRating || 0}</div><div className="text-xs text-gray-400">Current Rating</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-yellow-400">{stats.stars || '1*'}</div><div className="text-xs text-gray-400">Stars</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-orange-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.currentRating ?? "Not available"}</div><div className="text-xs text-gray-400">Current Rating</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-yellow-400">{stats.stars ?? 'Not available'}</div><div className="text-xs text-gray-400">Stars</div></div>
                       </div>
                     </div>
                     <div className="flex justify-center"><div className="flex w-full">
                       <div className="w-1/12" />
-                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-red-400">{stats.highestRating || 0}</div><div className="text-xs text-gray-400">Highest Rating</div></div></div>
+                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-red-400">{stats.highestRating ?? "Not available"}</div><div className="text-xs text-gray-400">Highest Rating</div></div></div>
                       <div className="w-1/6" />
                       <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-purple-400">{safeNum(stats.globalRank)}</div><div className="text-xs text-gray-400">Global Rank</div></div></div>
                       <div className="w-1/12" />
@@ -282,7 +299,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                       <p className="text-xs text-gray-400">GeeksforGeeks Performance</p>
                       <div className="flex justify-between items-end">
                         <div className="text-center"><div className="text-lg font-bold text-orange-400">{stats.codingScore || stats.score || 0}</div><div className="text-xs text-gray-400">Coding Score</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.problemsSolved || 0}</div><div className="text-xs text-gray-400">Problems</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.instituteRank || 0}</div><div className="text-xs text-gray-400">Institute Rank</div></div>
                       </div>
                     </div>
@@ -340,7 +357,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                     <div>
                       <p className="text-xs text-gray-400">Competitive Programming</p>
                       <div className="flex justify-between items-end">
-                        <div className="text-center"><div className="text-lg font-bold text-orange-400">{stats.problemsSolved || 0}</div><div className="text-xs text-gray-400">Problems</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-orange-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.rating || 0}</div><div className="text-xs text-gray-400">Rating</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.contests?.length || 0}</div><div className="text-xs text-gray-400">Contests</div></div>
                       </div>
@@ -360,7 +377,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                     <div>
                       <p className="text-xs text-gray-400">Coding Performance</p>
                       <div className="flex justify-between items-end">
-                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.problemsSolved || 0}</div><div className="text-xs text-gray-400">Problems</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.rating || 0}</div><div className="text-xs text-gray-400">Rating</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.contests?.length || 0}</div><div className="text-xs text-gray-400">Contests</div></div>
                       </div>
@@ -384,13 +401,13 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                       <p className="text-xs text-gray-400">Competitive Programming</p>
                       <div className="flex justify-between items-end">
                         <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.rating || 0}</div><div className="text-xs text-gray-400">Rating</div></div>
-                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.problemsSolved || 0}</div><div className="text-xs text-gray-400">Problems</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.contests?.length || 0}</div><div className="text-xs text-gray-400">Contests</div></div>
                       </div>
                     </div>
                     <div className="flex justify-center"><div className="flex w-full">
                       <div className="w-1/6" />
-                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-orange-400">{stats.highestRating || 0}</div><div className="text-xs text-gray-400">Highest Rating</div></div></div>
+                      <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-orange-400">{stats.highestRating ?? "Not available"}</div><div className="text-xs text-gray-400">Highest Rating</div></div></div>
                       <div className="w-1/3 flex justify-center"><div className="text-center"><div className="text-sm font-bold text-cyan-400">{stats.rank || 'Unrated'}</div><div className="text-xs text-gray-400">Rank</div></div></div>
                       <div className="w-1/6" />
                     </div></div>
@@ -402,7 +419,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                     <div>
                       <p className="text-xs text-gray-400">Judge Performance</p>
                       <div className="flex justify-between items-end">
-                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.problemsSolved || 0}</div><div className="text-xs text-gray-400">Problems</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.score || 0}</div><div className="text-xs text-gray-400">Score</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.rank || stats.worldRank || 0}</div><div className="text-xs text-gray-400">World Rank</div></div>
                       </div>
@@ -415,7 +432,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                     <div>
                       <p className="text-xs text-gray-400">Contest Performance</p>
                       <div className="flex justify-between items-end">
-                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.problemsSolved || 0}</div><div className="text-xs text-gray-400">Problems</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.score || 0}</div><div className="text-xs text-gray-400">Score</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.rank || 0}</div><div className="text-xs text-gray-400">Rank</div></div>
                       </div>
@@ -428,7 +445,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                     <div>
                       <p className="text-xs text-gray-400">Interview Prep</p>
                       <div className="flex justify-between items-end">
-                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.problemsSolved || 0}</div><div className="text-xs text-gray-400">Solved</div></div>
+                        <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.problemsSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Solved</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.score || 0}</div><div className="text-xs text-gray-400">Score</div></div>
                         <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.rank || 0}</div><div className="text-xs text-gray-400">Rank</div></div>
                       </div>
@@ -448,9 +465,9 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                   <div>
                     <p className="text-xs text-gray-400">Platform Performance</p>
                     <div className="flex justify-between items-end">
-                      <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.problemsSolved || stats.totalSolved || 0}</div><div className="text-xs text-gray-400">Problems</div></div>
-                      <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.rating || stats.score || 0}</div><div className="text-xs text-gray-400">Rating</div></div>
-                      <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.rank || stats.globalRank || 0}</div><div className="text-xs text-gray-400">Rank</div></div>
+                      <div className="text-center"><div className="text-lg font-bold text-blue-400">{stats.problemsSolved ?? stats.totalSolved ?? "Not available"}</div><div className="text-xs text-gray-400">Problems</div></div>
+                      <div className="text-center"><div className="text-lg font-bold text-green-400">{stats.rating ?? stats.score ?? "Not available"}</div><div className="text-xs text-gray-400">Rating</div></div>
+                      <div className="text-center"><div className="text-lg font-bold text-purple-400">{stats.rank ?? stats.globalRank ?? "Not available"}</div><div className="text-xs text-gray-400">Rank</div></div>
                     </div>
                   </div>
                 )}
@@ -471,10 +488,10 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
             >
               View Details <ExternalLink className="h-4 w-4" />
             </a>
-            <div className="flex-1 flex justify-center">
-              <Badge className="text-xs gap-1 bg-green-600 hover:bg-green-700 text-white border-green-500 shadow-lg">
-                <Check className="h-3 w-3" /> Verified
-              </Badge>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="sm" onClick={() => handleSyncPlatform(platformId)} disabled={syncing || syncingPlatform === platformId} title={`Refresh ${config.name}`} className="p-2">
+                <RefreshCw className={`h-4 w-4 ${syncingPlatform === platformId ? "animate-spin" : ""}`} />
+              </Button>
             </div>
             <Button
               variant="ghost"
@@ -537,12 +554,13 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
           const pdata = linkedPlatforms[pid]
           if (!pdata || typeof pdata !== 'object') return null
           const s = 'stats' in pdata ? (pdata as any).stats : null
-          const solved = s ? (s.totalSolved || s.problemsSolved || s.completedExercises || 0) : 0
-          if (solved === 0) return null
+          const rawSolved = s ? (s.totalSolved ?? s.problemsSolved ?? s.completedExercises) : null
+          const solved = typeof rawSolved === 'number' && Number.isFinite(rawSolved) ? rawSolved : null
+          if (solved === null) return null
           // difficulty breakdown if available
-          const easy   = s?.easySolved   || s?.easyCount   || 0
-          const medium = s?.mediumSolved || s?.mediumCount || 0
-          const hard   = s?.hardSolved   || s?.hardCount   || 0
+          const easy   = s?.easySolved   ?? s?.easyCount   ?? 0
+          const medium = s?.mediumSolved ?? s?.mediumCount ?? 0
+          const hard   = s?.hardSolved   ?? s?.hardCount   ?? 0
           return {
             pid,
             name: pid.charAt(0).toUpperCase() + pid.slice(1),
@@ -554,12 +572,12 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
 
         if (bars.length === 0) return null
         bars.sort((a, b) => b.solved - a.solved)
-        const total = bars.reduce((s, p) => s + p.solved, 0)
 
         return (
           <Card>
             <CardContent className="p-5">
-              <p className="text-sm font-semibold text-foreground mb-4">Problems by Platform</p>
+              <p className="text-sm font-semibold text-foreground mb-1">Reported Problems by Platform</p>
+              <p className="text-xs text-muted-foreground mb-4">Counts are platform-reported and may overlap; no combined unique total is calculated.</p>
 
               {/* Per-platform rows with hover tooltip */}
               <div className="space-y-2.5">
@@ -603,7 +621,7 @@ export function PlatformsPageClient({ student: initialStudent }: PlatformsPageCl
                 ))}
               </div>
 
-              <p className="text-xs text-muted-foreground mt-3">Total: {total.toLocaleString()} problems . hover a bar for details</p>
+              <p className="text-xs text-muted-foreground mt-3">Hover a bar for available difficulty details.</p>
             </CardContent>
           </Card>
         )
