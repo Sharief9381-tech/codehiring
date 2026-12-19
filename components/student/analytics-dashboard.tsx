@@ -479,21 +479,7 @@ export function AnalyticsDashboard({ student }: Props) {
               </div>
             </div>
 
-            {/* Company filter */}
-            {assessments.length > 0 && (
-              <div className="flex gap-1 flex-wrap mb-4">
-                {Array.from(new Set(assessments.map((a:any)=>a.company))).slice(0,5).map((co:any)=>(
-                  <button key={co} onClick={async()=>{
-                    setBenchCo(co)
-                    const r=await fetch(`/api/student/assessment-leaderboard?company=${co}`,{cache:"no-store"})
-                    if(r.ok){const d=await r.json();setCohort(d.leaderboard??[])}
-                  }}
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${benchCo===co?"bg-indigo-500 border-indigo-500 text-white":"border-gray-200 dark:border-gray-700 text-gray-500 hover:border-indigo-300"}`}>
-                    {assessments.find((a:any)=>a.company===co)?.companyName??co}
-                  </button>
-                ))}
-              </div>
-            )}
+            {/* Company filter removed — benchmark always shows most-attempted company */}
 
             {cohort.length === 0 ? (
               <p className="text-sm text-gray-400 py-4 text-center">Complete a company assessment to see cohort data</p>
