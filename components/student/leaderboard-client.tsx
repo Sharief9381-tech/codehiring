@@ -5,10 +5,11 @@ import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
-import { Trophy, Medal, Award, Users, Globe, Building2, TrendingUp, Star } from "lucide-react"
+import { Trophy, Medal, Award, Users, Globe, Building2, TrendingUp, Star, GitCompare } from "lucide-react"
 
 interface LeaderboardEntry {
   rank: number
+  id: string
   name: string
   email: string
   collegeCode: string
@@ -100,6 +101,16 @@ function LeaderboardRow({ entry, isMe }: { entry: LeaderboardEntry; isMe?: boole
       <div className="sm:hidden font-bold text-lg text-emerald-400 w-16 text-right">
         {entry.problems}
       </div>
+      {!isMe && entry.id && (
+        <Link
+          href={`/student/compare/${entry.id}`}
+          className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 hover:bg-primary/5 transition-all"
+          title={`Compare with ${entry.name}`}
+        >
+          <GitCompare className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Compare</span>
+        </Link>
+      )}
     </div>
   )
 }

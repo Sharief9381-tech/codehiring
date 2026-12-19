@@ -121,8 +121,8 @@ function CompanyTrackerRow({ name, abbr, color, score, cleared, attempts, tier, 
 }
 
 // ── Peer row ──────────────────────────────────────────────────────────────────
-function PeerRow({ rank, initials, name, detail, score, isMe }: {
-  rank: number; initials: string; name: string; detail: string; score: number; isMe?: boolean;
+function PeerRow({ rank, initials, name, detail, score, isMe, compareId }: {
+  rank: number; initials: string; name: string; detail: string; score: number; isMe?: boolean; compareId?: string;
 }) {
   const color = isMe ? "#4f46e5" : score >= 85 ? "#10b981" : "#6b7280"
   return (
@@ -137,6 +137,12 @@ function PeerRow({ rank, initials, name, detail, score, isMe }: {
         <p className="text-[10px] text-gray-400 truncate">{detail}</p>
       </div>
       <span className="text-sm font-black shrink-0" style={{ color }}>{score}%</span>
+      {!isMe && compareId && (
+        <Link href={`/student/compare/${compareId}`}
+          className="shrink-0 px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-[10px] font-semibold text-gray-500 hover:text-indigo-600 hover:border-indigo-300 dark:hover:border-indigo-600 transition-all">
+          Compare
+        </Link>
+      )}
     </div>
   )
 }
@@ -504,7 +510,7 @@ export function AnalyticsDashboard({ student }: Props) {
                     return (
                       <PeerRow key={e.userId??e.rank} rank={e.rank} initials={initials}
                         name={e.userName??"Student"} detail={[e.collegeCode,"Batch 2025"].filter(Boolean).join(" · ")}
-                        score={val} isMe={e.isCurrentUser}/>
+                        score={val} isMe={e.isCurrentUser} compareId={e.isCurrentUser ? undefined : e.userId}/>
                     )
                   })}
                 </div>

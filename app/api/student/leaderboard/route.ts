@@ -80,6 +80,7 @@ function calcContests(student: any): number {
 function buildEntry(student: any, rank: number) {
   return {
     rank,
+    id: student._id?.toString() || "",
     name: student.name || "Student",
     email: student.email || "",
     collegeCode: normalizeCollegeCode(student.collegeCode),
