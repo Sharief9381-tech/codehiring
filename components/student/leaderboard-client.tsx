@@ -5,7 +5,7 @@ import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
-import { Trophy, Medal, Award, Users, Globe, Building2, TrendingUp, Star, GitCompare } from "lucide-react"
+import { Trophy, Medal, Award, Users, Globe, Building2, TrendingUp, Star, GitCompare, Loader2 } from "lucide-react"
 
 interface LeaderboardEntry {
   rank: number
@@ -209,6 +209,9 @@ export function LeaderboardClient() {
   const [isGraduate, setIsGraduate] = useState(false)
   const [loading, setLoading] = useState(true)
   const [selectedCollege, setSelectedCollege] = useState<string>("")
+  const [compareQuery, setCompareQuery] = useState("")
+  const [compareResults, setCompareResults] = useState<Array<{ id: string; name: string; college: string; branch: string; graduationYear: number | null }>>([])
+  const [compareSearching, setCompareSearching] = useState(false)
 
   useEffect(() => {
     Promise.all([
@@ -231,6 +234,21 @@ export function LeaderboardClient() {
     }).catch(console.error).finally(() => setLoading(false))
   }, [])
 
+  useEffect(() => {
+    const value = compareQuery.trim()
+    if (value.length < 2) { setCompareResults([]); return }
+    let active = true
+    const timer = setTimeout(() => {
+      setCompareSearching(true)
+      fetch(`/api/student/compare?q=${encodeURIComponent(value)}`, { cache: "no-store" })
+        .then(r => r.json())
+        .then(body => { if (active) setCompareResults(body.results || []) })
+        .catch(() => { if (active) setCompareResults([]) })
+        .finally(() => { if (active) setCompareSearching(false) })
+    }, 250)
+    return () => { active = false; clearTimeout(timer) }
+  }, [compareQuery])
+
   const topSolver = data?.global[0]
   const colleges = Object.keys(data?.college ?? {})
   const myCollege = myRank?.myCollege ?? ""
@@ -238,6 +256,51 @@ export function LeaderboardClient() {
 
   return (
     <div className="space-y-6">
+
+      {/* Compare search box */}
+      <div className="rounded-xl border border-border bg-card p-4">
+        <div className="mb-2 flex items-center gap-2">
+          <GitCompare className="h-4 w-4 text-primary" />
+          <span className="text-sm font-semibold text-foreground">Compare with a student</span>
+        </div>
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={compareQuery}
+            onChange={e => setCompareQuery(e.target.value)}
+            placeholder="Search by name, college, branch or graduation year…"
+            className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-primary/40"
+          />
+          {compareSearching && (
+            <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+          )}
+        </div>
+        {compareQuery.trim().length >= 2 && (
+          <div className="mt-2 overflow-hidden rounded-lg border border-border divide-y divide-border">
+            {compareSearching ? (
+              <p className="p-3 text-sm text-muted-foreground">Searching…</p>
+            ) : compareResults.length ? (
+              compareResults.map(r => (
+                <Link
+                  key={r.id}
+                  href={`/student/compare/${r.id}`}
+                  className="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-muted/40 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">{r.name}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {[r.college, r.branch, r.graduationYear].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold text-primary">Compare →</span>
+                </Link>
+              ))
+            ) : (
+              <p className="p-3 text-sm text-muted-foreground">No students found.</p>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Summary cards */}
       <div className="grid gap-4 md:grid-cols-3">
