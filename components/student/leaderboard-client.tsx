@@ -5,7 +5,7 @@ import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
-import { Trophy, Medal, Award, Users, Globe, Building2, TrendingUp, Star, GitCompare, Loader2 } from "lucide-react"
+import { Trophy, Medal, Award, Users, Globe, Building2, TrendingUp, Star, GitCompare, Loader2, Search } from "lucide-react"
 
 interface LeaderboardEntry {
   rank: number
