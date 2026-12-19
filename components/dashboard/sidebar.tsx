@@ -10,7 +10,7 @@ import {
   LayoutDashboard, Trophy, Briefcase, User, Settings, Code2,
   LogOut, GraduationCap, Users, BarChart3, Search,
   FileText, Sun, Moon, Menu, X, Sparkles, MessageSquarePlus,
-  Megaphone, Handshake, Flag, BookOpen, Target, Star, Heart,
+  Megaphone, Handshake, Flag, BookOpen, Target, Star, Heart, GitCompare,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -35,6 +35,7 @@ const studentLinks = [
   { href: "/student/practice",   label: "Practice",     icon: Target },
   { href: "/student/analytics",  label: "Analytics",    icon: BarChart3 },
   { href: "/student/leaderboard",label: "Leaderboard",  icon: Trophy },
+  { href: "/student/compare",    label: "Compare",      icon: GitCompare },
   { href: "/student/drives",     label: "Drives",       icon: Briefcase },
   { href: "/student/prep",       label: "Prep Track",   icon: Flag },
   { href: "/student/ai",         label: "AI Insights",  icon: Sparkles },
@@ -46,6 +47,7 @@ const secondYearLinks = [
   { href: "/student/practice",   label: "Practice",     icon: Target },
   { href: "/student/analytics",  label: "Analytics",    icon: BarChart3 },
   { href: "/student/leaderboard",label: "Leaderboard",  icon: Trophy },
+  { href: "/student/compare",    label: "Compare",      icon: GitCompare },
   { href: "/student/drives",     label: "Drives",       icon: Briefcase },
   { href: "/student/ai",         label: "AI Insights",  icon: Sparkles },
 ]
@@ -57,6 +59,7 @@ const firstYearLinks = [
   { href: "/student/practice",   label: "Practice",    icon: Target },
   { href: "/student/analytics",  label: "Analytics",   icon: BarChart3 },
   { href: "/student/leaderboard",label: "Leaderboard", icon: Trophy },
+  { href: "/student/compare",    label: "Compare",     icon: GitCompare },
   { href: "/student/ai",         label: "AI Insights", icon: Sparkles },
 ]
 
