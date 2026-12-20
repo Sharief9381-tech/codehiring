@@ -33,24 +33,31 @@ export async function GET() {
         // Hiring drives = jobs posted on platform (both recruiter & college)
         db.collection("jobs").countDocuments(),
 
-        // Total problems solved across all students
+        // Total problems solved across all students — sum from linkedPlatforms stats
         db
           .collection("users")
           .aggregate([
             { $match: { role: "student" } },
             {
+              $project: {
+                platformValues: { $objectToArray: { $ifNull: ["$linkedPlatforms", {}] } }
+              }
+            },
+            { $unwind: { path: "$platformValues", preserveNullAndEmptyArrays: true } },
+            {
               $group: {
                 _id: null,
                 total: {
                   $sum: {
-                    $ifNull: [
-                      "$aggregatedStats.totalProblems",
-                      { $ifNull: ["$stats.totalProblems", 0] },
-                    ],
-                  },
-                },
-              },
-            },
+                    $add: [
+                      { $ifNull: ["$platformValues.v.stats.totalSolved", 0] },
+                      { $ifNull: ["$platformValues.v.stats.problemsSolved", 0] },
+                      { $ifNull: ["$platformValues.v.stats.solved", 0] },
+                    ]
+                  }
+                }
+              }
+            }
           ])
           .toArray(),
 
