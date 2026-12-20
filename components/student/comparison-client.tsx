@@ -47,17 +47,22 @@ function MetricBar({ label, a, b, aName, bName, lowerWins = false }: {
   const bW = isNum(a) && isNum(b) && a !== b && !aW
   const max = Math.max(isNum(a) ? a : 0, isNum(b) ? b : 0, 1)
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-muted-foreground">{label}</span>
-        <div className="flex items-center gap-2 font-mono tabular-nums">
-          {isNum(a) ? <span className="text-blue-500 dark:text-blue-400 font-medium">{a.toLocaleString()}</span> : <MissingPill />}
-          <span className="text-muted-foreground/40">·</span>
-          {isNum(b) ? <span className="text-emerald-600 dark:text-emerald-400 font-medium">{b.toLocaleString()}</span> : <MissingPill />}
-          {aW && <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-600 dark:text-blue-300 border border-blue-500/30">{ini(aName)}</span>}
-          {bW && <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">{ini(bName)}</span>}
+    <div className="space-y-1.5">
+      {/* Value | Label | Value */}
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <div className="text-right">
+          {isNum(a)
+            ? <span className={`text-sm font-bold tabular-nums ${aW ? "text-blue-600 dark:text-blue-400" : "text-foreground"}`}>{a.toLocaleString()}{aW && <span className="ml-1 text-[9px] font-black text-blue-500">▲</span>}</span>
+            : <MissingPill />}
+        </div>
+        <span className="text-[11px] text-muted-foreground text-center whitespace-nowrap px-2">{label}</span>
+        <div className="text-left">
+          {isNum(b)
+            ? <span className={`text-sm font-bold tabular-nums ${bW ? "text-emerald-600 dark:text-emerald-400" : "text-foreground"}`}>{b.toLocaleString()}{bW && <span className="ml-1 text-[9px] font-black text-emerald-500">▲</span>}</span>
+            : <MissingPill />}
         </div>
       </div>
+      {/* Dual bar */}
       <div className="grid grid-cols-2 gap-1">
         <div className="h-1.5 bg-muted rounded-full overflow-hidden flex justify-end">
           <div className="h-full bg-blue-500 rounded-full transition-all" style={{ width: `${isNum(a) ? (a / max) * 100 : 0}%` }} />
