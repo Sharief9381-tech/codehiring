@@ -390,11 +390,15 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                 {platCmp.map(({ id, name, aUser, bUser, keys, ap, bp }) => (
                   <Card key={id}>
                     <div className="flex items-center justify-between mb-4">
-                      <div>
-                        <h3 className="text-sm font-bold text-foreground">{name}</h3>
-                        <p className="text-[11px] font-mono text-muted-foreground">{aUser} vs {bUser}</p>
+                      <div className="flex-1 min-w-0">
+                        <h3 className="text-sm font-bold text-foreground mb-1">{name}</h3>
+                        <div className="flex items-center gap-2 text-xs font-mono">
+                          <span className="font-semibold text-blue-600 dark:text-blue-400 truncate">{aUser}</span>
+                          <span className="text-muted-foreground shrink-0">vs</span>
+                          <span className="font-semibold text-emerald-600 dark:text-emerald-400 truncate">{bUser}</span>
+                        </div>
                       </div>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">Common</span>
+                      <span className="shrink-0 text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 ml-3">Common</span>
                     </div>
                     <div className="space-y-3">
                       {keys.map(k => (
