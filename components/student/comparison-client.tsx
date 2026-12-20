@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { ArrowLeft, Loader2, Search, ArrowLeftRight, ShieldCheck, AlertCircle } from "lucide-react"
-import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from "recharts"
+import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from "recharts"
 
 type Platform = {
   id: string; name: string; username: string; url: string | null
@@ -102,6 +102,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
   const [results, setResults] = useState<SearchResult[]>([])
   const [searching, setSearching] = useState(false)
   const [swapped, setSwapped] = useState(false)
+  const [assessCat, setAssessCat] = useState<"all"|"coding"|"aptitude"|"technical"|"communication">("all")
 
   useEffect(() => {
     let active = true; setLoading(true); setError("")
@@ -427,28 +428,94 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
 
           {/* 04 Assessments */}
           <section id="sec-assessments" className="scroll-mt-16 space-y-5">
-            <SectionHead num="Section 04" title="CodeHiring Assessment Comparison"
-              sub="Internal timed test records across Coding, Aptitude, and Verbal." />
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <SectionHead num="Section 04" title="CodeHiring Assessment Comparison"
+                sub="Internal timed test records across Coding, Aptitude, and Verbal." />
+              {/* Category tabs */}
+              <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-muted border border-border self-start shrink-0">
+                {(["all","coding","aptitude","technical","communication"] as const).map(cat => (
+                  <button key={cat} onClick={() => setAssessCat(cat)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition ${assessCat === cat ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                    {cat === "all" ? "All" : cat.charAt(0).toUpperCase() + cat.slice(1)}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <Card className="space-y-4">
-                <h3 className="text-sm font-semibold text-foreground">Score Breakdown</h3>
-                <MetricBar label="Tests taken" a={A.assessments.attempts} b={B.assessments.attempts} aName={A.name} bName={B.name} />
-                <MetricBar label="Average score %" a={A.assessments.avgScore} b={B.assessments.avgScore} aName={A.name} bName={B.name} />
-                <MetricBar label="Best score %" a={A.assessments.bestScore} b={B.assessments.bestScore} aName={A.name} bName={B.name} />
-                <MetricBar label="Avg time (min)" a={A.assessments.avgTimeMin} b={B.assessments.avgTimeMin} aName={A.name} bName={B.name} lowerWins />
+              {/* Left: breakdown bars */}
+              <Card className="space-y-1">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-semibold text-foreground">Overall Assessment Breakdown</h3>
+                  <span className="text-[10px] font-mono text-muted-foreground">Verified records</span>
+                </div>
+                {[
+                  { label: "Average Score", a: A.assessments.avgScore, b: B.assessments.avgScore, suffix: "%" },
+                  { label: "Best Score", a: A.assessments.bestScore, b: B.assessments.bestScore, suffix: "%" },
+                  { label: "Avg Time (min)", a: A.assessments.avgTimeMin, b: B.assessments.avgTimeMin, lowerWins: true },
+                  { label: "Tests Taken", a: A.assessments.attempts, b: B.assessments.attempts },
+                  ...secKeys.filter(k => assessCat === "all" || k.includes(assessCat)).map(k => ({
+                    label: k.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()) + " avg %",
+                    a: A.assessments.sections[k] ?? null,
+                    b: B.assessments.sections[k] ?? null,
+                  })),
+                ].map(row => (
+                  <div key={row.label} className="space-y-1 py-1.5 border-b border-border/50 last:border-0">
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                      <div className="text-right">
+                        {isNum(row.a)
+                          ? <span className="text-sm font-bold tabular-nums text-blue-600 dark:text-blue-400">{row.a.toLocaleString()}{row.suffix}</span>
+                          : <MissingPill />}
+                      </div>
+                      <span className="text-[11px] text-muted-foreground text-center whitespace-nowrap px-2">{row.label}</span>
+                      <div className="text-left">
+                        {isNum(row.b)
+                          ? <span className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400">{row.b.toLocaleString()}{row.suffix}</span>
+                          : <MissingPill />}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      <div className="h-1.5 bg-muted rounded-full overflow-hidden flex justify-end">
+                        <div className="h-full bg-blue-500 rounded-full" style={{ width: `${isNum(row.a) && isNum(row.b) ? (row.a / Math.max(row.a, row.b, 1)) * 100 : 0}%` }} />
+                      </div>
+                      <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${isNum(row.a) && isNum(row.b) ? (row.b / Math.max(row.a, row.b, 1)) * 100 : 0}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </Card>
-              <Card className="space-y-4">
-                <h3 className="text-sm font-semibold text-foreground">Section Averages</h3>
-                {secKeys.length === 0
-                  ? <p className="text-xs text-muted-foreground">No section data available.</p>
-                  : secKeys.map(k => (
-                    <MetricBar key={k}
-                      label={k.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()) + " %"}
-                      a={A.assessments.sections[k] ?? null}
-                      b={B.assessments.sections[k] ?? null}
-                      aName={A.name} bName={B.name} />
-                  ))
-                }
+              {/* Right: bar chart */}
+              <Card className="space-y-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">Grouped Assessment Metrics</h3>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">Side-by-side comparison for selected category</p>
+                </div>
+                <div className="h-52">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={[
+                      { name: "Avg Score", a: A.assessments.avgScore ?? 0, b: B.assessments.avgScore ?? 0 },
+                      { name: "Best", a: A.assessments.bestScore ?? 0, b: B.assessments.bestScore ?? 0 },
+                      { name: "Tests", a: A.assessments.attempts, b: B.assessments.attempts },
+                      ...secKeys.filter(k => assessCat === "all" || k.includes(assessCat)).slice(0, 2).map(k => ({
+                        name: k.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()).slice(0, 8),
+                        a: A.assessments.sections[k] ?? 0,
+                        b: B.assessments.sections[k] ?? 0,
+                      })),
+                    ]} barCategoryGap="30%">
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                      <XAxis dataKey="name" tick={{ fontSize: 10, fill: "currentColor" }} className="text-muted-foreground" />
+                      <YAxis tick={{ fontSize: 10, fill: "currentColor" }} className="text-muted-foreground" />
+                      <Legend formatter={(v) => v === "a" ? A.name.split(" ")[0] : B.name.split(" ")[0]}
+                        wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="a" fill="#3b82f6" radius={[4,4,0,0]} name="a" />
+                      <Bar dataKey="b" fill="#10b981" radius={[4,4,0,0]} name="b" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-600 dark:text-amber-300">
+                  <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                  <span>Only verified assessment attempts are shown. Auto-generated reports are excluded.</span>
+                </div>
               </Card>
             </div>
           </section>
