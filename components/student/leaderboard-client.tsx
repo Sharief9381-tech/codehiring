@@ -104,6 +104,7 @@ function LeaderboardRow({ entry, isMe }: { entry: LeaderboardEntry; isMe?: boole
       {!isMe && entry.id && (
         <Link
           href={`/student/compare/${entry.id}`}
+          target="_blank" rel="noopener noreferrer"
           className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 hover:bg-primary/5 transition-all"
           title={`Compare with ${entry.name}`}
         >
@@ -284,6 +285,7 @@ export function LeaderboardClient() {
                 <Link
                   key={r.id}
                   href={`/student/compare/${r.id}`}
+                  target="_blank" rel="noopener noreferrer"
                   className="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-muted/40 transition-colors"
                 >
                   <div className="min-w-0">

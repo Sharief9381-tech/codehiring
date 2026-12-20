@@ -306,6 +306,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                     {results.map(r => (
                       <li key={r.id}>
                         <Link href={`/student/compare/${r.id}`}
+                          target="_blank" rel="noopener noreferrer"
                           className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-muted/40 transition-colors">
                           <div className="min-w-0">
                             <p className="truncate text-xs font-semibold text-foreground">{r.name}</p>
