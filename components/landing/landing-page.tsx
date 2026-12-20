@@ -275,14 +275,8 @@ export function LandingPage() {
   const testimonials = data?.siteConfig?.testimonials ?? []
   const openCareers  = data?.openCareers ?? 0
 
-  // Merge top-colleges counts into stats — override colleges/students when available
-  const stats: Record<string, number> = {
-    ...rawStats,
-    ...(topCollegesResult.data ? {
-      colleges: topCollegesResult.data.totalColleges || rawStats.colleges,
-      students: topCollegesResult.data.totalStudents || rawStats.students,
-    } : {}),
-  }
+  // Never let top-colleges override the authoritative stats from /api/landing
+  const stats: Record<string, number> = { ...rawStats }
 
   return (
     <div className="bg-background">
