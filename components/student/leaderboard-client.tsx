@@ -270,7 +270,6 @@ export function LeaderboardClient() {
                 <Link
                   key={r.id}
                   href={`/student/compare/${r.id}`}
-                  target="_blank" rel="noopener noreferrer"
                   className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-muted/40 transition-colors"
                 >
                   <div className="min-w-0">

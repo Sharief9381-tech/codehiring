@@ -462,7 +462,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                       ? <ul className="divide-y divide-border">
                           {results.map(r => (
                             <li key={r.id}>
-                              <Link href={`/student/compare/${r.id}`} target="_blank" rel="noopener noreferrer"
+                              <Link href={`/student/compare/${r.id}`}
                                 className="flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-muted transition">
                                 <div className="min-w-0">
                                   <p className="truncate text-xs font-semibold text-foreground">{r.name}</p>

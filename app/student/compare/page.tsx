@@ -78,7 +78,6 @@ export default function CompareLandingPage() {
                   <li key={r.id}>
                     <Link
                       href={`/student/compare/${r.id}`}
-                      target="_blank" rel="noopener noreferrer"
                       className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/40"
                     >
                       <div className="min-w-0">

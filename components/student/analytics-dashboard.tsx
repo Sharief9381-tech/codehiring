@@ -139,7 +139,6 @@ function PeerRow({ rank, initials, name, detail, score, isMe, compareId }: {
       <span className="text-sm font-black shrink-0" style={{ color }}>{score}%</span>
       {!isMe && compareId && (
         <Link href={`/student/compare/${compareId}`}
-          target="_blank" rel="noopener noreferrer"
           className="shrink-0 px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-[10px] font-semibold text-gray-500 hover:text-indigo-600 hover:border-indigo-300 dark:hover:border-indigo-600 transition-all">
           Compare
         </Link>
