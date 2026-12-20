@@ -87,7 +87,7 @@ function Card({ className = "", children }: { className?: string; children: Reac
 function SectionHead({ num, title, sub }: { num: string; title: string; sub: string }) {
   return (
     <div>
-      <p className="text-[11px] font-mono uppercase tracking-wider text-blue-500 dark:text-blue-400">{num}</p>
+      <p className="text-[11px] font-sans uppercase tracking-wider text-blue-500 dark:text-blue-400">{num}</p>
       <h2 className="text-xl font-bold tracking-tight text-foreground mt-0.5">{title}</h2>
       <p className="text-xs text-muted-foreground mt-1">{sub}</p>
     </div>
@@ -241,7 +241,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
             <span className="font-semibold text-blue-700 dark:text-blue-200 truncate max-w-[100px] sm:max-w-[160px]">{A.name}</span>
             <span className="text-[9px] font-bold text-blue-500 shrink-0">YOU</span>
           </div>
-          <span className="text-muted-foreground font-mono text-[10px] shrink-0">vs</span>
+          <span className="text-muted-foreground font-sans text-[10px] shrink-0">vs</span>
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 min-w-0">
             <span className="w-4 h-4 shrink-0 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center">{ini(B.name)}</span>
             <span className="font-semibold text-emerald-700 dark:text-emerald-200 truncate max-w-[100px] sm:max-w-[160px]">{B.name}</span>
@@ -259,12 +259,12 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
 
         {/* Sidebar */}
         <aside className="hidden lg:flex shrink-0 w-48 flex-col border-r border-border bg-muted/30 p-3 overflow-y-auto">
-          <div className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground px-2 mb-2">Sections</div>
+          <div className="text-[10px] font-sans uppercase tracking-wider text-muted-foreground px-2 mb-2">Sections</div>
           <nav className="space-y-0.5 text-xs flex-1">
             {NAV.map(([id, num, label]) => (
               <a key={id} href={`#${id}`}
                 className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition">
-                <span className="font-mono text-[10px] text-muted-foreground/50">{num}</span>
+                <span className="font-sans text-[10px] text-muted-foreground/50">{num}</span>
                 <span className="truncate">{label}</span>
               </a>
             ))}
@@ -293,7 +293,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="text-base font-bold text-foreground truncate">{s.name}</h3>
-                        <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${isA ? "bg-blue-500/10 text-blue-600 dark:text-blue-300 border-blue-500/25" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/25"}`}>
+                        <span className={`text-[10px] font-sans px-2 py-0.5 rounded-full border ${isA ? "bg-blue-500/10 text-blue-600 dark:text-blue-300 border-blue-500/25" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/25"}`}>
                           {isA ? "YOU" : "PEER"}
                         </span>
                       </div>
@@ -303,7 +303,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                   <div className="space-y-2 mt-4 text-xs">
                     <div className="flex justify-between"><span className="text-muted-foreground">Branch</span><span className="text-foreground">{s.branch || "—"}</span></div>
                     <div className="flex justify-between"><span className="text-muted-foreground">Degree</span><span className="text-foreground">{s.degree || "—"}</span></div>
-                    <div className="flex justify-between"><span className="text-muted-foreground">Grad Year</span><span className="font-mono text-foreground">{s.graduationYear ?? "—"}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Grad Year</span><span className="font-sans text-foreground">{s.graduationYear ?? "—"}</span></div>
                     <div className="flex justify-between items-start gap-2 pt-2 border-t border-border">
                       <span className="text-muted-foreground shrink-0">Platforms</span>
                       <div className="flex flex-wrap gap-1 justify-end">
@@ -314,7 +314,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                     </div>
                     <div className="flex justify-between items-start gap-2 pt-2 border-t border-border">
                       <span className="text-muted-foreground shrink-0">Skills</span>
-                      <span className="font-mono text-foreground">{s.skills.length} listed</span>
+                      <span className="font-sans text-foreground">{s.skills.length} listed</span>
                     </div>
                   </div>
                 </Card>
@@ -336,8 +336,8 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
               ].map(k => (
                 <Card key={k.label}>
                   <div className="text-[11px] text-muted-foreground">{k.label}</div>
-                  <div className="text-xl font-mono font-bold tabular-nums mt-1">{k.value}</div>
-                  <div className="text-[10px] font-mono text-muted-foreground mt-1">{k.sub}</div>
+                  <div className="text-xl font-sans font-bold tabular-nums mt-1">{k.value}</div>
+                  <div className="text-[10px] font-sans text-muted-foreground mt-1">{k.sub}</div>
                 </Card>
               ))}
             </div>
@@ -366,7 +366,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                 </div>
               </Card>
               <Card>
-                <div className="flex items-center gap-1.5 text-[11px] font-mono bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 rounded-full px-2.5 py-1 w-fit mb-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-sans bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 rounded-full px-2.5 py-1 w-fit mb-3">
                   <ShieldCheck className="h-3.5 w-3.5" />Integrity Rules
                 </div>
                 <h3 className="text-sm font-semibold text-foreground mb-2">Why no single "Overall Score"</h3>
@@ -395,13 +395,13 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                     <div className="flex items-center justify-between mb-4">
                       <div className="flex-1 min-w-0">
                         <h3 className="text-sm font-bold text-foreground mb-1">{name}</h3>
-                        <div className="flex items-center gap-2 text-xs font-mono">
+                        <div className="flex items-center gap-2 text-xs font-sans">
                           <span className="font-semibold text-blue-600 dark:text-blue-400 truncate">{aUser}</span>
                           <span className="text-muted-foreground shrink-0">vs</span>
                           <span className="font-semibold text-emerald-600 dark:text-emerald-400 truncate">{bUser}</span>
                         </div>
                       </div>
-                      <span className="shrink-0 text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 ml-3">Common</span>
+                      <span className="shrink-0 text-[10px] font-sans px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 ml-3">Common</span>
                     </div>
                     <div className="space-y-3">
                       {keys.map(k => (
@@ -448,7 +448,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
               <Card className="space-y-1">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-sm font-semibold text-foreground">Overall Assessment Breakdown</h3>
-                  <span className="text-[10px] font-mono text-muted-foreground">Verified records</span>
+                  <span className="text-[10px] font-sans text-muted-foreground">Verified records</span>
                 </div>
                 {[
                   { label: "Average Score", a: A.assessments.avgScore, b: B.assessments.avgScore, suffix: "%" },
@@ -586,12 +586,12 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                   <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 p-3">
                     <p className="text-[11px] text-blue-600 dark:text-blue-400 font-medium">{A.name} ({timeWindow})</p>
                     <p className="text-2xl font-black text-foreground mt-0.5">{A.assessments.attempts} <span className="text-sm font-normal text-muted-foreground">attempts</span></p>
-                    <p className="text-[11px] text-muted-foreground mt-1">Streak: <span className="font-mono text-foreground">{A.summary.leetcode.streak || 0}d</span></p>
+                    <p className="text-[11px] text-muted-foreground mt-1">Streak: <span className="font-sans text-foreground">{A.summary.leetcode.streak || 0}d</span></p>
                   </div>
                   <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3">
                     <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">{B.name} ({timeWindow})</p>
                     <p className="text-2xl font-black text-foreground mt-0.5">{B.assessments.attempts} <span className="text-sm font-normal text-muted-foreground">attempts</span></p>
-                    <p className="text-[11px] text-muted-foreground mt-1">Streak: <span className="font-mono text-foreground">{B.summary.leetcode.streak || 0}d</span></p>
+                    <p className="text-[11px] text-muted-foreground mt-1">Streak: <span className="font-sans text-foreground">{B.summary.leetcode.streak || 0}d</span></p>
                   </div>
                 </div>
               </div>
@@ -603,7 +603,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                       <span className={`text-xs font-semibold flex items-center gap-1.5 ${isA ? "text-blue-600 dark:text-blue-400" : "text-emerald-600 dark:text-emerald-400"}`}>
                         <span className={`w-2 h-2 rounded-full ${isA ? "bg-blue-500" : "bg-emerald-500"}`} />{s.name}
                       </span>
-                      <span className="text-[9px] font-mono text-muted-foreground uppercase">Window: {timeWindow}</span>
+                      <span className="text-[9px] font-sans text-muted-foreground uppercase">Window: {timeWindow}</span>
                     </div>
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="rounded-lg bg-background/60 border border-border p-2">
@@ -631,7 +631,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
               sub="Skills listed in profiles — not verified proficiency." />
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <Card>
-                <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground mb-3">Both have · {sharedS.length}</p>
+                <p className="text-[10px] font-sans uppercase tracking-wider text-muted-foreground mb-3">Both have · {sharedS.length}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {sharedS.length ? sharedS.map(s => (
                     <span key={s} className="text-[11px] px-2 py-0.5 rounded bg-muted text-foreground border border-border">{s}</span>
@@ -639,7 +639,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                 </div>
               </Card>
               <Card className="border-t-2 border-t-blue-500">
-                <p className="text-[10px] font-mono uppercase tracking-wider text-blue-500 dark:text-blue-400 mb-3">Only {A.name.split(" ")[0]} · {onlyAS.length}</p>
+                <p className="text-[10px] font-sans uppercase tracking-wider text-blue-500 dark:text-blue-400 mb-3">Only {A.name.split(" ")[0]} · {onlyAS.length}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {onlyAS.length ? onlyAS.map(s => (
                     <span key={s} className="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/25">{s}</span>
@@ -647,7 +647,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                 </div>
               </Card>
               <Card className="border-t-2 border-t-emerald-500">
-                <p className="text-[10px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-3">Only {B.name.split(" ")[0]} · {onlyBS.length}</p>
+                <p className="text-[10px] font-sans uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-3">Only {B.name.split(" ")[0]} · {onlyBS.length}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {onlyBS.length ? onlyBS.map(s => (
                     <span key={s} className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25">{s}</span>
@@ -682,7 +682,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                                   <p className="truncate text-xs font-semibold text-foreground">{r.name}</p>
                                   <p className="truncate text-[10px] text-muted-foreground">{[r.college, r.branch, r.graduationYear].filter(Boolean).join(" · ")}</p>
                                 </div>
-                                <span className="shrink-0 text-[10px] font-mono text-primary">Compare →</span>
+                                <span className="shrink-0 text-[10px] font-sans text-primary">Compare →</span>
                               </Link>
                             </li>
                           ))}
