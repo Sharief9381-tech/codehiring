@@ -248,38 +248,34 @@ export function LeaderboardClient() {
     <div className="space-y-6">
 
       {/* Compare search box */}
-      <div className="rounded-xl border border-border bg-card p-4">
-        <div className="mb-2 flex items-center gap-2">
-          <GitCompare className="h-4 w-4 text-primary" />
-          <span className="text-sm font-semibold text-foreground">Compare with a student</span>
-        </div>
+      <div className="rounded-xl border border-border bg-card px-3 py-2.5">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
             value={compareQuery}
             onChange={e => setCompareQuery(e.target.value)}
-            placeholder="Search by name, college, branch or graduation year…"
-            className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-primary/40"
+            placeholder="Compare a student — search by name, college or branch…"
+            className="w-full rounded-lg border border-border bg-background py-2 pl-8 pr-3 text-xs outline-none focus:ring-1 focus:ring-primary/40"
           />
           {compareSearching && (
-            <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+            <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
           )}
         </div>
         {compareQuery.trim().length >= 2 && (
-          <div className="mt-2 overflow-hidden rounded-lg border border-border divide-y divide-border">
+          <div className="mt-1.5 overflow-hidden rounded-lg border border-border divide-y divide-border">
             {compareSearching ? (
-              <p className="p-3 text-sm text-muted-foreground">Searching…</p>
+              <p className="p-2.5 text-xs text-muted-foreground">Searching…</p>
             ) : compareResults.length ? (
               compareResults.map(r => (
                 <Link
                   key={r.id}
                   href={`/student/compare/${r.id}`}
                   target="_blank" rel="noopener noreferrer"
-                  className="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-muted/40 transition-colors"
+                  className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-muted/40 transition-colors"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">{r.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="truncate text-xs font-medium text-foreground">{r.name}</p>
+                    <p className="truncate text-[10px] text-muted-foreground">
                       {[r.college, r.branch, r.graduationYear].filter(Boolean).join(" · ")}
                     </p>
                   </div>
@@ -287,7 +283,7 @@ export function LeaderboardClient() {
                 </Link>
               ))
             ) : (
-              <p className="p-3 text-sm text-muted-foreground">No students found.</p>
+              <p className="p-2.5 text-xs text-muted-foreground">No students found.</p>
             )}
           </div>
         )}
