@@ -256,7 +256,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
 
         {/* Scrollable content */}
         <main className="flex-1 min-w-0 overflow-y-auto">
-          <div className="px-4 md:px-6 py-5 space-y-10 max-w-5xl mx-auto pb-16">
+          <div className="px-4 md:px-6 py-5 space-y-10 pb-16">
 
           {/* 01 Student Overview */}
           <section id="sec-overview" className="scroll-mt-16 space-y-4">
