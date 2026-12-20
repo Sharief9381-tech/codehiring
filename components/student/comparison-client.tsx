@@ -206,10 +206,10 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
   ]
 
   return (
-    <div className="min-h-screen bg-[#0A0B0E] text-white">
+    <div className="h-full flex flex-col bg-[#0A0B0E] text-white overflow-hidden">
 
       {/* ── Top command bar ── */}
-      <header className="sticky top-14 z-40 h-12 bg-[#0A0B0E]/90 backdrop-blur-xl border-b border-white/[0.08] flex items-center px-4 gap-3">
+      <header className="shrink-0 h-11 bg-[#0A0B0E]/95 backdrop-blur border-b border-white/[0.08] flex items-center px-4 gap-3">
         <Link href="/student/leaderboard" className="flex items-center gap-1.5 text-slate-400 hover:text-white transition text-xs">
           <ArrowLeft className="h-3.5 w-3.5" />Back
         </Link>
@@ -232,31 +232,33 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
         </div>
       </header>
 
-      <div className="flex">
-        {/* ── Sidebar nav ── */}
-        <aside className="hidden lg:flex sticky top-[104px] h-[calc(100vh-104px)] w-52 shrink-0 flex-col border-r border-white/[0.08] bg-[#0C0E13] p-3.5 overflow-y-auto">
-          <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 px-2.5 mb-2">Sections</div>
-          <nav className="space-y-0.5 text-xs">
+      {/* ── Body: sidebar + scrollable main ── */}
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+
+        {/* Sidebar */}
+        <aside className="hidden lg:flex shrink-0 w-48 flex-col border-r border-white/[0.08] bg-[#0C0E13] p-3 overflow-y-auto">
+          <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 px-2 mb-2">Sections</div>
+          <nav className="space-y-0.5 text-xs flex-1">
             {NAV.map(([id, num, label]) => (
               <a key={id} href={`#${id}`}
-                className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] transition">
-                <span className="font-mono text-[10px] text-slate-500">{num}</span>
-                {label}
+                className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] transition">
+                <span className="font-mono text-[10px] text-slate-600">{num}</span>
+                <span className="truncate">{label}</span>
               </a>
             ))}
           </nav>
-          {/* Legend */}
-          <div className="mt-auto pt-4 border-t border-white/[0.06] space-y-1.5 text-[11px] text-slate-500">
-            <div className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-blue-500" />{A.name.split(" ")[0]}</div>
-            <div className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />{B.name.split(" ")[0]}</div>
+          <div className="pt-3 border-t border-white/[0.06] space-y-1.5 text-[11px] text-slate-500">
+            <div className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" /><span className="truncate">{A.name.split(" ")[0]}</span></div>
+            <div className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" /><span className="truncate">{B.name.split(" ")[0]}</span></div>
           </div>
         </aside>
 
-        {/* ── Main content ── */}
-        <main className="flex-1 min-w-0 px-4 md:px-6 py-6 space-y-12 overflow-x-hidden">
+        {/* Scrollable content */}
+        <main className="flex-1 min-w-0 overflow-y-auto">
+          <div className="px-4 md:px-6 py-5 space-y-10 max-w-5xl mx-auto pb-16">
 
           {/* 01 Student Overview */}
-          <section id="sec-overview" className="scroll-mt-28 space-y-4">
+          <section id="sec-overview" className="scroll-mt-16 space-y-4">
             <SectionHead num="Section 01" title="Student Overview"
               sub="Academic background, college, and connected platforms." />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -299,7 +301,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
           </section>
 
           {/* 02 Overall Summary */}
-          <section id="sec-summary" className="scroll-mt-28 space-y-5">
+          <section id="sec-summary" className="scroll-mt-16 space-y-5">
             <SectionHead num="Section 02" title="Overall Performance Summary"
               sub="Multi-dimensional evidence. No arbitrary universal winner." />
             {/* KPI cards */}
@@ -333,7 +335,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
           </section>
 
           {/* 03 Coding Platforms */}
-          <section id="sec-platforms" className="scroll-mt-28 space-y-5">
+          <section id="sec-platforms" className="scroll-mt-16 space-y-5">
             <SectionHead num="Section 03" title="Coding Platform Comparison"
               sub="Common platforms compared head-to-head. Each platform is independent." />
             {platCmp.length === 0 ? (
@@ -377,7 +379,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
           </section>
 
           {/* 04 Assessments */}
-          <section id="sec-assessments" className="scroll-mt-28 space-y-5">
+          <section id="sec-assessments" className="scroll-mt-16 space-y-5">
             <SectionHead num="Section 04" title="CodeHiring Assessment Comparison"
               sub="Internal timed test records across Coding, Aptitude, and Verbal." />
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -406,7 +408,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
 
           {/* 05 Practice */}
           {hasLc && (
-            <section id="sec-practice" className="scroll-mt-28 space-y-5">
+            <section id="sec-practice" className="scroll-mt-16 space-y-5">
               <SectionHead num="Section 05" title="Problem-Solving & Practice"
                 sub="LeetCode difficulty breakdown. No cross-platform summation." />
               <Card className="space-y-4">
@@ -423,7 +425,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
           )}
 
           {/* 06 Skills */}
-          <section id="sec-skills" className="scroll-mt-28 space-y-5">
+          <section id="sec-skills" className="scroll-mt-16 space-y-5">
             <SectionHead num="Section 06" title="Technical Skills Comparison"
               sub="Skills listed in profiles — not verified proficiency." />
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -455,7 +457,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
           </section>
 
           {/* 07 Search another */}
-          <section id="sec-search" className="scroll-mt-28 space-y-4">
+          <section id="sec-search" className="scroll-mt-16 space-y-4">
             <SectionHead num="Section 07" title="Compare with Another Student"
               sub="Search by name, college, branch or graduation year." />
             <Card>
@@ -490,8 +492,9 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
             </Card>
           </section>
 
+          </div>{/* max-w-5xl */}
         </main>
-      </div>
+      </div>{/* flex body */}
     </div>
   )
 }

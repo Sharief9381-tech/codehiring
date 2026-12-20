@@ -7,7 +7,7 @@ export default function ComparePage() {
   const params = useParams()
   const id = typeof params.id === "string" ? params.id : Array.isArray(params.id) ? params.id[0] : ""
   return (
-    <div className="flex-1 overflow-hidden w-full">
+    <div className="h-[calc(100vh-56px)] overflow-hidden w-full">
       <ComparisonClient studentId={id} />
     </div>
   )
