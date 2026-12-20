@@ -210,26 +210,27 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
 
       {/* ── Top command bar ── */}
       <header className="shrink-0 h-11 bg-[#0A0B0E]/95 backdrop-blur border-b border-white/[0.08] flex items-center px-4 gap-3">
-        <Link href="/student/leaderboard" className="flex items-center gap-1.5 text-slate-400 hover:text-white transition text-xs">
+        <Link href="/student/leaderboard" className="flex items-center gap-1.5 text-slate-400 hover:text-white transition text-xs shrink-0">
           <ArrowLeft className="h-3.5 w-3.5" />Back
         </Link>
-        <div className="hidden xl:flex items-center gap-2 text-xs ml-2">
-          <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-500/10 border border-blue-500/25">
-            <span className="w-5 h-5 rounded-full bg-blue-500 text-white text-[10px] font-bold flex items-center justify-center">{ini(A.name)}</span>
-            <span className="font-medium text-blue-200 max-w-[120px] truncate">{A.name}</span>
+        {/* Names — always visible */}
+        <div className="flex flex-1 items-center justify-center gap-2 text-xs min-w-0">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-500/10 border border-blue-500/25 min-w-0">
+            <span className="w-4 h-4 shrink-0 rounded-full bg-blue-500 text-white text-[9px] font-bold flex items-center justify-center">{ini(A.name)}</span>
+            <span className="font-semibold text-blue-200 truncate max-w-[100px] sm:max-w-[160px]">{A.name}</span>
+            <span className="text-[9px] font-bold text-blue-400 shrink-0">YOU</span>
           </div>
-          <span className="text-slate-500 font-mono text-[10px] uppercase">vs</span>
-          <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25">
-            <span className="w-5 h-5 rounded-full bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center">{ini(B.name)}</span>
-            <span className="font-medium text-emerald-200 max-w-[120px] truncate">{B.name}</span>
+          <span className="text-slate-500 font-mono text-[10px] shrink-0">vs</span>
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 min-w-0">
+            <span className="w-4 h-4 shrink-0 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center">{ini(B.name)}</span>
+            <span className="font-semibold text-emerald-200 truncate max-w-[100px] sm:max-w-[160px]">{B.name}</span>
+            <span className="text-[9px] font-bold text-emerald-400 shrink-0">PEER</span>
           </div>
         </div>
-        <div className="ml-auto flex items-center gap-2">
-          <button onClick={() => setSwapped(s => !s)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition">
-            <ArrowLeftRight className="h-3.5 w-3.5" />Swap
-          </button>
-        </div>
+        <button onClick={() => setSwapped(s => !s)}
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition">
+          <ArrowLeftRight className="h-3.5 w-3.5" /><span className="hidden sm:inline">Swap</span>
+        </button>
       </header>
 
       {/* ── Body: sidebar + scrollable main ── */}
