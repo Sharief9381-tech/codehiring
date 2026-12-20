@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { ArrowLeft, Loader2, Search, ArrowLeftRight, ShieldCheck, AlertCircle } from "lucide-react"
+import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from "recharts"
 
 type Platform = {
   id: string; name: string; username: string; url: string | null
@@ -170,6 +171,30 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
       onlyBS: B.skills.filter(s => !saL.includes(s.toLowerCase())),
       hasLc: A.platforms.some(p => p.id === "leetcode") && B.platforms.some(p => p.id === "leetcode"),
       aWins, bWins, ties, unavail,
+      // Radar data: normalize each category 0-100
+      radarData: (() => {
+        const lc = (p: typeof A) => p.platforms.find(x => x.id === "leetcode")
+        const aLc = lc(A)?.stats || {}
+        const bLc = lc(B)?.stats || {}
+        const norm = (a: number, b: number) => {
+          const mx = Math.max(a, b, 1)
+          return { a: Math.round((a / mx) * 100), b: Math.round((b / mx) * 100) }
+        }
+        const aPlat = A.platforms.length, bPlat = B.platforms.length
+        const aProb = Number(aLc.totalSolved) || 0, bProb = Number(bLc.totalSolved) || 0
+        const aAss = A.assessments.avgScore || 0, bAss = B.assessments.avgScore || 0
+        const aSkills = A.skills.length, bSkills = B.skills.length
+        const aStreak = A.summary.leetcode?.streak || 0, bStreak = B.summary.leetcode?.streak || 0
+        const aContest = A.summary.contests || 0, bContest = B.summary.contests || 0
+        return [
+          { axis: "Platform Breadth", ...norm(aPlat, bPlat) },
+          { axis: "Problem-Solving",  ...norm(aProb, bProb) },
+          { axis: "Assessments",      ...norm(aAss, bAss) },
+          { axis: "Technical Skills", ...norm(aSkills, bSkills) },
+          { axis: "Consistency",      ...norm(aStreak, bStreak) },
+          { axis: "Contests",         ...norm(aContest, bContest) },
+        ]
+      })(),
     }
   }, [data, swapped])
 
@@ -186,7 +211,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
   )
   if (!view) return null
 
-  const { A, B, platCmp, onlyA, onlyB, secKeys, sharedS, onlyAS, onlyBS, hasLc, aWins, bWins, ties, unavail } = view
+  const { A, B, platCmp, onlyA, onlyB, secKeys, sharedS, onlyAS, onlyBS, hasLc, aWins, bWins, ties, unavail, radarData } = view
 
   const NAV = [
     ["sec-overview", "01", "Student Overview"],
@@ -298,6 +323,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
           <section id="sec-summary" className="scroll-mt-16 space-y-5">
             <SectionHead num="Section 02" title="Overall Performance Summary"
               sub="Multi-dimensional evidence. No arbitrary universal winner." />
+            {/* KPI cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {[
                 { label: "Comparable Wins", value: <><span className="text-blue-500 dark:text-blue-400">{aWins}</span><span className="text-muted-foreground text-sm mx-1">vs</span><span className="text-emerald-600 dark:text-emerald-400">{bWins}</span></>, sub: `${ini(A.name)} vs ${ini(B.name)}` },
@@ -312,18 +338,43 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
                 </Card>
               ))}
             </div>
-            <Card>
-              <div className="flex items-center gap-1.5 text-[11px] font-mono bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 rounded-full px-2.5 py-1 w-fit mb-3">
-                <ShieldCheck className="h-3.5 w-3.5" />Integrity Rules
-              </div>
-              <h3 className="text-sm font-semibold text-foreground mb-2">Why there is no single "Overall Score"</h3>
-              <ul className="space-y-1.5 text-xs text-muted-foreground">
-                <li className="flex gap-2"><span className="text-blue-500">•</span>Cross-platform problem counts are never summed to prevent duplicates.</li>
-                <li className="flex gap-2"><span className="text-emerald-500">•</span>Ratings stay strictly inside their own platform scale.</li>
-                <li className="flex gap-2"><span className="text-amber-500">•</span>Missing metrics render as "Not available", never 0.</li>
-                <li className="flex gap-2"><span className="text-foreground/60">•</span>Self-declared skills are separated from assessed & demonstrated evidence.</li>
-              </ul>
-            </Card>
+            {/* Radar chart + integrity rules */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <Card className="lg:col-span-2 space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">Normalized Category Strengths</h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Independent 0–100 normalized index per category — NOT a single summed score.</p>
+                  </div>
+                  <div className="flex items-center gap-4 text-[11px]">
+                    <span className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400"><span className="w-2 h-2 rounded-full bg-blue-500" />{A.name}</span>
+                    <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400"><span className="w-2 h-2 rounded-full bg-emerald-500" />{B.name}</span>
+                  </div>
+                </div>
+                <div className="h-56 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <RadarChart data={radarData}>
+                      <PolarGrid stroke="currentColor" className="text-border" />
+                      <PolarAngleAxis dataKey="axis" tick={{ fontSize: 11, fill: "currentColor", className: "text-muted-foreground" }} />
+                      <Radar name={A.name} dataKey="a" stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.15} strokeWidth={2} dot={{ r: 3, fill: "#3b82f6" }} />
+                      <Radar name={B.name} dataKey="b" stroke="#10b981" fill="#10b981" fillOpacity={0.12} strokeWidth={2} dot={{ r: 3, fill: "#10b981" }} />
+                    </RadarChart>
+                  </ResponsiveContainer>
+                </div>
+              </Card>
+              <Card>
+                <div className="flex items-center gap-1.5 text-[11px] font-mono bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 rounded-full px-2.5 py-1 w-fit mb-3">
+                  <ShieldCheck className="h-3.5 w-3.5" />Integrity Rules
+                </div>
+                <h3 className="text-sm font-semibold text-foreground mb-2">Why no single "Overall Score"</h3>
+                <ul className="space-y-2 text-xs text-muted-foreground">
+                  <li className="flex gap-2"><span className="text-blue-500 shrink-0">•</span>Cross-platform problem counts are never summed to prevent duplicates.</li>
+                  <li className="flex gap-2"><span className="text-emerald-500 shrink-0">•</span>Ratings stay strictly inside their own platform scale.</li>
+                  <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Missing metrics render as "Not available", never 0.</li>
+                  <li className="flex gap-2"><span className="text-foreground/60 shrink-0">•</span>Self-declared skills are separated from assessed evidence.</li>
+                </ul>
+              </Card>
+            </div>
           </section>
 
           {/* 03 Coding Platforms */}
