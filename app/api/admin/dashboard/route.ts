@@ -1,239 +1,173 @@
 import { NextResponse } from "next/server"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
-import { getCurrentUser } from "@/lib/auth"
-import { Analytics } from "@/lib/analytics"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { requireAdmin } from "@/backend/lib/auth-guards"
+import { Analytics } from "@/backend/lib/analytics"
+import { SAFE_USER_PROJECTION } from "@/backend/lib/models/user"
 
 export async function GET() {
-  // Admin-only
-  const user = await getCurrentUser()
-  if (!user || user.role !== "admin") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const { response } = await requireAdmin()
+  if (response) return response
+
+  if (!isDatabaseAvailable()) {
+    return NextResponse.json(
+      { error: "Database unavailable" },
+      { status: 503 },
+    )
   }
 
   try {
-    // Gather comprehensive admin data
     const adminData = await gatherAdminData()
-
     return NextResponse.json({
       success: true,
       data: adminData,
-      generatedAt: new Date().toISOString()
+      generatedAt: new Date().toISOString(),
     })
   } catch (error) {
     console.error("Admin dashboard API error:", error)
     return NextResponse.json(
       { error: "Failed to fetch admin data" },
-      { status: 500 }
+      { status: 500 },
     )
   }
 }
 
 async function gatherAdminData() {
-  const data = {
-    summary: {
-      totalUsers: 0,
-      activeUsers: 0,
-      totalStudents: 0,
-      totalColleges: 0,
-      totalRecruiters: 0,
-      platformConnections: 0,
-      totalProblems: 0,
-      jobApplications: 0
-    },
-    recentActivity: [] as any[],
-    platformHealth: [] as any[],
-    userGrowth: {
-      daily: 0,
-      weekly: 0,
-      monthly: 0
-    },
-    systemMetrics: {
-      cpuUsage: Math.floor(Math.random() * 50) + 20, // Mock system metrics
-      memoryUsage: Math.floor(Math.random() * 40) + 30,
-      diskUsage: Math.floor(Math.random() * 30) + 10,
-      apiCalls: 0,
-      errorRate: 0.1
-    },
-    topPerformers: [] as any[]
+  const db = await getDatabase()
+
+  const users = await db
+    .collection("users")
+    .find({}, { projection: SAFE_USER_PROJECTION })
+    .toArray()
+
+  const totalStudents = users.filter((u) => u.role === "student").length
+  const totalColleges = users.filter((u) => u.role === "college").length
+  const totalRecruiters = users.filter((u) => u.role === "recruiter").length
+
+  const now = new Date()
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000)
+  const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+  const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
+
+  const [
+    activeUsers,
+    dailyGrowth,
+    weeklyGrowth,
+    monthlyGrowth,
+    jobApplications,
+    analytics,
+  ] = await Promise.all([
+    db.collection("sessions").countDocuments({ lastAccessed: { $gte: yesterday } }),
+    db.collection("users").countDocuments({ createdAt: { $gte: yesterday } }),
+    db.collection("users").countDocuments({ createdAt: { $gte: weekAgo } }),
+    db.collection("users").countDocuments({ createdAt: { $gte: monthAgo } }),
+    db.collection("jobs").aggregate([
+      { $group: { _id: null, total: { $sum: { $ifNull: ["$applications", 0] } } } },
+    ]).toArray().then((res) => (res[0]?.total ?? 0) as number).catch(() => 0),
+    Analytics.getAnalytics("today"),
+  ])
+
+  const platformCounts = new Map<string, number>()
+  let platformConnections = 0
+  let totalProblems = 0
+
+  for (const user of users) {
+    if (user.role !== "student") continue
+    const linked = user.linkedPlatforms && typeof user.linkedPlatforms === "object"
+      ? Object.keys(user.linkedPlatforms).filter((k) => user.linkedPlatforms[k])
+      : []
+    platformConnections += linked.length
+    for (const pid of linked) {
+      platformCounts.set(pid, (platformCounts.get(pid) ?? 0) + 1)
+    }
+    totalProblems += Number(user.stats?.totalProblems ?? 0)
   }
 
-  try {
-    if (isDatabaseAvailable()) {
-      const db = await getDatabase()
-      
-      // Get user statistics
-      const users = await db.collection('users').find({}).toArray()
-      data.summary.totalUsers = users.length
-      data.summary.totalStudents = users.filter(u => u.role === 'student').length
-      data.summary.totalColleges = users.filter(u => u.role === 'college').length
-      data.summary.totalRecruiters = users.filter(u => u.role === 'recruiter').length
-
-      // Calculate active users (users with recent activity)
-      const last24Hours = new Date(Date.now() - 24 * 60 * 60 * 1000)
-      const activeSessions = await db.collection('sessions')
-        .find({ lastAccessed: { $gte: last24Hours } })
-        .toArray()
-      data.summary.activeUsers = activeSessions.length
-
-      // Get platform connections
-      const studentsWithPlatforms = users.filter(u => 
-        u.role === 'student' && u.linkedPlatforms && Object.keys(u.linkedPlatforms).length > 0
-      )
-      data.summary.platformConnections = studentsWithPlatforms.reduce((total, student) => {
-        return total + Object.keys(student.linkedPlatforms || {}).length
-      }, 0)
-
-      // Calculate total problems solved
-      data.summary.totalProblems = users
-        .filter(u => u.role === 'student' && u.stats)
-        .reduce((total, student) => total + (student.stats?.totalProblems || 0), 0)
-
-      // Get top performers
-      data.topPerformers = users
-        .filter(u => u.role === 'student' && u.stats)
-        .sort((a, b) => (b.stats?.totalProblems || 0) - (a.stats?.totalProblems || 0))
-        .slice(0, 5)
-        .map(user => ({
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          totalProblems: user.stats?.totalProblems || 0,
-          rating: user.stats?.rating || 0
-        }))
-
-      // Get user growth metrics
-      const today = new Date()
-      const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000)
-      const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000)
-      const monthAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000)
-
-      data.userGrowth.daily = await db.collection('users')
-        .countDocuments({ createdAt: { $gte: yesterday } })
-      data.userGrowth.weekly = await db.collection('users')
-        .countDocuments({ createdAt: { $gte: weekAgo } })
-      data.userGrowth.monthly = await db.collection('users')
-        .countDocuments({ createdAt: { $gte: monthAgo } })
-
-    } else {
-      // Use fallback/mock data when database is not available
-      data.summary = {
-        totalUsers: 1247,
-        activeUsers: 89,
-        totalStudents: 1050,
-        totalColleges: 45,
-        totalRecruiters: 152,
-        platformConnections: 3421,
-        totalProblems: 45678,
-        jobApplications: 234
-      }
-      
-      data.topPerformers = [
-        {
-          name: "Alex Chen",
-          email: "alex.chen@demo.com",
-          role: "student",
-          totalProblems: 1250,
-          rating: 2100
-        },
-        {
-          name: "Priya Sharma",
-          email: "priya.sharma@demo.com",
-          role: "student",
-          totalProblems: 980,
-          rating: 1850
-        }
-      ]
-
-      data.userGrowth = {
-        daily: 12,
-        weekly: 89,
-        monthly: 345
-      }
-    }
-
-    // Get analytics data
-    const analytics = await Analytics.getAnalytics('today')
-    data.systemMetrics.apiCalls = analytics.summary.totalEvents
-
-    // Get recent activity from analytics with full user details
-    data.recentActivity = analytics.recentActivity.slice(0, 10).map(activity => ({
-      type: activity.type,
-      user: activity.userRole ? `${activity.userRole} user` : 'Anonymous user',
-      action: getActivityDescription(activity.type, activity.page, activity.action),
-      timestamp: getRelativeTime(new Date(activity.timestamp)),
-      details: activity.metadata || {} // Include all metadata which contains user info
+  const topPerformers = users
+    .filter((u) => u.role === "student" && u.stats)
+    .sort((a, b) => (b.stats?.totalProblems ?? 0) - (a.stats?.totalProblems ?? 0))
+    .slice(0, 5)
+    .map((u) => ({
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      totalProblems: u.stats?.totalProblems ?? 0,
+      rating: u.stats?.rating ?? 0,
     }))
 
-    // Mock platform health data (in real implementation, this would ping each platform)
-    data.platformHealth = [
-      {
-        platform: "LeetCode",
-        status: "healthy",
-        connections: Math.floor(data.summary.platformConnections * 0.25),
-        lastSync: "2 min ago",
-        responseTime: Math.floor(Math.random() * 200) + 150
-      },
-      {
-        platform: "GitHub",
-        status: "healthy",
-        connections: Math.floor(data.summary.platformConnections * 0.35),
-        lastSync: "1 min ago",
-        responseTime: Math.floor(Math.random() * 150) + 100
-      },
-      {
-        platform: "Codeforces",
-        status: Math.random() > 0.8 ? "degraded" : "healthy",
-        connections: Math.floor(data.summary.platformConnections * 0.18),
-        lastSync: "3 min ago",
-        responseTime: Math.floor(Math.random() * 400) + 200
-      },
-      {
-        platform: "CodeChef",
-        status: "healthy",
-        connections: Math.floor(data.summary.platformConnections * 0.12),
-        lastSync: "5 min ago",
-        responseTime: Math.floor(Math.random() * 300) + 200
-      },
-      {
-        platform: "HackerRank",
-        status: "healthy",
-        connections: Math.floor(data.summary.platformConnections * 0.10),
-        lastSync: "4 min ago",
-        responseTime: Math.floor(Math.random() * 250) + 180
-      }
-    ]
+  // Real Node.js process metrics (no random/mock numbers)
+  const mem = process.memoryUsage()
+  const platformHealth = Array.from(platformCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([platform, connections]) => ({
+      platform,
+      status: "connected",
+      connections,
+      lastSync: null,
+      responseTime: null,
+    }))
 
-  } catch (error) {
-    console.error('Error gathering admin data:', error)
+  const recentActivity = analytics.recentActivity.slice(0, 10).map((activity) => ({
+    type: activity.type,
+    user: activity.userRole ? `${activity.userRole} user` : "Anonymous user",
+    action: getActivityDescription(activity.type, activity.page, activity.action),
+    timestamp: getRelativeTime(new Date(activity.timestamp)),
+    details: activity.metadata || {},
+  }))
+
+  return {
+    summary: {
+      totalUsers: users.length,
+      activeUsers,
+      totalStudents,
+      totalColleges,
+      totalRecruiters,
+      platformConnections,
+      totalProblems,
+      jobApplications,
+    },
+    recentActivity,
+    platformHealth,
+    userGrowth: {
+      daily: dailyGrowth,
+      weekly: weeklyGrowth,
+      monthly: monthlyGrowth,
+    },
+    systemMetrics: {
+      cpuUsage: null,
+      memoryUsageMB: Math.round(mem.rss / (1024 * 1024)),
+      heapUsedMB: Math.round(mem.heapUsed / (1024 * 1024)),
+      diskUsage: null,
+      uptimeSeconds: Math.round(process.uptime()),
+      apiCalls: analytics.summary.totalEvents,
+      errorRate: null,
+    },
+    topPerformers,
   }
-
-  return data
 }
 
 function getActivityDescription(type: string, page?: string, action?: string): string {
   switch (type) {
-    case 'page_view':
-      return `viewed ${page || 'a page'}`
-    case 'user_signup':
-      return 'signed up'
-    case 'user_login':
-      return 'logged in'
-    case 'platform_link':
-      return `connected ${action || 'a platform'}`
+    case "page_view":
+      return `viewed ${page || "a page"}`
+    case "user_signup":
+      return "signed up"
+    case "user_login":
+      return "logged in"
+    case "platform_link":
+      return `connected ${action || "a platform"}`
     default:
-      return action || 'performed an action'
+      return action || "performed an action"
   }
 }
 
 function getRelativeTime(date: Date): string {
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
+  const diffMs = Date.now() - date.getTime()
   const diffMins = Math.floor(diffMs / (1000 * 60))
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
   const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
 
-  if (diffMins < 1) return 'just now'
-  if (diffMins < 60) return `${diffMins} min${diffMins > 1 ? 's' : ''} ago`
-  if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`
-  return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`
+  if (diffMins < 1) return "just now"
+  if (diffMins < 60) return `${diffMins} min${diffMins > 1 ? "s" : ""} ago`
+  if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? "s" : ""} ago`
+  return `${diffDays} day${diffDays > 1 ? "s" : ""} ago`
 }

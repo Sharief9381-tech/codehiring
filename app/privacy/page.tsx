@@ -1,6 +1,6 @@
 import Link from "next/link"
 import Image from "next/image"
-import { BackButton } from "@/components/layout/back-button"
+import { BackButton } from "@/frontend/components/layout/back-button"
 
 export const metadata = {
   title: "Privacy Policy - CodeHiring",

@@ -1,23 +1,24 @@
 import { NextResponse } from "next/server"
-import { JobModel } from "@/lib/models/job"
-import { isDatabaseAvailable } from "@/lib/database"
-import { getCurrentUser } from "@/lib/auth"
+import { JobModel } from "@/backend/lib/models/job"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { isJobOwnerOrAdmin, requireRole } from "@/backend/lib/auth-guards"
+import { ObjectId } from "mongodb"
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-    if (!isDatabaseAvailable()) return NextResponse.json({ success: true })
+    const { user, response } = await requireRole(["recruiter"])
+    if (response) return response
+    if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 
     const { id } = await params
+    if (!ObjectId.isValid(id)) return NextResponse.json({ error: "Invalid job ID" }, { status: 400 })
     const job = await JobModel.findById(id)
-    if (!job || job.recruiterId !== (user as any)._id?.toString()) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 })
+    if (!job) return NextResponse.json({ error: "Not found" }, { status: 404 })
+    if (!isJobOwnerOrAdmin(user, job as any)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
     const body = await request.json()
     await JobModel.update(id, body)
@@ -33,16 +34,16 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-    if (!isDatabaseAvailable()) return NextResponse.json({ success: true })
+    const { user, response } = await requireRole(["recruiter"])
+    if (response) return response
+    if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 
     const { id } = await params
+    if (!ObjectId.isValid(id)) return NextResponse.json({ error: "Invalid job ID" }, { status: 400 })
     const job = await JobModel.findById(id)
-    if (!job || job.recruiterId !== (user as any)._id?.toString()) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 })
+    if (!job) return NextResponse.json({ error: "Not found" }, { status: 404 })
+    if (!isJobOwnerOrAdmin(user, job as any)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
     await JobModel.delete(id)
     return NextResponse.json({ success: true })

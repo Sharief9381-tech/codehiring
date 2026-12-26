@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET() {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "college") return NextResponse.json({ announcements: [] })
+    const { user: user, response: _authRes } = await requireRole(["college"])
+    if (_authRes) return _authRes
     if (!isDatabaseAvailable()) return NextResponse.json({ announcements: [] })
     const db = await getDatabase()
     const docs = await db.collection("announcements")
@@ -21,8 +21,8 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "college") return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["college"])
+    if (_authRes) return _authRes
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
     const body = await req.json()
     const db = await getDatabase()

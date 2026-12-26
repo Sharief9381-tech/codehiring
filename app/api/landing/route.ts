@@ -8,9 +8,9 @@
  * - recent blog post count
  */
 import { NextResponse } from "next/server"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
-import { SiteConfigModel } from "@/lib/models/site-config"
-import { blogPosts } from "@/lib/blog-posts"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { SiteConfigModel } from "@/backend/lib/models/site-config"
+import { blogPosts } from "@/backend/lib/blog-posts"
 
 export const revalidate = 0  // no cache — always fetch live data
 export const dynamic = 'force-dynamic'

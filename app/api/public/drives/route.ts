@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 
 export const revalidate = 30
 

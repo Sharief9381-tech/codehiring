@@ -3,14 +3,14 @@
  * POST /api/student/assessment-history  - save a new attempt
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase } from "@/lib/database"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { getDatabase } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
 
 export async function GET() {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const db = await getDatabase()
     const history = await db.collection("assessment_history")
@@ -27,8 +27,8 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const body = await req.json()
     const {

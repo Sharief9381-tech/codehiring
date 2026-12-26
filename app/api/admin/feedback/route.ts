@@ -4,16 +4,12 @@
  * PATCH /api/admin/feedback?id=&status= - approve or reject
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { FeedbackModel } from "@/lib/models/feedback"
-
-async function requireAdmin() {
-  const user = await getCurrentUser()
-  return (user?.role === "admin" || user?.email === "sharief9381@gmail.com") ? user : null
-}
+import { requireAdmin } from "@/backend/lib/auth-guards"
+import { FeedbackModel } from "@/backend/lib/models/feedback"
 
 export async function GET() {
-  if (!await requireAdmin()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const { response } = await requireAdmin()
+  if (response) return response
   try {
     const feedback = await FeedbackModel.findAll()
     return NextResponse.json({ feedback })
@@ -23,7 +19,8 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
-  if (!await requireAdmin()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const { response } = await requireAdmin()
+  if (response) return response
   try {
     const { searchParams } = new URL(req.url)
     const id = searchParams.get("id")

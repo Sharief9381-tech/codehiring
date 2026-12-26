@@ -3,13 +3,13 @@
  * Returns top 20 scores for a company + current user's rank
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase } from "@/lib/database"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { getDatabase } from "@/backend/lib/database"
 
 export async function GET(req: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const { searchParams } = new URL(req.url)
     const company = searchParams.get("company") ?? ""

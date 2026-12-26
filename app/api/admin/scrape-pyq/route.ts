@@ -4,9 +4,10 @@
  * Body: { company, section, count?, secret? }
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getPYQCollection } from "@/lib/models/pyq"
-import { ALL_COMPANIES } from "@/lib/companies-data"
+import { requireAdmin } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { getPYQCollection } from "@/backend/lib/models/pyq"
+import { ALL_COMPANIES } from "@/backend/lib/companies-data"
 
 const GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -100,13 +101,13 @@ Return ONLY valid JSON array:
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser()
-  const body = await req.json().catch(() => ({}))
+  const { response } = await requireAdmin()
+  if (response) return response
 
-  // Allow both admin UI and direct API call with secret
-  const isAdmin = user?.role === "admin" || user?.email === "sharief9381@gmail.com"
-  const hasSecret = body.secret === process.env.SEED_SECRET || body.secret === process.env.NEXTAUTH_SECRET
-  if (!isAdmin && !hasSecret) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const rl = await rateLimitDistributed(getIP(req), "admin-scrape-pyq", 10, 60 * 60 * 1000)
+  if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } })
+
+  const body = await req.json().catch(() => ({}))
 
   const { company, section, count = 10 } = body
   if (!company || !section) return NextResponse.json({ error: "company and section required" }, { status: 400 })

@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server"
-import { isDatabaseAvailable } from "@/lib/database"
-import { Analytics, getVisitorInfo } from "@/lib/analytics"
-import { rateLimit, getIP } from "@/lib/rate-limit"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { Analytics, getVisitorInfo } from "@/backend/lib/analytics"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { sanitizeUser } from "@/backend/lib/auth"
+import { getAppUrl } from "@/backend/lib/env"
+import { hashSecretToken, safeLogError } from "@/backend/lib/token-security"
 import { z } from "zod"
-import type { UserRole } from "@/lib/types"
+import type { UserRole } from "@/shared/types"
 
 const BaseSchema = z.object({
   email:    z.string().email("Invalid email address"),
@@ -15,11 +18,11 @@ const BaseSchema = z.object({
 export async function POST(request: Request) {
   // Rate limit: 5 signups per 15 minutes per IP
   const ip = getIP(request)
-  const rl = rateLimit(ip, "signup", 5, 15 * 60 * 1000)
+  const rl = await rateLimitDistributed(ip, "signup", 5, 15 * 60 * 1000)
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many signup attempts. Please try again later." },
-      { status: 429 },
+      { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } },
     )
   }
 
@@ -27,18 +30,20 @@ export async function POST(request: Request) {
     const dbAvailable = isDatabaseAvailable()
 
     if (!dbAvailable) {
-      // Call fallback logic directly — no HTTP self-fetch (breaks on localhost dev)
-      const { POST: fallbackHandler } = await import("@/app/api/auth/signup-fallback/route")
-      return fallbackHandler(request)
+      return NextResponse.json(
+        { error: "Registration service temporarily unavailable." },
+        { status: 503 },
+      )
     }
 
     // Import database functions only when database is available
-    const { createStudent, createCollege, createRecruiter, createSession, findUserByEmail } = await import("@/lib/auth")
+    const { createStudent, createCollege, createRecruiter, createSession, findUserByEmail } = await import("@/backend/lib/auth")
     const { cookies } = await import("next/headers")
     const cookieStore = await cookies()
 
     const body = await request.json()
-    const { email, password, name, role, ...additionalData } = body
+    const { password, name, role, ...additionalData } = body
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : body.email
 
     // Basic Zod validation
     const baseCheck = BaseSchema.safeParse({ email, password, name, role })
@@ -49,11 +54,18 @@ export async function POST(request: Request) {
       )
     }
 
-    // ── Require a verified OTP before creating the account ───────────────────
-    const { getDatabase } = await import("@/lib/database")
+    // ── Atomically verify and consume single-use OTP record ──────────────────
+    const { getDatabase } = await import("@/backend/lib/database")
     const db = await getDatabase()
-    const otpRecord = await db.collection("email_otps").findOne({ email })
-    if (!otpRecord?.verified) {
+    const otpRecord = await db.collection("email_otps").findOneAndDelete({
+      email,
+      verified: true,
+      $or: [
+        { verifiedExpires: { $gt: new Date() } },
+        { verifiedExpires: { $exists: false } },
+      ],
+    })
+    if (!otpRecord) {
       return NextResponse.json(
         { error: "Email not verified. Please complete the email verification step first." },
         { status: 400 },
@@ -117,7 +129,7 @@ export async function POST(request: Request) {
         let resolvedCollegeName = additionalData.collegeName || rawCode
 
         if (rawCode) {
-          const { resolveCollegeCode, normalizeCode, invalidateCollegeCache } = await import("@/lib/colleges")
+          const { resolveCollegeCode, normalizeCode, invalidateCollegeCache } = await import("@/backend/lib/colleges")
           const doc = await resolveCollegeCode(rawCode)
 
           if (doc) {
@@ -126,7 +138,7 @@ export async function POST(request: Request) {
             resolvedCollegeName = doc.name
           } else {
             // Code not found — create a pending college document
-            const { getDatabase } = await import("@/lib/database")
+            const { getDatabase } = await import("@/backend/lib/database")
             const db2 = await getDatabase()
             const normalized = normalizeCode(rawCode)
 
@@ -184,7 +196,7 @@ export async function POST(request: Request) {
         // Auto-register college in users collection if not present (legacy behaviour)
         if (resolvedCode) {
           try {
-            const { getDatabase } = await import("@/lib/database")
+            const { getDatabase } = await import("@/backend/lib/database")
             const db = await getDatabase()
             const existingCollege = await db.collection("users").findOne({ role: "college", collegeCode: resolvedCode })
             if (!existingCollege) {
@@ -277,50 +289,49 @@ export async function POST(request: Request) {
       )
     }
 
-    // Remove password from response
-    const { password: _, ...userWithoutPassword } = user
+    // Strip sensitive fields from response
+    const userWithoutPassword = sanitizeUser(user)
 
     const redirectTo = `/${role}/dashboard`
 
     // Seed welcome notification (non-blocking)
-    import("@/lib/models/notification").then(({ NotificationModel }) => {
+    import("@/backend/lib/models/notification").then(({ NotificationModel }) => {
       NotificationModel.seedWelcome(user._id?.toString() ?? "", user.name, role).catch(() => {})
     }).catch(() => {})
 
-    // Send email verification (non-blocking)
-    if (process.env.NEXTAUTH_URL) {
-      import("@/lib/auth").then(({ generateToken }) => generateToken()).then(async (token) => {
-        const { UserModel } = await import("@/lib/models/user")
+    // Send email verification with hashed single-use token (non-blocking)
+    if (process.env.RESEND_API_KEY) {
+      import("@/backend/lib/auth").then(({ generateToken }) => generateToken()).then(async (token) => {
+        const { UserModel } = await import("@/backend/lib/models/user")
         const expires = new Date(Date.now() + 24 * 60 * 60 * 1000)
-        await UserModel.update(user._id as string, { emailVerificationToken: token, emailVerificationExpires: expires })
-        const verifyUrl = `${process.env.NEXTAUTH_URL}/verify-email?token=${token}`
-        if (process.env.RESEND_API_KEY) {
-          fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              from: "CodeHiring <onboarding@resend.dev>",
-              to: [user.email],
-              subject: "Verify your CodeHiring email",
-              html: `<h2>Welcome to CodeHiring!</h2><p>Hi ${user.name}, verify your email: <a href="${verifyUrl}">Click here</a></p>`,
-            }),
-          }).catch(() => {})
-        }
+        await UserModel.update(user._id as string, {
+          emailVerificationToken: null,
+          emailVerificationTokenHash: hashSecretToken(token),
+          emailVerificationExpires: expires,
+        })
+        const verifyUrl = `${getAppUrl()}/verify-email?token=${token}`
+        fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from: "CodeHiring <onboarding@resend.dev>",
+            to: [user.email],
+            subject: "Verify your CodeHiring email",
+            html: `<h2>Welcome to CodeHiring!</h2><p>Hi ${user.name}, verify your email: <a href="${verifyUrl}">Click here</a></p>`,
+          }),
+        }).catch(() => {})
       }).catch(() => {})
     }
 
-    // Track signup event
+    // Track signup event (without PII in analytics metadata)
     const visitorInfo = getVisitorInfo(request)
     await Analytics.track({
-      type: 'user_signup',
+      type: "user_signup",
       userId: user._id?.toString(),
       userRole: role,
       metadata: {
-        email: user.email,
-        name: user.name,
-        collegeCode: role === 'student' ? additionalData.collegeCode : undefined,
-        companyName: role === 'recruiter' ? additionalData.companyName : undefined
-      }
+        collegeCode: role === "student" ? additionalData.collegeCode : undefined,
+      },
     }, visitorInfo)
 
     return NextResponse.json({
@@ -329,10 +340,7 @@ export async function POST(request: Request) {
       redirectTo,
     })
   } catch (error) {
-    console.error("Signup error:", error)
-    const message = error instanceof Error ? error.message : "Failed to create account"
-    return NextResponse.json({
-      error: `Signup failed: ${message}`,
-    }, { status: 500 })
+    safeLogError("signup", error)
+    return NextResponse.json({ error: "Signup failed. Please try again." }, { status: 500 })
   }
 }

@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { AnalyticsService } from "@/lib/services/analytics"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { AnalyticsService } from "@/backend/lib/services/analytics"
 
 export async function GET() {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "college") {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
-    }
+    const { user: user, response: _authRes } = await requireRole(["college"])
+    if (_authRes) return _authRes
 
     const analytics = await AnalyticsService.getEnhancedStudentAnalytics(user._id as string)
 

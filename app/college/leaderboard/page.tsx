@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation"
-import { getCurrentUser } from "@/lib/auth"
-import { DashboardHeader } from "@/components/dashboard/header"
-import { CollegeLeaderboard } from "@/components/college/college-leaderboard"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { CollegeLeaderboard } from "@/frontend/components/college/college-leaderboard"
 
 export const dynamic = "force-dynamic"
 

@@ -3,17 +3,15 @@
  * Returns real analytics data for the recruiter.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { isDatabaseAvailable } from "@/lib/database"
-import { JobModel } from "@/lib/models/job"
-import { ShortlistModel } from "@/lib/models/shortlist"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { JobModel } from "@/backend/lib/models/job"
+import { ShortlistModel } from "@/backend/lib/models/shortlist"
 
 export async function GET() {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user: user, response: _authRes } = await requireRole(["recruiter"])
+    if (_authRes) return _authRes
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ empty: true })

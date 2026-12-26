@@ -13,7 +13,8 @@
  */
 
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
 
@@ -92,9 +93,12 @@ async function callAI(systemPrompt: string, userPrompt: string): Promise<string>
 }
 
 export async function POST(req: Request) {
+  const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
+  if (_rlRes) return _rlRes
+  const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(req), "communication-voice", 30, 60000)
+  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const user = _rlUser
 
     const { scenario, level, prompt, userSpeech } = await req.json()
 

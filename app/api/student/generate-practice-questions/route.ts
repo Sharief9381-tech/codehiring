@@ -19,8 +19,8 @@
  */
 
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 
 // ── Sort Easy → Medium → Hard ─────────────────────────────────────────────────
 function sortByDifficulty(questions: any[]): any[] {
@@ -61,11 +61,11 @@ async function fromStaticBank(
     let bank: any[] = []
 
     if (section === "verbal") {
-      const { COMMUNICATION_BANK } = await import("@/lib/communication-bank")
+      const { COMMUNICATION_BANK } = await import("@/backend/lib/communication-bank")
       bank = COMMUNICATION_BANK
     } else {
       // aptitude + logical both use QUANTITATIVE_BANK + LOGICAL_REASONING_BANK
-      const { QUANTITATIVE_BANK, LOGICAL_REASONING_BANK } = await import("@/lib/quantitative-reasoning")
+      const { QUANTITATIVE_BANK, LOGICAL_REASONING_BANK } = await import("@/backend/lib/quantitative-reasoning")
       bank = [...QUANTITATIVE_BANK, ...LOGICAL_REASONING_BANK]
     }
 
@@ -144,8 +144,8 @@ async function fromMongoBank(
 // ── POST handler ──────────────────────────────────────────────────────────────
 export async function POST(req: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const body       = await req.json()
     const topic      = String(body.topic   ?? "").trim()
@@ -188,6 +188,6 @@ export async function POST(req: Request) {
 
   } catch (err: any) {
     console.error("[generate-practice-questions]", err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: "Failed to generate practice questions" }, { status: 500 })
   }
 }

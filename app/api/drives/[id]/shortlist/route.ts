@@ -3,18 +3,21 @@
  * GET  - fetch current shortlist
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DriveModel } from "@/lib/models/drive"
-import { AssessmentModel } from "@/lib/models/assessment"
-import { isDatabaseAvailable } from "@/lib/database"
+import { isDriveOwnerOrAdmin, requireAuth } from "@/backend/lib/auth-guards"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { AssessmentModel } from "@/backend/lib/models/assessment"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const { user, response } = await requireAuth()
+    if (response) return response
     const { id } = await params
     const drive = await DriveModel.findById(id)
     if (!drive) return NextResponse.json({ error: "Not found" }, { status: 404 })
+    if (!isDriveOwnerOrAdmin(user, drive as any)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    }
     const shortlisted = (drive.applicants || []).filter(a => a.status === "shortlisted")
       .sort((a, b) => (b.assessmentScore ?? 0) - (a.assessmentScore ?? 0))
     return NextResponse.json({ shortlisted, total: shortlisted.length })
@@ -25,9 +28,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await getCurrentUser()
-    if (!user || (user.role !== "recruiter" && user.role !== "admin")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const { user, response } = await requireAuth()
+    if (response) return response
+    if (user.role !== "recruiter" && user.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
@@ -39,6 +43,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const drive = await DriveModel.findById(id)
     if (!drive) return NextResponse.json({ error: "Drive not found" }, { status: 404 })
+    if (!isDriveOwnerOrAdmin(user, drive as any)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    }
 
     let toShortlist: string[] = []
 

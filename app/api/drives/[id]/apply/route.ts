@@ -2,10 +2,10 @@
  * POST /api/drives/[id]/apply - Step 5: Candidate applies to drive
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DriveModel } from "@/lib/models/drive"
-import { UserModel } from "@/lib/models/user"
-import { isDatabaseAvailable } from "@/lib/database"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { UserModel } from "@/backend/lib/models/user"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 function getStats(student: any) {
   let totalProblems = 0, highestRating = 0
@@ -21,8 +21,8 @@ function getStats(student: any) {
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "student") return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const { user, userId, response } = await requireRole(["student"])
+    if (response) return response
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
     const { id } = await params
@@ -36,16 +36,16 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     }
 
     // Check already applied
-    const alreadyApplied = drive.applicants?.some(a => a.studentId === user._id?.toString())
+    const alreadyApplied = drive.applicants?.some(a => a.studentId === userId)
     if (alreadyApplied) return NextResponse.json({ error: "Already applied", alreadyApplied: true }, { status: 400 })
 
-    const student = await UserModel.findById(user._id as string) as any
+    const student = await UserModel.findById(userId) as any
     if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 })
 
     const { totalProblems, highestRating } = getStats(student)
 
     await DriveModel.addApplicant(id, {
-      studentId: user._id as string,
+      studentId: userId,
       name: student.name,
       email: student.email,
       college: student.collegeCode || student.collegeName || "",

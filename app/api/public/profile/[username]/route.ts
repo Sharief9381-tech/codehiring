@@ -4,8 +4,8 @@
  * No auth required - safe fields only.
  */
 import { NextResponse } from "next/server"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
-import { computeCodeHiringScore } from "@/lib/score"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { computeCodeHiringScore } from "@/shared/score"
 
 export async function GET(
   _req: Request,

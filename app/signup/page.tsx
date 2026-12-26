@@ -5,8 +5,8 @@ import Link from "next/link"
 import Image from "next/image"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Loader2, GraduationCap, Building2, Briefcase, Award, Eye, EyeOff, Search, MapPin, Mail, CheckCircle2, ShieldCheck, ChevronDown } from "lucide-react"
-import { searchColleges, type CollegeEntry } from "@/lib/colleges-data"
-import { SignupBackground } from "@/components/signup-background"
+import { searchColleges, type CollegeEntry } from "@/backend/lib/colleges-data"
+import { SignupBackground } from "@/frontend/components/signup-background"
 
 type Role = "student" | "college" | "recruiter" | "graduate"
 

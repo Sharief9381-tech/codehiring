@@ -5,15 +5,15 @@
  * Self-triggers daily auto-generation if no post exists for today.
  */
 import { NextResponse } from "next/server"
-import { isDatabaseAvailable } from "@/lib/database"
-import { BlogModel } from "@/lib/models/blog"
-import { blogPosts, getPostBySlug } from "@/lib/blog-posts"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { BlogModel } from "@/backend/lib/models/blog"
+import { blogPosts, getPostBySlug } from "@/backend/lib/blog-posts"
 
 export const revalidate = 300 // 5 min cache
 
 async function triggerDailyPostIfNeeded(baseUrl: string) {
   try {
-    const { getDatabase } = await import("@/lib/database")
+    const { getDatabase } = await import("@/backend/lib/database")
     const db = await getDatabase()
     const today = new Date()
     today.setHours(0, 0, 0, 0)

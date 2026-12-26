@@ -4,9 +4,9 @@ import { useEffect, useState, Suspense } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { LoginForm } from "@/components/auth/login-form"
-import { ClientOnly } from "@/components/client-only"
-import { SignupBackground } from "@/components/signup-background"
+import { LoginForm } from "@/frontend/components/auth/login-form"
+import { ClientOnly } from "@/frontend/components/client-only"
+import { SignupBackground } from "@/frontend/components/signup-background"
 import { Code2, GitBranch, Trophy, Zap, Shield, Users, AlertTriangle } from "lucide-react"
 
 const features = [

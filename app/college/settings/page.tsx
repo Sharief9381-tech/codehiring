@@ -1,5 +1,5 @@
-import { DashboardHeader } from "@/components/dashboard/header"
-import { RecruiterAccess } from "@/components/college/recruiter-access"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { RecruiterAccess } from "@/frontend/components/college/recruiter-access"
 
 export const dynamic = 'force-dynamic'
 

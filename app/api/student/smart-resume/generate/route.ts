@@ -4,14 +4,18 @@
  * No file upload needed - uses verified coding stats directly.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { groqChat, isGroqAvailable } from "@/lib/groq"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { UserModel } from "@/backend/lib/models/user"
+import { groqChat, isGroqAvailable } from "@/backend/lib/groq"
 
 export async function POST(req: Request) {
+  const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
+  if (_rlRes) return _rlRes
+  const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(req), "smart-resume-generate", 15, 60000)
+  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const user = _rlUser
 
     if (!isGroqAvailable()) {
       return NextResponse.json({ error: "AI service not configured. Add GROQ_API_KEY to your environment." }, { status: 503 })

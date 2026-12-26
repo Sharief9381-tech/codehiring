@@ -3,7 +3,7 @@
 import { Suspense } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import { RefreshCw } from "lucide-react"
-import { TOPIC_QUESTIONS } from "@/lib/topic-questions"
+import { TOPIC_QUESTIONS } from "@/backend/lib/topic-questions"
 import dynamic from "next/dynamic"
 
 // Build slug -> problemId lookup
@@ -23,7 +23,7 @@ for (const topic of TOPIC_QUESTIONS) {
 }
 
 const ProblemEditor = dynamic(
-  () => import("@/components/student/problem-editor"),
+  () => import("@/frontend/components/student/problem-editor"),
   {
     ssr: false,
     loading: () => (

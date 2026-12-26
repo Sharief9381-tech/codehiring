@@ -4,11 +4,12 @@
  * and generates a Candidate Strength Report for each.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { isDatabaseAvailable } from "@/lib/database"
-import { groqChat, isGroqAvailable } from "@/lib/groq"
-import { computeMatchScore } from "@/lib/services/job-matcher"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { UserModel } from "@/backend/lib/models/user"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { groqChat, isGroqAvailable } from "@/backend/lib/groq"
+import { computeMatchScore } from "@/backend/lib/services/job-matcher"
 
 function getStudentStats(student: any) {
   let totalProblems = 0, highestRating = 0, githubContributions = 0, contests = 0
@@ -29,11 +30,13 @@ function getStudentStats(student: any) {
 }
 
 export async function POST(request: Request) {
+  const { user: _rlUser, response: _rlRes } = await requireRole(["recruiter"])
+  if (_rlRes) return _rlRes
+  const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(request), "recruiter-copilot", 20, 60000)
+  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const user = _rlUser
+    void user
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "DB unavailable" }, { status: 503 })

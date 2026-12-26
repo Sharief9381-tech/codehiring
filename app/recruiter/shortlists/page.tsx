@@ -1,5 +1,5 @@
-import { DashboardHeader } from "@/components/dashboard/header"
-import { ShortlistManager } from "@/components/recruiter/shortlist-manager"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { ShortlistManager } from "@/frontend/components/recruiter/shortlist-manager"
 
 export const dynamic = 'force-dynamic'
 

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation"
-import { getCurrentUser } from "@/lib/auth"
-import { StudentAssessmentClient } from "@/components/student/assessment-client"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { StudentAssessmentClient } from "@/frontend/components/student/assessment-client"
 
 export const dynamic = "force-dynamic"
 

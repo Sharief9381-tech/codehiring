@@ -14,19 +14,17 @@
  *   jobId       - compute match score against this specific job
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { isDatabaseAvailable } from "@/lib/database"
-import { UserModel } from "@/lib/models/user"
-import { JobModel } from "@/lib/models/job"
-import { computeMatchScore } from "@/lib/services/job-matcher"
-import { aggregateStudentStats } from "@/lib/services/stats-aggregator"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { UserModel } from "@/backend/lib/models/user"
+import { JobModel } from "@/backend/lib/models/job"
+import { computeMatchScore } from "@/backend/lib/services/job-matcher"
+import { aggregateStudentStats } from "@/backend/lib/services/stats-aggregator"
 
 export async function GET(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user: user, response: _authRes } = await requireRole(["recruiter"])
+    if (_authRes) return _authRes
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ candidates: [] })

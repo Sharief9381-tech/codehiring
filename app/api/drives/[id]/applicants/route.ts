@@ -6,20 +6,24 @@
  * Flow B (recruiter drive): Company views shortlisted candidates after AI assessment
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DriveModel } from "@/lib/models/drive"
-import { AssessmentModel } from "@/lib/models/assessment"
-import { isDatabaseAvailable } from "@/lib/database"
+import { isDriveOwnerOrAdmin, requireAuth } from "@/backend/lib/auth-guards"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { AssessmentModel } from "@/backend/lib/models/assessment"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const { user, response } = await requireAuth()
+    if (response) return response
     if (!isDatabaseAvailable()) return NextResponse.json({ applicants: [] })
 
     const { id } = await params
     const drive: any = await DriveModel.findById(id)
     if (!drive) return NextResponse.json({ error: "Not found" }, { status: 404 })
+
+    if (!isDriveOwnerOrAdmin(user, drive)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    }
 
     const isCollegeDrive   = drive.postedByRole === "college"
     const isRecruiterDrive = drive.postedByRole === "recruiter" || !drive.postedByRole

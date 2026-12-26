@@ -1,5 +1,5 @@
-import { DashboardHeader } from "@/components/dashboard/header"
-import { RecruiterAnalytics } from "@/components/recruiter/recruiter-analytics"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { RecruiterAnalytics } from "@/frontend/components/recruiter/recruiter-analytics"
 
 export const dynamic = 'force-dynamic'
 

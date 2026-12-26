@@ -4,8 +4,8 @@
  * POST  /api/admin/site-config  - update config (partial upsert)
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { SiteConfigModel } from "@/lib/models/site-config"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { SiteConfigModel } from "@/backend/lib/models/site-config"
 
 async function requireAdmin() {
   const user = await getCurrentUser()

@@ -1,8 +1,8 @@
 import React from "react"
 import { redirect } from "next/navigation"
-import { DashboardSidebar } from "@/components/dashboard/sidebar"
-import { getCurrentUser } from "@/lib/auth"
-import { serializeUser } from "@/lib/serialize"
+import { DashboardSidebar } from "@/frontend/components/dashboard/sidebar"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { serializeUser } from "@/backend/lib/serialize"
 
 export const dynamic = 'force-dynamic'
 

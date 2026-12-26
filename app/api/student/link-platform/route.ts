@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { getDatabase } from "@/lib/database"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { UserModel } from "@/backend/lib/models/user"
+import { getDatabase } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
 
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const { platform, username, isCustom } = await request.json()
     if (!platform || !username) {
@@ -32,8 +32,8 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const { platform } = await request.json()
     if (!platform) return NextResponse.json({ error: "Platform is required" }, { status: 400 })

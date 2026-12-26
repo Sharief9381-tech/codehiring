@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { serializeDocument } from "@/lib/serialize"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { serializeDocument } from "@/backend/lib/serialize"
 import { ProfileClient } from "./profile-client"
 
 export const dynamic = "force-dynamic"

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
 
 export async function POST(request: Request) {
   try {
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, message: `Successfully linked ${platform}`, platform, username })
   } catch (error) {
     console.error("Link platform error:", error)
-    return NextResponse.json({ error: `Failed to link platform: ${error instanceof Error ? error.message : "Unknown error"}` }, { status: 500 })
+    return NextResponse.json({ error: "Failed to link platform" }, { status: 500 })
   }
 }
 
@@ -38,7 +38,7 @@ export async function DELETE(request: Request) {
     if (!platform) return NextResponse.json({ error: "Platform is required" }, { status: 400 })
 
     const userId = user._id as string
-    const { getDatabase } = await import("@/lib/database")
+    const { getDatabase } = await import("@/backend/lib/database")
     const { ObjectId } = await import("mongodb")
     const db = await getDatabase()
     await db.collection("users").updateOne(
@@ -49,6 +49,6 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ success: true, message: `Successfully unlinked ${platform}` })
   } catch (error) {
     console.error("Unlink platform error:", error)
-    return NextResponse.json({ error: `Failed to unlink platform: ${error instanceof Error ? error.message : "Unknown error"}` }, { status: 500 })
+    return NextResponse.json({ error: "Failed to unlink platform" }, { status: 500 })
   }
 }

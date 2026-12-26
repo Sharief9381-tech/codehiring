@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation"
-import { DashboardHeader } from "@/components/dashboard/header"
-import { BatchAnalytics } from "@/components/college/batch-analytics"
-import { getCurrentUser } from "@/lib/auth"
-import { serializeUser } from "@/lib/serialize"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { BatchAnalytics } from "@/frontend/components/college/batch-analytics"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { serializeUser } from "@/backend/lib/serialize"
 
 export const dynamic = 'force-dynamic'
 

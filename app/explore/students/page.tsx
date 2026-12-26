@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Badge } from "@/frontend/components/ui/badge"
+import { Input } from "@/frontend/components/ui/input"
+import { Button } from "@/frontend/components/ui/button"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/frontend/components/ui/dialog"
+import { Avatar, AvatarFallback } from "@/frontend/components/ui/avatar"
 import { Search, Code2, Trophy, GitBranch, Star, ArrowLeft, Loader2, ExternalLink } from "lucide-react"
 
 interface Student {

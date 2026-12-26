@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
+import { sanitizeUser } from "@/backend/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { UserModel } from "@/backend/lib/models/user"
+import { safeLogError } from "@/backend/lib/token-security"
 
 // Allowed fields a student can update
 const ALLOWED_FIELDS = [
@@ -13,8 +15,8 @@ const ALLOWED_FIELDS = [
 
 export async function PATCH(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const body = await request.json()
 
@@ -42,9 +44,9 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json({ success: true, message: "Profile updated successfully" })
   } catch (error) {
-    console.error("Profile update error:", error)
+    safeLogError("student-profile-patch", error)
     return NextResponse.json(
-      { error: `Failed to update profile: ${error instanceof Error ? error.message : "Unknown error"}` },
+      { error: "Failed to update profile" },
       { status: 500 }
     )
   }
@@ -52,13 +54,13 @@ export async function PATCH(request: Request) {
 
 export async function GET() {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const student = await UserModel.findById(user._id as string)
     if (!student) return NextResponse.json({ error: "User not found" }, { status: 404 })
 
-    const { password, ...safe } = student as any
+    const safe = sanitizeUser(student as any)
 
     // Strip the heavy base64 payload - only send metadata to the client
     if (safe.resumeFile?.dataUri) {

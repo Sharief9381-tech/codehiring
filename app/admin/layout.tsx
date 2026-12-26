@@ -1,12 +1,12 @@
 import React from "react"
 import { redirect } from "next/navigation"
-import { getCurrentUser } from "@/lib/auth"
+import { getCurrentUser } from "@/backend/lib/auth"
 
 export const dynamic = "force-dynamic"
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser()
-  if (!user || (user.role !== "admin" && user.email !== "sharief9381@gmail.com")) {
+  if (!user || user.role !== "admin") {
     redirect("/login")
   }
   return (

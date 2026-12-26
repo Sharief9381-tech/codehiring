@@ -7,7 +7,8 @@
  * Does NOT save anything to the user record.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 
 const ALLOWED_EXTS = ["pdf", "doc", "docx", "txt"]
 const MAX_BYTES    = 5 * 1024 * 1024
@@ -132,9 +133,12 @@ async function callGemini(prompt: string): Promise<string> {
 
 // ── Handler ───────────────────────────────────────────────────────────────────
 export async function POST(request: Request) {
+  const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
+  if (_rlRes) return _rlRes
+  const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(request), "ats-check", 15, 60000)
+  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const user = _rlUser
 
     const hasGemini = !!(
       process.env.GEMINI_API_KEY   || process.env.GOOGLE_API_KEY   ||
