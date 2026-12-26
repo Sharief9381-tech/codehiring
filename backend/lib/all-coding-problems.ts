@@ -8045,7 +8045,7 @@ const _FINTECH_PROBLEMS: Record<string, Omit<CodingProblem, "key">> = {
 },
 }
 
-const _GENERAL_PROBLEMS: Record<string, Omit<CodingProblem, "key"> & { pattern?: string }> = {
+const _GENERAL_PROBLEMS: Record<string, Omit<CodingProblem, "key" | "pattern"> & { pattern?: string }> = {
 // -- Two Sum -------------------------------------------------------------------
 "Two Sum": {
   title: "Two Sum",

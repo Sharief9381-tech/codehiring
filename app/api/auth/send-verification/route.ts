@@ -19,7 +19,7 @@ export async function POST(req: Request) {
 
     const rl = await rateLimitDistributed(userId || getIP(req), "send-verification", 3, 15 * 60 * 1000)
     if (!rl.allowed) {
-      return NextResponse.json({ error: "Too many verification email requests." }, { status: 429 })
+      return NextResponse.json({ error: "Too many verification email requests." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } })
     }
 
     if ((user as any).emailVerified) {

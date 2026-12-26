@@ -23,6 +23,7 @@ import {
   type PatternDoc,
 } from "@/backend/lib/rag/pattern-search"
 import { getPatternForCompany } from "@/backend/lib/company-assessment-patterns"
+import type { CompanyPattern } from "@/backend/lib/rag/company-pattern"
 
 const CACHE_TTL      = 7 * 24 * 60 * 60 * 1000 // 7 days
 const CACHE_VERSION  = "v2"  // bump this to invalidate all cached patterns
@@ -180,7 +181,7 @@ export async function GET(req: Request) {
   const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
   if (_rlRes) return _rlRes
   const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(req), "company-pattern", 30, 60000)
-  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 })
+  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
   const { searchParams } = new URL(req.url)
   return handleRequest(searchParams.get("company") ?? "", searchParams.get("force") === "1")
 }
@@ -189,7 +190,7 @@ export async function POST(req: Request) {
   const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
   if (_rlRes) return _rlRes
   const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(req), "company-pattern", 30, 60000)
-  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 })
+  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
   const body = await req.json().catch(() => ({}))
   return handleRequest(body.company ?? "", body.force === true)
 }

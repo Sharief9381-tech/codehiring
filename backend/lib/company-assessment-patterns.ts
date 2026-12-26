@@ -351,8 +351,9 @@ export function getPatternForCompany(
   if (!companySections?.length) return null
 
   // Separate coding vs non-coding sections
-  const codingSections    = companySections.filter(s => s === "advanced-coding" || s === "basic-coding" || s === "coding")
-  const nonCodingSections = companySections.filter(s => !codingSections.includes(s))
+  const codingSectionSet = new Set<string>(["advanced-coding", "basic-coding", "coding"])
+  const codingSections    = companySections.filter(s => codingSectionSet.has(s))
+  const nonCodingSections = companySections.filter(s => !codingSectionSet.has(s))
 
   // Coding problems are ALWAYS fixed (1–3 actual problems, not scaled by total)
   const codingCounts: Record<string, number> = {}
@@ -395,7 +396,7 @@ export function getPatternForCompany(
 
     const questions = codingCounts[sectionId] ?? nonCodingCounts[sectionId] ?? config.count
     // Time: coding gets fixed per-problem time; aptitude gets proportional time
-    const isCoding = codingSections.includes(sectionId)
+    const isCoding = codingSectionSet.has(sectionId)
     const timeMinutes = isCoding
       ? questions * (SECTION_TIME_PER_Q[sectionId] ?? 20)
       : Math.max(10, Math.round(questions * (SECTION_TIME_PER_Q[sectionId] ?? 1.4)))

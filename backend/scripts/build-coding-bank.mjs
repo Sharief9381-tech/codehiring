@@ -96,7 +96,7 @@ const _FINTECH_PROBLEMS: Record<string, Omit<CodingProblem, "key">> = {
 ${fintechContent}
 }
 
-const _GENERAL_PROBLEMS: Record<string, Omit<CodingProblem, "key"> & { pattern?: string }> = {
+const _GENERAL_PROBLEMS: Record<string, Omit<CodingProblem, "key" | "pattern"> & { pattern?: string }> = {
 ${problemContent}
 }
 

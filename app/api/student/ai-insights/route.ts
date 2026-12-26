@@ -126,7 +126,7 @@ export async function GET(req: Request) {
   if (!rl.allowed) {
     return NextResponse.json(
       { available: false, message: "Too many requests. Please try again later." },
-      { status: 429 },
+      { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } },
     )
   }
 

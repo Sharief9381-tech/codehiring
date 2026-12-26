@@ -10,7 +10,7 @@ import { hashSecretToken, safeLogError } from "@/backend/lib/token-security"
 export async function GET(req: Request) {
   const rl = await rateLimitDistributed(getIP(req), "verify-email", 10, 15 * 60 * 1000)
   if (!rl.allowed) {
-    return NextResponse.json({ error: "Too many attempts. Please try again later." }, { status: 429 })
+    return NextResponse.json({ error: "Too many attempts. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } })
   }
 
   try {

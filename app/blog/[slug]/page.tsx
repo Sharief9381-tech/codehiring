@@ -1,7 +1,7 @@
 import Link from "next/link"
 import Image from "next/image"
 import { notFound } from "next/navigation"
-import { Clock, Tag } from "lucide-react"
+import { ArrowLeft, Clock, Tag } from "lucide-react"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { BlogModel } from "@/backend/lib/models/blog"
 import { blogPosts, getPostBySlug } from "@/backend/lib/blog-posts"

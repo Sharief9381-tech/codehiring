@@ -88,7 +88,7 @@ export async function POST(req: Request) {
   if (response) return response
 
   const rl = await rateLimitDistributed(user._id?.toString() || getIP(req), "company-coding-ai", 20, 60 * 1000)
-  if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 })
+  if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } })
 
   try {
     const body = await req.json()

@@ -55,7 +55,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (response) return response
 
     const rl = await rateLimitDistributed(user._id?.toString() || getIP(req), "drive-evaluate", 15, 60 * 1000)
-    if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 })
+    if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } })
 
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 

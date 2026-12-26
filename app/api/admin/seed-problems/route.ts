@@ -326,7 +326,7 @@ export async function POST(req: Request) {
   if (response) return response
 
   const rl = await rateLimitDistributed(getIP(req), "admin-seed-problems", 10, 60 * 60 * 1000)
-  if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 })
+  if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } })
 
   const body = await req.json()
   const companyId: string = body.company ?? ""

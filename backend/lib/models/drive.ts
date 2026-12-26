@@ -34,6 +34,7 @@ export interface DriveDocument {
   // Who created it
   recruiterId: string
   recruiterName: string
+  postedByRole?: "recruiter" | "college" | "admin"
   companyName: string
   companyWebsite?: string
   companyLogo?: string

@@ -11,18 +11,23 @@
  *   npx tsx backend/scripts/seed-question-banks.ts --dry-run
  *   MONGODB_URI="mongodb://localhost:27017/codehiring" npx tsx backend/scripts/seed-question-banks.ts
  */
-import { MongoClient } from "mongodb"
+import { MongoClient, type AnyBulkWriteOperation, type Collection, type Document } from "mongodb"
 import { QUANTITATIVE_BANK, LOGICAL_REASONING_BANK } from "@/backend/lib/quantitative-reasoning"
 import { COMMUNICATION_BANK } from "@/backend/lib/communication-bank"
 import { ALL_CODING_PROBLEMS } from "@/backend/lib/all-coding-problems"
 import { ALL_COMPANIES } from "@/backend/lib/companies-data"
-import { COLLEGES_DATA } from "@/backend/lib/colleges-data"
+import { AP_TG_COLLEGES } from "@/backend/lib/colleges-data"
 
-async function upsertInBatches(col: any, docs: any[], keyField: string, batchSize = 500) {
+async function upsertInBatches(
+  col: Collection<Document>,
+  docs: ReadonlyArray<Record<string, unknown>>,
+  keyField: string,
+  batchSize = 500,
+) {
   let processed = 0
   for (let i = 0; i < docs.length; i += batchSize) {
     const batch = docs.slice(i, i + batchSize)
-    const ops = batch.map((doc) => ({
+    const ops: AnyBulkWriteOperation<Document>[] = batch.map((doc) => ({
       updateOne: {
         filter: { [keyField]: doc[keyField] },
         update: { $set: { ...doc, updatedAt: new Date() } },
@@ -58,14 +63,20 @@ function buildDatasets() {
 
   const codingProblems = ALL_CODING_PROBLEMS()
   const companies = ALL_COMPANIES
-  const colleges = COLLEGES_DATA as any[]
+  const colleges = AP_TG_COLLEGES
 
-  return [
+  const datasets: Array<{
+    name: string
+    keyField: string
+    docs: ReadonlyArray<Record<string, unknown>>
+    indexes: Array<Record<string, 1>>
+  }> = [
     { name: "question_banks_mcq", keyField: "bankKey", docs: mcqDocs, indexes: [{ bankKey: 1 }, { section: 1, topic: 1 }] },
-    { name: "question_banks_coding", keyField: "key", docs: codingProblems, indexes: [{ key: 1 }, { company: 1, difficulty: 1 }] },
-    { name: "companies_directory", keyField: "id", docs: companies, indexes: [{ id: 1 }] },
-    { name: "colleges_directory", keyField: "code", docs: colleges, indexes: [{ code: 1 }] },
+    { name: "question_banks_coding", keyField: "key", docs: codingProblems as unknown as Array<Record<string, unknown>>, indexes: [{ key: 1 }, { company: 1, difficulty: 1 }] },
+    { name: "companies_directory", keyField: "id", docs: companies as unknown as Array<Record<string, unknown>>, indexes: [{ id: 1 }] },
+    { name: "colleges_directory", keyField: "code", docs: colleges as unknown as Array<Record<string, unknown>>, indexes: [{ code: 1 }] },
   ]
+  return datasets
 }
 
 async function main() {

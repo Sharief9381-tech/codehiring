@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many verification attempts. Please wait before trying again." },
-      { status: 429 },
+      { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } },
     )
   }
 
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
       await otps.deleteOne({ email })
       return NextResponse.json(
         { error: "Too many incorrect attempts. Please request a new code." },
-        { status: 429 },
+        { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } },
       )
     }
 

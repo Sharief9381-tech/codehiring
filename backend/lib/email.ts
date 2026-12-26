@@ -1,9 +1,10 @@
 /**
- * Email utility - Gmail SMTP only via nodemailer
- * Setup:
- *   GMAIL_USER=yourname@gmail.com
- *   GMAIL_APP_PASSWORD=xxxx xxxx xxxx xxxx  (from myaccount.google.com/apppasswords)
+ * Email utility - Gmail SMTP via nodemailer with explicit connection/socket timeouts.
+ * Does NOT auto-retry sendMail to prevent duplicate OTP/reset emails.
  */
+const SMTP_CONNECTION_TIMEOUT_MS = 10_000
+const SMTP_GREETING_TIMEOUT_MS = 10_000
+const SMTP_SOCKET_TIMEOUT_MS = 15_000
 
 export async function sendEmail({
   to,
@@ -18,8 +19,8 @@ export async function sendEmail({
   const gmailPass = process.env.GMAIL_APP_PASSWORD || process.env.EMAIL_PASS
 
   if (!gmailUser || !gmailPass) {
-    console.error("[EMAIL] GMAIL_USER or GMAIL_APP_PASSWORD not configured")
-    return { success: false, error: "Email not configured" }
+    console.error("[EMAIL] SMTP credentials not configured")
+    return { success: false, error: "Email service not configured" }
   }
 
   try {
@@ -27,10 +28,13 @@ export async function sendEmail({
     const transporter = nodemailer.default.createTransport({
       host: "smtp.gmail.com",
       port: 465,
-      secure: true, // SSL
+      secure: true,
+      connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
+      greetingTimeout: SMTP_GREETING_TIMEOUT_MS,
+      socketTimeout: SMTP_SOCKET_TIMEOUT_MS,
       auth: {
         user: gmailUser,
-        pass: gmailPass.replace(/\s/g, ""), // remove spaces from app password
+        pass: gmailPass.replace(/\s/g, ""),
       },
     })
 
@@ -42,9 +46,10 @@ export async function sendEmail({
     })
 
     return { success: true }
-  } catch (e: any) {
-    console.error("[EMAIL] Gmail SMTP error:", e?.message || e)
-    return { success: false, error: e?.message || "Email send failed" }
+  } catch (e: unknown) {
+    const errName = e instanceof Error ? e.name : "UnknownError"
+    console.error(`[EMAIL] SMTP send failed: ${errName}`)
+    return { success: false, error: "Email send failed" }
   }
 }
 
@@ -74,7 +79,7 @@ export function otpEmailHtml(otp: string, name?: string): string {
     </tr>
     <tr>
       <td style="padding:16px 32px 24px;border-top:1px solid #2a2a35;text-align:center">
-        <p style="margin:0;font-size:11px;color:#4b5563">' 2026 CodeHiring . Where Coding Skills Meet Opportunities</p>
+        <p style="margin:0;font-size:11px;color:#4b5563">&copy; 2026 CodeHiring &middot; Where Coding Skills Meet Opportunities</p>
       </td>
     </tr>
   </table>

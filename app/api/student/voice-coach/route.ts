@@ -108,7 +108,7 @@ export async function POST(request: Request) {
   const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
   if (_rlRes) return _rlRes
   const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(request), "voice-coach", 30, 60000)
-  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 })
+  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
   try {
     const user = _rlUser
 
