@@ -45,12 +45,13 @@ export function getAppUrl(): string {
 export const REQUIRED_PRODUCTION_VARS = [
   "MONGODB_URI",
   "NEXTAUTH_SECRET",
-  "CRON_SECRET",
 ] as const
 
 /**
  * Validates required secrets at server startup in production.
  * Call from instrumentation.ts or server bootstrap.
+ * Note: CRON_SECRET is enforced fail-closed inside requireCronSecret()
+ * so missing cron config only blocks /api/cron/* instead of taking down all routes.
  */
 export function validateStartupSecrets(): void {
   if (process.env.NODE_ENV !== "production") return
@@ -65,5 +66,8 @@ export function validateStartupSecrets(): void {
     throw new Error(
       `Server startup aborted: missing required environment variable(s): ${missing.join(", ")}`
     )
+  }
+  if (!process.env.CRON_SECRET?.trim()) {
+    console.warn("CRON_SECRET is not set; /api/cron/* endpoints will reject requests until configured.")
   }
 }
