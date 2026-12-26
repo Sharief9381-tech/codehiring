@@ -15,6 +15,8 @@
 
 import { NextResponse } from "next/server"
 import { getDatabase } from "@/backend/lib/database"
+import { requireAdmin } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { TOPIC_QUESTIONS } from "@/backend/lib/topic-questions"
 
 const GROQ_URL   = "https://api.groq.com/openai/v1/chat/completions"
@@ -193,17 +195,18 @@ function buildProblemDoc(ai: any, title: string, difficulty: string, cacheKey: s
 // POST handler
 // ---------------------------------------------------------------------------
 export async function POST(req: Request) {
+  const { response } = await requireAdmin()
+  if (response) return response
+
+  const rl = await rateLimitDistributed(getIP(req), "admin-seed-topic-problems", 10, 60 * 60 * 1000)
+  if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 })
+
   try {
     const body      = await req.json()
-    const secret    = body.secret ?? ""
     const topicFilter: string | undefined = body.topic
     const batchSize = Math.min(body.batchSize ?? 5, 10)
     const overwrite = body.overwrite === true
     const fixBad    = body.fixBad === true
-
-    if (secret !== process.env.NEXTAUTH_SECRET && secret !== process.env.SEED_SECRET) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
 
     const db = await getDatabase()
     const col = db.collection("problem_details_v8")
@@ -327,13 +330,9 @@ export async function POST(req: Request) {
 }
 
 // GET — check seeding progress
-export async function GET(req: Request) {
-  const url    = new URL(req.url)
-  const secret = url.searchParams.get("secret") ?? ""
-
-  if (secret !== process.env.NEXTAUTH_SECRET && secret !== process.env.SEED_SECRET) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+export async function GET() {
+  const { response } = await requireAdmin()
+  if (response) return response
 
   const db  = await getDatabase()
   const col = db.collection("problem_details_v8")

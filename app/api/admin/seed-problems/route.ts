@@ -9,6 +9,8 @@
  */
 
 import { NextResponse } from "next/server"
+import { requireAdmin } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { ALL_COMPANIES } from "@/backend/lib/companies-data"
 import {
   getCompanyProblemsCollection,
@@ -320,15 +322,15 @@ Return ONLY a valid JSON array. No markdown. No code fences. No explanation. Not
 // -- Main handler -------------------------------------------------------------
 
 export async function POST(req: Request) {
+  const { response } = await requireAdmin()
+  if (response) return response
+
+  const rl = await rateLimitDistributed(getIP(req), "admin-seed-problems", 10, 60 * 60 * 1000)
+  if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 })
+
   const body = await req.json()
-  const secret = body.secret ?? ""
   const companyId: string = body.company ?? ""
   const targetCount = Math.min(body.targetCount ?? 100, 100)
-
-  // Auth check
-  if (secret !== process.env.SEED_SECRET && secret !== process.env.NEXTAUTH_SECRET) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
 
   if (!companyId) {
     return NextResponse.json({ error: "company required" }, { status: 400 })
@@ -430,13 +432,9 @@ export async function POST(req: Request) {
 }
 
 // GET � check progress for all companies
-export async function GET(req: Request) {
-  const url = new URL(req.url)
-  const secret = url.searchParams.get("secret") ?? ""
-
-  if (secret !== process.env.SEED_SECRET && secret !== process.env.NEXTAUTH_SECRET) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+export async function GET() {
+  const { response } = await requireAdmin()
+  if (response) return response
 
   const { getGenerationProgress } = await import("@/backend/lib/models/company-problem")
   const progress = await getGenerationProgress()

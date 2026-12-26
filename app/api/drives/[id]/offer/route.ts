@@ -3,15 +3,16 @@
  * Marks drive as completed when all offers sent
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { isDriveOwnerOrAdmin, requireAuth } from "@/backend/lib/auth-guards"
 import { DriveModel } from "@/backend/lib/models/drive"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await getCurrentUser()
-    if (!user || (user.role !== "recruiter" && user.role !== "admin")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const { user, response } = await requireAuth()
+    if (response) return response
+    if (user.role !== "recruiter" && user.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
@@ -20,6 +21,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const drive = await DriveModel.findById(driveId)
     if (!drive) return NextResponse.json({ error: "Drive not found" }, { status: 404 })
+    if (!isDriveOwnerOrAdmin(user, drive as any)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    }
 
     // Mark candidates as offer_sent
     await Promise.all(

@@ -11,6 +11,7 @@
 
 import { NextResponse } from "next/server"
 import { getDatabase } from "@/backend/lib/database"
+import { requireCronSecret } from "@/backend/lib/auth-guards"
 
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
 
@@ -190,14 +191,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  // Optional secret check
-  const secret = process.env.CRON_SECRET
-  if (secret) {
-    const auth = req.headers.get("authorization") ?? req.headers.get("x-cron-secret") ?? ""
-    if (auth.replace("Bearer ", "") !== secret) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-  }
+  const denied = requireCronSecret(req)
+  if (denied) return denied
 
   const db       = await getDatabase()
   const col      = db.collection("daily_new_problems")

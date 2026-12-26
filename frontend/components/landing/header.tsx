@@ -29,7 +29,7 @@ export function Header() {
 
   const isDark = theme === "dark"
   const dashboardHref = loggedInUser
-    ? (loggedInUser.role === "admin" || loggedInUser.email === "sharief9381@gmail.com"
+    ? (loggedInUser.role === "admin"
         ? "/admin"
         : `/${loggedInUser.role}/dashboard`)
     : null

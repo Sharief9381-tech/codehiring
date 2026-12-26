@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { Analytics, getVisitorInfo } from "@/backend/lib/analytics"
-import { rateLimit, getIP } from "@/backend/lib/rate-limit"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { sanitizeUser } from "@/backend/lib/auth"
 import { z } from "zod"
 import type { UserRole } from "@/shared/types"
 
@@ -15,7 +16,7 @@ const BaseSchema = z.object({
 export async function POST(request: Request) {
   // Rate limit: 5 signups per 15 minutes per IP
   const ip = getIP(request)
-  const rl = rateLimit(ip, "signup", 5, 15 * 60 * 1000)
+  const rl = await rateLimitDistributed(ip, "signup", 5, 15 * 60 * 1000)
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many signup attempts. Please try again later." },
@@ -27,9 +28,10 @@ export async function POST(request: Request) {
     const dbAvailable = isDatabaseAvailable()
 
     if (!dbAvailable) {
-      // Call fallback logic directly — no HTTP self-fetch (breaks on localhost dev)
-      const { POST: fallbackHandler } = await import("@/app/api/auth/signup-fallback/route")
-      return fallbackHandler(request)
+      return NextResponse.json(
+        { error: "Registration service temporarily unavailable." },
+        { status: 503 },
+      )
     }
 
     // Import database functions only when database is available
@@ -38,7 +40,8 @@ export async function POST(request: Request) {
     const cookieStore = await cookies()
 
     const body = await request.json()
-    const { email, password, name, role, ...additionalData } = body
+    const { password, name, role, ...additionalData } = body
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : body.email
 
     // Basic Zod validation
     const baseCheck = BaseSchema.safeParse({ email, password, name, role })
@@ -277,8 +280,8 @@ export async function POST(request: Request) {
       )
     }
 
-    // Remove password from response
-    const { password: _, ...userWithoutPassword } = user
+    // Strip sensitive fields from response
+    const userWithoutPassword = sanitizeUser(user)
 
     const redirectTo = `/${role}/dashboard`
 

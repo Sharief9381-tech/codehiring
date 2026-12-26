@@ -7,10 +7,12 @@
  *
  * Environment variables:
  *   EXECUTOR_URL     — URL of the running code-executor server (required)
- *   EXECUTOR_SECRET  — Bearer token (default: codehiring-executor-secret)
+ *   EXECUTOR_SECRET  — Bearer token (required, no default)
  */
 import { NextResponse } from "next/server"
 import { getCurrentUser } from "@/backend/lib/auth"
+import { requireSecret } from "@/backend/lib/env"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 
 // ── Language time limits (ms) ─────────────────────────────────────────────────
 const LANG_TIMEOUT: Record<string, number> = {
@@ -48,7 +50,7 @@ async function executeCode(
     )
   }
 
-  const secret  = process.env.EXECUTOR_SECRET ?? "codehiring-executor-secret"
+  const secret  = requireSecret("EXECUTOR_SECRET")
   const langKey = LANG_KEY[language] ?? language.toLowerCase()
 
   const res = await fetch(`${executorUrl}/execute`, {
@@ -139,6 +141,19 @@ export async function POST(req: Request) {
     const user = await getCurrentUser()
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
 
+    const rl = await rateLimitDistributed(
+      user._id?.toString() || getIP(req),
+      "run-code",
+      30,
+      60 * 1000,
+    )
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many code executions. Please slow down." },
+        { status: 429, headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) } },
+      )
+    }
+
     const { code, language = "Python", problem, mode = "run" } = await req.json()
     if (!code?.trim()) return NextResponse.json({ error: "No code provided" },    { status: 400 })
     if (!problem)      return NextResponse.json({ error: "No problem provided" }, { status: 400 })
@@ -199,9 +214,9 @@ export async function POST(req: Request) {
             : !isErr                                     // no expected: just no error
 
       results.push({
-        input:          tc.input,
-        expectedOutput: tc.expected || "(hidden)",
-        actualOutput:   tle ? "Time Limit Exceeded" : isErr ? "" : actual,
+        input:          tc.isPublic ? tc.input : "(hidden)",
+        expectedOutput: tc.isPublic ? (tc.expected || "") : "(hidden)",
+        actualOutput:   tle ? "Time Limit Exceeded" : isErr ? "" : (tc.isPublic ? actual : "(hidden)"),
         passed,
         isPublic:       tc.isPublic,
         runtimeMs,

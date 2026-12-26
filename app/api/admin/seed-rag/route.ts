@@ -19,6 +19,7 @@
  */
 
 import { NextResponse } from "next/server"
+import { requireAdmin } from "@/backend/lib/auth-guards"
 import {
   TCS_QUANT, TCS_LOGICAL, TCS_VERBAL,
   INFOSYS_QUANT, INFOSYS_PSEUDO,
@@ -42,16 +43,10 @@ const ALL_PYQS: PYQ[] = [
 ]
 
 export async function POST(req: Request) {
+  const { response } = await requireAdmin()
+  if (response) return response
   try {
     const body = await req.json().catch(() => ({}))
-    const secret = body.secret ?? ""
-
-    if (
-      secret !== process.env.SEED_SECRET &&
-      secret !== process.env.NEXTAUTH_SECRET
-    ) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
 
     // OpenAI check removed — embed.ts now falls back to local hash embedding
     // so seeding works even without OpenAI credits
@@ -86,16 +81,9 @@ export async function POST(req: Request) {
   }
 }
 
-export async function GET(req: Request) {
-  const url = new URL(req.url)
-  const secret = url.searchParams.get("secret") ?? ""
-
-  if (
-    secret !== process.env.SEED_SECRET &&
-    secret !== process.env.NEXTAUTH_SECRET
-  ) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+export async function GET() {
+  const { response } = await requireAdmin()
+  if (response) return response
 
   const total = await countPYQs()
   return NextResponse.json({ total, message: `${total} PYQs in vector store` })

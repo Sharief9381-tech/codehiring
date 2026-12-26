@@ -7,7 +7,7 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { sendEmail, otpEmailHtml } from "@/backend/lib/email"
-import { rateLimit, getIP } from "@/backend/lib/rate-limit"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 
 const SendOtpSchema = z.object({
   email:   z.string().email("Valid email is required"),
@@ -25,7 +25,7 @@ function generateOTP(): string {
 export async function POST(request: Request) {
   // Rate limit: 5 OTP requests per 10 minutes per IP
   const ip = getIP(request)
-  const rl = rateLimit(ip, "send-otp", 5, 10 * 60 * 1000)
+  const rl = await rateLimitDistributed(ip, "send-otp", 5, 10 * 60 * 1000)
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many code requests. Please wait before trying again." },

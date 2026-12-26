@@ -13,7 +13,8 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
-import { rateLimit, getIP } from "@/backend/lib/rate-limit"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { isSafeSecretEqual } from "@/backend/lib/auth-guards"
 
 const MAX_ATTEMPTS = 5
 
@@ -25,7 +26,7 @@ const VerifyOtpSchema = z.object({
 export async function POST(request: Request) {
   // Rate limit: 10 verify attempts per 10 minutes per IP
   const ip = getIP(request)
-  const rl = rateLimit(ip, "verify-otp", 10, 10 * 60 * 1000)
+  const rl = await rateLimitDistributed(ip, "verify-otp", 10, 10 * 60 * 1000)
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many verification attempts. Please wait before trying again." },
@@ -77,8 +78,8 @@ export async function POST(request: Request) {
     }
 
     // Constant-time comparison to avoid timing attacks
-    const expected = record.otp as string
-    if (expected.length !== otp.length || expected !== otp) {
+    const expected = String(record.otp ?? "")
+    if (!isSafeSecretEqual(otp, expected)) {
       const newAttempts = (record.attempts || 0) + 1
       const remaining   = MAX_ATTEMPTS - newAttempts
       await otps.updateOne({ email }, { $inc: { attempts: 1 } })

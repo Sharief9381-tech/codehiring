@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic"
 
 export default async function AdminPage() {
   const user = await getCurrentUser()
-  if (!user || (user.role !== "admin" && user.email !== "sharief9381@gmail.com")) {
+  if (!user || user.role !== "admin") {
     redirect("/login")
   }
   return <AdminShell user={serializeUser(user)} />

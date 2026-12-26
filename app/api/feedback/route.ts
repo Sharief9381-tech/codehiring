@@ -104,7 +104,8 @@ async function sendFeedbackEmail(data: {
   answers?: { question: string; answer: string }[]
 }) {
   const RESEND_API_KEY = process.env.RESEND_API_KEY
-  const TO_EMAIL = "sharief9381@gmail.com"
+  const TO_EMAIL = process.env.ADMIN_NOTIFICATION_EMAIL?.trim()
+  if (!TO_EMAIL) return
 
   const stars = data.rating
     ? "?".repeat(data.rating) + "?".repeat(5 - data.rating)

@@ -4,6 +4,8 @@
  * Then uses Groq to parse and structure them into MCQ format.
  */
 import { NextResponse } from "next/server"
+import { requireAuth } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 
 const GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -162,6 +164,10 @@ Return ONLY valid JSON array:
 }
 
 export async function POST(req: Request) {
+  const { user: _rlUser, response: _rlRes } = await requireAuth()
+  if (_rlRes) return _rlRes
+  const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(req), "scrape-questions", 10, 60000)
+  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 })
   try {
     const { company, section, count = 5 } = await req.json()
 

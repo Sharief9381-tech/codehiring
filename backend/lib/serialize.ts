@@ -16,7 +16,7 @@ export function serializeUser(user: any): StudentProfile | CollegeProfile | Recr
     updatedAt: user.updatedAt?.toISOString(),
   }
 
-  if (user.role === "admin" || user.email === "sharief9381@gmail.com") {
+  if (user.role === "admin") {
     return { ...baseUser, role: "admin" } as AdminProfile
   }
 

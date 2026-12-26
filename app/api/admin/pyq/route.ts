@@ -11,7 +11,7 @@ import { getPYQCollection, type PYQDoc } from "@/backend/lib/models/pyq"
 import { ObjectId } from "mongodb"
 
 function isAdmin(user: any) {
-  return user?.role === "admin" || user?.email === "sharief9381@gmail.com"
+  return user?.role === "admin"
 }
 
 // ── GET — list PYQs with filters ──────────────────────────────────────────────

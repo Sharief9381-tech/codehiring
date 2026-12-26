@@ -3,8 +3,13 @@ import { cookies } from "next/headers"
 import { z } from "zod"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { Analytics, getVisitorInfo } from "@/backend/lib/analytics"
-import { findUserByEmail, verifyPassword, createSession } from "@/backend/lib/auth"
-import { rateLimit, getIP } from "@/backend/lib/rate-limit"
+import {
+  findUserByEmail,
+  verifyPasswordAndUpgrade,
+  createSession,
+  sanitizeUser,
+} from "@/backend/lib/auth"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import type { UserRole } from "@/shared/types"
 
 const LoginSchema = z.object({
@@ -13,9 +18,9 @@ const LoginSchema = z.object({
 })
 
 export async function POST(request: Request) {
-  // Rate limit: 10 attempts per 15 minutes per IP
-  const ip  = getIP(request)
-  const rl  = rateLimit(ip, "login", 10, 15 * 60 * 1000)
+  // Rate limit: 10 attempts per 15 minutes per IP (distributed via MongoDB when available)
+  const ip = getIP(request)
+  const rl = await rateLimitDistributed(ip, "login", 10, 15 * 60 * 1000)
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many login attempts. Please try again later." },
@@ -27,7 +32,6 @@ export async function POST(request: Request) {
   }
 
   try {
-    // Validate body
     const parsed = LoginSchema.safeParse(await request.json().catch(() => ({})))
     if (!parsed.success) {
       return NextResponse.json(
@@ -35,56 +39,37 @@ export async function POST(request: Request) {
         { status: 400 },
       )
     }
-    const { email, password } = parsed.data
+    const email = parsed.data.email.trim().toLowerCase()
+    const { password } = parsed.data
 
-    // Fallback if DB not available — call logic directly (no HTTP self-fetch)
     if (!isDatabaseAvailable()) {
-      const {
-        findUserByEmail: fbFind,
-        verifyPassword:  fbVerify,
-        createSession:   fbSession,
-      } = await import("@/backend/lib/auth-fallback")
-      const cookieStore = await cookies()
-      const fbUser = await fbFind(email)
-      if (!fbUser) return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
-      const valid = await fbVerify(password, fbUser.password as string)
-      if (!valid) return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
-      const token     = await fbSession(fbUser._id as string, fbUser.role as UserRole)
-      const redirectTo = `/${fbUser.role}/dashboard`
-      cookieStore.set("session_token", token, {
-        httpOnly: true,
-        secure:   process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        maxAge:   7 * 24 * 60 * 60,
-        path:     "/",
-      })
-      // Non-httpOnly role cookie — readable by Edge middleware for route protection
-      cookieStore.set("session_role", fbUser.role as string, {
-        httpOnly: false,
-        secure:   process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        maxAge:   7 * 24 * 60 * 60,
-        path:     "/",
-      })
-      const { password: _, ...safe } = fbUser
-      return NextResponse.json({ success: true, user: safe, redirectTo })
+      return NextResponse.json(
+        { error: "Authentication service temporarily unavailable." },
+        { status: 503 },
+      )
     }
 
-    const cookieStore = await cookies()
     const user = await findUserByEmail(email)
-
     if (!user) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
     }
 
-    const isValidPassword = await verifyPassword(password, user.password as string)
-    if (!isValidPassword) {
+    const userId = user._id?.toString()
+    if (!userId) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
     }
 
-    const token      = await createSession(user._id?.toString() as string, user.role as UserRole)
-    const redirectTo = `/${user.role}/dashboard`
+    // Verifies bcrypt or legacy SHA-256 hash; upgrades legacy hashes to bcrypt on success
+    const { valid } = await verifyPasswordAndUpgrade(userId, password, user.password as string)
+    if (!valid) {
+      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
+    }
 
+    const role = user.role as UserRole
+    const token = await createSession(userId, role)
+    const redirectTo = role === "admin" ? "/admin" : `/${role}/dashboard`
+
+    const cookieStore = await cookies()
     cookieStore.set("session_token", token, {
       httpOnly: true,
       secure:   process.env.NODE_ENV === "production",
@@ -92,8 +77,8 @@ export async function POST(request: Request) {
       maxAge:   7 * 24 * 60 * 60,
       path:     "/",
     })
-    // Non-httpOnly role cookie — readable by Edge middleware for route protection
-    cookieStore.set("session_role", user.role as string, {
+    // Non-httpOnly role cookie — used only for Edge redirect hints; all APIs verify DB session
+    cookieStore.set("session_role", role, {
       httpOnly: false,
       secure:   process.env.NODE_ENV === "production",
       sameSite: "lax",
@@ -101,18 +86,17 @@ export async function POST(request: Request) {
       path:     "/",
     })
 
-    const { password: _, ...userWithoutPassword } = user
+    const safeUser = sanitizeUser(user)
 
-    // Track analytics (non-blocking)
     const visitorInfo = getVisitorInfo(request)
     Analytics.track({
       type:     "user_login",
-      userId:   user._id?.toString(),
-      userRole: user.role,
+      userId,
+      userRole: role,
       metadata: { email: user.email, name: user.name },
     }, visitorInfo).catch(() => {})
 
-    return NextResponse.json({ success: true, user: userWithoutPassword, redirectTo })
+    return NextResponse.json({ success: true, user: safeUser, redirectTo })
   } catch (error) {
     console.error("Login error:", error)
     const msg = error instanceof Error ? error.message : "Unknown error"

@@ -30,7 +30,9 @@ export async function POST(request: Request) {
     }
 
     const { jobId } = await request.json()
-    if (!jobId) return NextResponse.json({ error: "jobId required" }, { status: 400 })
+    if (!jobId || typeof jobId !== "string" || !ObjectId.isValid(jobId)) {
+      return NextResponse.json({ error: "Valid jobId required" }, { status: 400 })
+    }
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
@@ -77,15 +79,24 @@ export async function POST(request: Request) {
       status: "applied", // applied | shortlisted | rejected | hired
     }
 
-    // Add applicant to job
-    await db.collection("jobs").updateOne(
-      { _id: new ObjectId(jobId) },
+    // Atomic duplicate-application guard prevents race conditions under concurrent submits
+    const studentId = user._id?.toString()
+    const updateRes = await db.collection("jobs").updateOne(
+      {
+        _id: new ObjectId(jobId),
+        status: "active",
+        "applicants.studentId": { $ne: studentId },
+      },
       {
         $push: { applicants: applicant } as any,
         $inc: { applications: 1 },
         $set: { updatedAt: new Date() },
       }
     )
+
+    if (updateRes.matchedCount === 0) {
+      return NextResponse.json({ error: "Already applied or job closed", alreadyApplied: true }, { status: 400 })
+    }
 
     return NextResponse.json({ success: true, message: "Application submitted successfully" })
   } catch (error) {

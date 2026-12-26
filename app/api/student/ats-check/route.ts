@@ -7,6 +7,8 @@
  * Does NOT save anything to the user record.
  */
 import { NextResponse } from "next/server"
+import { requireAuth } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { getCurrentUser } from "@/backend/lib/auth"
 
 const ALLOWED_EXTS = ["pdf", "doc", "docx", "txt"]
@@ -132,6 +134,10 @@ async function callGemini(prompt: string): Promise<string> {
 
 // ── Handler ───────────────────────────────────────────────────────────────────
 export async function POST(request: Request) {
+  const { user: _rlUser, response: _rlRes } = await requireAuth()
+  if (_rlRes) return _rlRes
+  const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(request), "ats-check", 15, 60000)
+  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 })
   try {
     const user = await getCurrentUser()
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })

@@ -20,7 +20,7 @@ export function DashboardRedirect() {
           
           
           // Handle admin role
-          if (user.role === "admin" || user.email === "sharief9381@gmail.com") {
+          if (user.role === "admin") {
             router.push("/admin")
             return
           }

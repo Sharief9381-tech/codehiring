@@ -12,6 +12,8 @@
  */
 
 import { NextResponse } from "next/server"
+import { requireAuth } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { ALL_COMPANIES } from "@/backend/lib/companies-data"
 import { getCompanyCodingProfile } from "@/backend/lib/coding-model/company-profiles"
 import { buildModelPrompt, formatRAGExamples, selectBatchPatterns } from "@/backend/lib/coding-model/generator"
@@ -82,6 +84,12 @@ function formatDbProblems(problems: any[]) {
 }
 
 export async function POST(req: Request) {
+  const { user, response } = await requireAuth()
+  if (response) return response
+
+  const rl = await rateLimitDistributed(user._id?.toString() || getIP(req), "company-coding-ai", 20, 60 * 1000)
+  if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 })
+
   try {
     const body = await req.json()
     const companyId: string = body.company ?? ""

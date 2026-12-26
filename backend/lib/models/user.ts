@@ -16,6 +16,15 @@ export interface UserDocument {
   [key: string]: any
 }
 
+export const SAFE_USER_PROJECTION = {
+  password: 0,
+  resetToken: 0,
+  resetTokenExpires: 0,
+  emailVerificationToken: 0,
+  emailVerificationExpires: 0,
+  sessionSeq: 0,
+} as const
+
 export class UserModel {
   private static collection = 'users'
 

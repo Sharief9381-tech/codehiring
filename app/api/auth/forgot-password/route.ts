@@ -2,7 +2,8 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { findUserByEmail, generateToken, updateUser } from "@/backend/lib/auth"
-import { rateLimit, getIP } from "@/backend/lib/rate-limit"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { getAppUrl } from "@/backend/lib/env"
 import nodemailer from "nodemailer"
 
 const ForgotSchema = z.object({
@@ -12,7 +13,7 @@ const ForgotSchema = z.object({
 export async function POST(req: Request) {
   // Rate limit: 3 reset requests per 15 minutes per IP
   const ip = getIP(req)
-  const rl = rateLimit(ip, "forgot-password", 3, 15 * 60 * 1000)
+  const rl = await rateLimitDistributed(ip, "forgot-password", 3, 15 * 60 * 1000)
   if (!rl.allowed) {
     // Return success to avoid revealing whether the email exists
     return NextResponse.json({ success: true })
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
     }
 
     const resetToken = await generateToken()
-    const resetLink  = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/reset-password/${resetToken}`
+    const resetLink  = `${getAppUrl()}/reset-password/${resetToken}`
     const expiresAt  = new Date(Date.now() + 1000 * 60 * 60) // 1 hour
 
     const userId = user._id?.toString()

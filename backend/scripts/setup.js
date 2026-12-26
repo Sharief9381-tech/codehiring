@@ -1,76 +1,58 @@
 #!/usr/bin/env node
 
+const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
 
-console.log('🚀 Setting up CodeTrack Dynamic Platform...\n')
+console.log('Setting up CodeHiring...\n')
 
-// Check if .env.local exists
 const envPath = path.join(process.cwd(), '.env.local')
 if (!fs.existsSync(envPath)) {
-  console.log('📝 Creating .env.local file...')
-  
+  console.log('Creating .env.local file...')
+  const nextAuthSecret = crypto.randomBytes(32).toString('hex')
+  const cronSecret = crypto.randomBytes(32).toString('hex')
+  const executorSecret = crypto.randomBytes(32).toString('hex')
+
   const envContent = `# MongoDB Database URL
-# For local MongoDB: mongodb://localhost:27017/codetrack
-# For MongoDB Atlas: mongodb+srv://username:password@cluster.mongodb.net/codetrack
-MONGODB_URI=mongodb://localhost:27017/codetrack
+# Local: mongodb://localhost:27017/codehiring
+MONGODB_URI=mongodb://localhost:27017/codehiring
 
-# Optional: GitHub API Token for enhanced GitHub integration
-# GITHUB_TOKEN=your_github_personal_access_token
-
-# Optional: LeetCode session for enhanced LeetCode integration
-# LEETCODE_SESSION=your_leetcode_session_cookie
-
-# Next.js Configuration
-NEXTAUTH_SECRET=your-secret-key-here-${Math.random().toString(36).slice(2)}
+# Generated secrets (replace per environment)
+NEXTAUTH_SECRET=${nextAuthSecret}
 NEXTAUTH_URL=http://localhost:3000
+CRON_SECRET=${cronSecret}
+
+# Code executor
+EXECUTOR_URL=http://localhost:4000
+EXECUTOR_SECRET=${executorSecret}
 
 # Environment
 NODE_ENV=development
 `
 
-  fs.writeFileSync(envPath, envContent)
-  console.log('✅ Created .env.local with default configuration')
+  fs.writeFileSync(envPath, envContent, { mode: 0o600 })
+  console.log('Created .env.local with randomly generated secrets.')
 } else {
-  console.log('✅ .env.local already exists')
+  console.log('.env.local already exists.')
 }
 
-// Check MongoDB connection
-console.log('\n🔍 Checking MongoDB setup...')
+const uri = process.env.MONGODB_URI?.trim()
+if (!uri) {
+  console.log('MONGODB_URI is not set in current environment; skipping connectivity check.')
+  process.exit(0)
+}
 
 try {
   const { MongoClient } = require('mongodb')
-  const uri = process.env.MONGODB_URI || 'mongodb://localhost:27017/codetrack'
-  
-  console.log('📡 Testing MongoDB connection...')
-  
+  console.log('Testing MongoDB connection...')
   MongoClient.connect(uri, { serverSelectionTimeoutMS: 5000 })
     .then(client => {
-      console.log('✅ MongoDB connection successful!')
-      client.close()
-      
-      console.log('\n🎉 Setup complete! You can now:')
-      console.log('1. Run: npm run dev')
-      console.log('2. Visit: http://localhost:3000')
-      console.log('3. Create accounts and connect platforms')
-      console.log('\n📚 Check TESTING_INSTRUCTIONS.md for detailed setup guide')
+      console.log('MongoDB connection successful!')
+      return client.close()
     })
     .catch(error => {
-      console.log('❌ MongoDB connection failed:', error.message)
-      console.log('\n💡 Setup MongoDB:')
-      console.log('   Option 1: Install MongoDB locally')
-      console.log('   Option 2: Use MongoDB Atlas (cloud)')
-      console.log('   Then update MONGODB_URI in .env.local')
+      console.log('MongoDB connection failed:', error.message)
     })
-    
-} catch (error) {
-  console.log('⚠️  MongoDB package not found. Run: npm install')
+} catch {
+  console.log('MongoDB package not installed. Run: npm install')
 }
-
-console.log('\n🔧 System Status:')
-console.log('✅ Environment variables configured')
-console.log('✅ TypeScript types fixed')
-console.log('✅ Database models ready')
-console.log('✅ API endpoints configured')
-console.log('✅ Platform integrations ready')
-console.log('✅ Dynamic components created')

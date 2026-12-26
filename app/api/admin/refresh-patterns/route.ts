@@ -8,21 +8,15 @@
  * GET  /api/admin/refresh-patterns?company=tcs  — view cached pattern
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireAdmin } from "@/backend/lib/auth-guards"
 import { ALL_COMPANIES } from "@/backend/lib/companies-data"
 import { getCompanyPattern, seedAllCompanyPatterns } from "@/backend/lib/rag/company-pattern"
 import { getDatabase } from "@/backend/lib/database"
 
-function isAdmin(user: any) {
-  return user?.role === "admin" || user?.email === "sharief9381@gmail.com"
-}
-
 export async function GET(req: Request) {
-  const user = await getCurrentUser()
+  const { response } = await requireAdmin()
+  if (response) return response
   const url = new URL(req.url)
-  const secret = url.searchParams.get("secret")
-  const hasSecret = secret === process.env.SEED_SECRET || secret === process.env.NEXTAUTH_SECRET
-  if (!isAdmin(user) && !hasSecret) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
   const company = url.searchParams.get("company")
   const db = await getDatabase()
@@ -38,10 +32,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser()
+  const { response } = await requireAdmin()
+  if (response) return response
   const body = await req.json().catch(() => ({}))
-  const hasSecret = body.secret === process.env.SEED_SECRET || body.secret === process.env.NEXTAUTH_SECRET
-  if (!isAdmin(user) && !hasSecret) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
   const specificCompanies: string[] | undefined = body.companies
   const liveOnly: boolean = body.liveOnly ?? false

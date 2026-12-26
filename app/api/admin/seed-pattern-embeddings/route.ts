@@ -6,21 +6,18 @@
  * Run once after deploy, or whenever patterns are updated.
  * Requires: OPENAI_API_KEY (for embeddings) + MONGODB_URI
  *
- * Body: { secret: "codetrack_super_secret_key_2024_replace_in_production" }
+ * Requires an authenticated admin session.
  */
 
 import { NextResponse } from "next/server"
+import { requireAdmin } from "@/backend/lib/auth-guards"
 import { upsertPatternDocsBulk } from "@/backend/lib/rag/pattern-search"
 import { ALL_COMPANIES } from "@/backend/lib/companies-data"
 import { getCompanyPattern } from "@/backend/lib/rag/company-pattern"
 
-const ADMIN_SECRET = process.env.ADMIN_SECRET ?? "codetrack_super_secret_key_2024_replace_in_production"
-
-export async function POST(req: Request) {
-  const body = await req.json().catch(() => ({}))
-  if (body.secret !== ADMIN_SECRET) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+export async function POST() {
+  const { response } = await requireAdmin()
+  if (response) return response
 
   if (!process.env.OPENAI_API_KEY) {
     return NextResponse.json({ error: "OPENAI_API_KEY required for embeddings" }, { status: 400 })
