@@ -111,7 +111,7 @@ describe("security regression checks (auth, permissions, reset, jobs, secrets)",
 
   it("redacts hidden test cases and requires EXECUTOR_SECRET in run-code", () => {
     const runCodeSrc = read("app/api/student/run-code/route.ts")
-    assert.ok(runCodeSrc.includes('requireSecret("EXECUTOR_SECRET")'))
+    assert.ok(runCodeSrc.includes('requireSecret("EXECUTOR_SECRET", 32)'))
     assert.ok(runCodeSrc.includes("rateLimitDistributed"))
     assert.ok(runCodeSrc.includes('tc.isPublic ? tc.input : "(hidden)"'))
   })

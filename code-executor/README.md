@@ -1,32 +1,43 @@
 # CodeHiring Isolated Code Executor
 
-Runs untrusted student code submissions inside ephemeral Docker containers with strict isolation.
+Runs untrusted student code submissions inside ephemeral Docker containers with strict sandboxing.
 
-## Isolation Controls
+## Isolation & Resource Limits
 - `--network=none` — zero outbound or inbound network access
+- `--ipc=none` — isolated IPC namespace
 - `--user=65534:65534` — runs as non-root `nobody`
-- `--read-only` — immutable container root filesystem + read-only code bind mount
-- `--tmpfs /tmp` — bounded scratch space (`noexec,nosuid` for interpreted languages)
+- `--read-only` — immutable root filesystem; submission mounted `readonly` at `/workspace`
+- `--tmpfs /tmp` — bounded scratch folder (`noexec,nosuid,nodev` for interpreted languages)
 - `--cap-drop=ALL` & `--security-opt=no-new-privileges`
-- `--cpus=0.5`, `--memory=128m`, `--memory-swap=128m`, `--pids-limit=64`
+- Clean minimal environment (`HOME` and `PATH` only — zero host secrets forwarded)
+- `--cpus=0.5`, `--ulimit cpu=<timeoutSec>`, `--memory=128m`, `--memory-swap=128m`, `--pids-limit=64`
 - `--ulimit nofile=64:64` & `--ulimit fsize=1048576:1048576`
-- Hard wall-clock timeout (250 ms – 10 s) with `docker kill` cleanup
+- Output capped at 32 KB — container is killed immediately on overflow
+- Global concurrency cap via `MAX_CONCURRENT_RUNS` (default `4`, returns HTTP `429`)
+- Unconditional `docker rm -f <container>` and temp-dir cleanup after every run
 
-## Configuration
-- `EXECUTOR_SECRET` (**required**, minimum 16 characters) — Bearer token matched in constant time. The server refuses to start without it.
+## Supported Languages (10)
+| Language | Image |
+|---|---|
+| `python` | `python:3.12-alpine` |
+| `javascript` | `node:22-alpine` |
+| `typescript` | `node:22-alpine` |
+| `c` / `c++` | `gcc:14` |
+| `java` | `eclipse-temurin:21-jdk-alpine` |
+| `go` | `golang:1.23-alpine` |
+| `csharp` | `mono:6.12` |
+| `kotlin` | `zenika/kotlin:1.9` |
+| `swift` | `swift:5.10-slim` |
+
+## Required Environment Variables
+- `EXECUTOR_SECRET` (**required**, minimum **32 characters**) — Bearer token matched in constant time. The server refuses to start without it.
 - `PORT` (optional, default `4000`)
+- `MAX_CONCURRENT_RUNS` (optional, default `4`, clamped to `1..16`)
 
-## Pre-pull runtime images
-```bash
-docker pull python:3.12-alpine node:22-alpine gcc:14 eclipse-temurin:21-jdk-alpine golang:1.23-alpine
-```
+## Hosting Note: Render without Docker-in-Docker
+Standard Render Web Services run unprivileged containers **without access to the host Docker daemon and without Docker-in-Docker**. They **cannot** launch isolated per-submission containers (`docker run --network=none --cap-drop=ALL ...`). To get real OS-level isolation, host this service on a VM with Docker (or gVisor/Firecracker), Fly.io Machines, or a managed sandbox API (e.g., E2B, Modal, or Judge0 CE on a VPS).
 
-## Run
+## Running Live Sandbox Attack Tests
 ```bash
-docker build -t codehiring-executor .
-docker run -d --name codehiring-executor \
-  -p 4000:4000 \
-  -e EXECUTOR_SECRET="$(openssl rand -hex 32)" \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  codehiring-executor
+RUN_SANDBOX_TESTS=1 node --test tests/code-executor-sandbox.live.test.mjs
 ```
