@@ -4,7 +4,7 @@
  * AI order: Gemini 2.0 Flash → OpenAI gpt-4o-mini → Groq qwen3.6-27b
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { UserModel } from "@/backend/lib/models/user"
 import { rateLimit, getIP } from "@/backend/lib/rate-limit"
 
@@ -131,8 +131,8 @@ export async function GET(req: Request) {
   }
 
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const hasAI = !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY ||
                      process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY)

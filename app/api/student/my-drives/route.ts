@@ -2,13 +2,13 @@
  * GET /api/student/my-drives - student's application status across all drives
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { isDatabaseAvailable, getDatabase } from "@/backend/lib/database"
 
 export async function GET() {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "student") return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
     if (!isDatabaseAvailable()) return NextResponse.json({ drives: [] })
 
     const db = await getDatabase()

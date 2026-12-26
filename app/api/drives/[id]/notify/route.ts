@@ -3,21 +3,22 @@
  * Finds eligible students and sends them notifications
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { isDriveOwnerOrAdmin, requireRole } from "@/backend/lib/auth-guards"
 import { DriveModel } from "@/backend/lib/models/drive"
 import { isDatabaseAvailable, getDatabase } from "@/backend/lib/database"
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await getCurrentUser()
-    if (!user || (user.role !== "recruiter" && user.role !== "admin")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user, response } = await requireRole(["recruiter", "admin"])
+    if (response) return response
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
     const { id } = await params
     const drive = await DriveModel.findById(id)
     if (!drive) return NextResponse.json({ error: "Drive not found" }, { status: 404 })
+    if (!isDriveOwnerOrAdmin(user, drive as any)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    }
     if (!["active", "verified"].includes(drive.status)) {
       return NextResponse.json({ error: "Drive must be active to notify candidates" }, { status: 400 })
     }

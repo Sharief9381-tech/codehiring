@@ -4,7 +4,7 @@
  * Checks student answer. Returns correct/incorrect + explanation either way.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase } from "@/backend/lib/database"
 
 export async function POST(
@@ -12,8 +12,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const { id } = await params
     const db  = await getDatabase()

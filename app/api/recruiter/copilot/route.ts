@@ -4,9 +4,8 @@
  * and generates a Candidate Strength Report for each.
  */
 import { NextResponse } from "next/server"
-import { requireAuth } from "@/backend/lib/auth-guards"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
-import { getCurrentUser } from "@/backend/lib/auth"
 import { UserModel } from "@/backend/lib/models/user"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { groqChat, isGroqAvailable } from "@/backend/lib/groq"
@@ -31,15 +30,13 @@ function getStudentStats(student: any) {
 }
 
 export async function POST(request: Request) {
-  const { user: _rlUser, response: _rlRes } = await requireAuth()
+  const { user: _rlUser, response: _rlRes } = await requireRole(["recruiter"])
   if (_rlRes) return _rlRes
   const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(request), "recruiter-copilot", 20, 60000)
   if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 })
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const user = _rlUser
+    void user
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "DB unavailable" }, { status: 503 })

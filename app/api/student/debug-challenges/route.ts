@@ -6,9 +6,8 @@
  * POST ?action=refresh  - force regeneration
  */
 import { NextResponse } from "next/server"
-import { requireAuth } from "@/backend/lib/auth-guards"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
-import { getCurrentUser } from "@/backend/lib/auth"
 import { getDatabase } from "@/backend/lib/database"
 
 const COLLECTION = "debug_challenges"
@@ -217,8 +216,8 @@ function sanitize(c: any) {
 
 export async function GET(req: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const db  = await getDatabase()
     const uid = user._id?.toString() ?? ""
@@ -286,13 +285,12 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const { user: _rlUser, response: _rlRes } = await requireAuth()
+  const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
   if (_rlRes) return _rlRes
   const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(req), "debug-challenges", 20, 60000)
   if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 })
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const user = _rlUser
 
     const { searchParams } = new URL(req.url)
     if (searchParams.get("action") !== "refresh") {

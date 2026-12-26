@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { UserModel } from "@/backend/lib/models/user"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 
@@ -98,6 +99,8 @@ function buildEntry(student: any, rank: number) {
 // -- Route ---------------------------------------------------------------------
 
 export async function GET() {
+  const { response } = await requireRole(["student"])
+  if (response) return response
   try {
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ global: [], college: [], totalStudents: 0 })

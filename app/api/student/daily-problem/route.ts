@@ -5,6 +5,7 @@
  * Cached in DB by date so all users get the same problem and API is called once/day.
  */
 import { NextResponse } from "next/server"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase } from "@/backend/lib/database"
 
 // Difficulty progression: first 90 days Basic, next 120 Intermediate, rest Advanced
@@ -136,6 +137,8 @@ const FALLBACK_POOL = [
 ]
 
 export async function GET() {
+  const { response } = await requireRole(["student"])
+  if (response) return response
   try {
     const db       = await getDatabase()
     const todayKey = getTodayKey()

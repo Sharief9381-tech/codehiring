@@ -4,13 +4,13 @@
  * Clears XP, streak, badges, challenges, milestones - fresh start.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase } from "@/backend/lib/database"
 
 export async function POST() {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const db  = await getDatabase()
     const uid = user._id?.toString() ?? ""

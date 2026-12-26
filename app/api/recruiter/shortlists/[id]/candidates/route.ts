@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { isShortlistOwnerOrAdmin, requireRole } from "@/backend/lib/auth-guards"
+import { ObjectId } from "mongodb"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { ShortlistModel } from "@/backend/lib/models/shortlist"
 
@@ -8,17 +9,17 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user, response } = await requireRole(["recruiter"])
+    if (response) return response
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
     }
     const { id } = await params
+    if (!ObjectId.isValid(id)) return NextResponse.json({ error: "Invalid shortlist ID" }, { status: 400 })
     const shortlist = await ShortlistModel.findById(id)
-    if (!shortlist || shortlist.recruiterId !== (user as any)._id?.toString()) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 })
+    if (!shortlist) return NextResponse.json({ error: "Not found" }, { status: 404 })
+    if (!isShortlistOwnerOrAdmin(user, shortlist as any)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
     const body = await request.json()
     const { studentId, name, college, branch, year, matchScore } = body
@@ -49,16 +50,16 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-    if (!isDatabaseAvailable()) return NextResponse.json({ success: true })
+    const { user, response } = await requireRole(["recruiter"])
+    if (response) return response
+    if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 
     const { id } = await params
+    if (!ObjectId.isValid(id)) return NextResponse.json({ error: "Invalid shortlist ID" }, { status: 400 })
     const shortlist = await ShortlistModel.findById(id)
-    if (!shortlist || shortlist.recruiterId !== (user as any)._id?.toString()) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 })
+    if (!shortlist) return NextResponse.json({ error: "Not found" }, { status: 404 })
+    if (!isShortlistOwnerOrAdmin(user, shortlist as any)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
     const body = await request.json()
     const { studentId } = body
@@ -78,16 +79,16 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-    if (!isDatabaseAvailable()) return NextResponse.json({ success: true })
+    const { user, response } = await requireRole(["recruiter"])
+    if (response) return response
+    if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 
     const { id } = await params
+    if (!ObjectId.isValid(id)) return NextResponse.json({ error: "Invalid shortlist ID" }, { status: 400 })
     const shortlist = await ShortlistModel.findById(id)
-    if (!shortlist || shortlist.recruiterId !== (user as any)._id?.toString()) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 })
+    if (!shortlist) return NextResponse.json({ error: "Not found" }, { status: 404 })
+    if (!isShortlistOwnerOrAdmin(user, shortlist as any)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
     const body = await request.json()
     const { studentId, stage, scheduledDate } = body

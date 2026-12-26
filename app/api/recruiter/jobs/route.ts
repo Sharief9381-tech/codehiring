@@ -4,16 +4,14 @@
  * POST /api/recruiter/jobs  - create a new job posting
  */
 import { NextResponse } from "next/server"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { JobModel } from "@/backend/lib/models/job"
 import { isDatabaseAvailable } from "@/backend/lib/database"
-import { getCurrentUser } from "@/backend/lib/auth"
 
 export async function GET() {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user: user, response: _authRes } = await requireRole(["recruiter"])
+    if (_authRes) return _authRes
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ jobs: [] })
@@ -29,10 +27,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user: user, response: _authRes } = await requireRole(["recruiter"])
+    if (_authRes) return _authRes
 
     const recruiter = user as any
     const body = await request.json()

@@ -6,9 +6,12 @@
  */
 
 import { NextResponse } from "next/server"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase } from "@/backend/lib/database"
 
 export async function GET() {
+  const { response } = await requireRole(["student"])
+  if (response) return response
   try {
     const db  = await getDatabase()
     const col = db.collection("daily_new_problems")

@@ -3,15 +3,15 @@
  * Triggers Step 7: AI-powered evaluation
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { AssessmentModel, AssessmentAttempt } from "@/backend/lib/models/assessment"
 import { DriveModel } from "@/backend/lib/models/drive"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "student") return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const { user, userId, response } = await requireRole(["student"])
+    if (response) return response
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
     const { id: driveId } = await params
@@ -102,11 +102,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       assessmentScore: percentage,
     })
 
-    // Trigger background AI evaluation (non-blocking)
+    // Trigger background AI evaluation (forward session cookie so evaluate checks attempt owner)
     const baseUrl = process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "http://localhost:3000"
+    const cookieHeader = req.headers.get("cookie") ?? ""
     fetch(`${baseUrl}/api/drives/${driveId}/evaluate`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(cookieHeader ? { cookie: cookieHeader } : {}),
+      },
       body: JSON.stringify({ attemptId: attempt._id }),
     }).catch(() => {}) // fire and forget
 

@@ -7,14 +7,14 @@
  * Body: { badgeId: string }
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
 
 export async function POST(req: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const { badgeId } = await req.json()
     if (!badgeId) return NextResponse.json({ error: "badgeId required" }, { status: 400 })

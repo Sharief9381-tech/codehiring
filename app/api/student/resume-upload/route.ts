@@ -11,7 +11,7 @@
  * Also maintains `resumeFiles` array for history / limit tracking.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { UserModel } from "@/backend/lib/models/user"
 import { getDatabase } from "@/backend/lib/database"
 
@@ -27,8 +27,8 @@ const MAX_UPLOADS    = 2                // per user, all time
 
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     // Check current upload count directly from DB (source of truth)
     const db      = await getDatabase()
@@ -112,8 +112,8 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const db = await getDatabase()
     await db.collection("users").updateOne(

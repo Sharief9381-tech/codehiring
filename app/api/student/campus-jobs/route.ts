@@ -6,9 +6,9 @@
  * Filtered to only jobs the student is eligible for.
  */
 import { NextResponse } from "next/server"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { JobModel } from "@/backend/lib/models/job"
 import { isDatabaseAvailable } from "@/backend/lib/database"
-import { getCurrentUser } from "@/backend/lib/auth"
 import { UserModel } from "@/backend/lib/models/user"
 
 export const dynamic = "force-dynamic"
@@ -19,10 +19,8 @@ export async function GET() {
       return NextResponse.json({ onCampus: [], offCampus: [] })
     }
 
-    const user = await getCurrentUser()
-    if (!user || user.role !== "student") {
-      return NextResponse.json({ onCampus: [], offCampus: [] })
-    }
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const student = await UserModel.findById(user._id as string)
     if (!student) return NextResponse.json({ onCampus: [], offCampus: [] })

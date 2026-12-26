@@ -12,7 +12,7 @@
  */
 
 import { NextResponse } from "next/server"
-import { requireAuth } from "@/backend/lib/auth-guards"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { ALL_COMPANIES } from "@/backend/lib/companies-data"
 import { getCompanyCodingProfile } from "@/backend/lib/coding-model/company-profiles"
@@ -84,7 +84,7 @@ function formatDbProblems(problems: any[]) {
 }
 
 export async function POST(req: Request) {
-  const { user, response } = await requireAuth()
+  const { user, response } = await requireRole(["student"])
   if (response) return response
 
   const rl = await rateLimitDistributed(user._id?.toString() || getIP(req), "company-coding-ai", 20, 60 * 1000)

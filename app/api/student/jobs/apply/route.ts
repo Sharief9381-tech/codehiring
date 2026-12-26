@@ -4,7 +4,7 @@
  * Stores applicant details in the job document and increments the counter.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { UserModel } from "@/backend/lib/models/user"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
@@ -24,10 +24,8 @@ function getStudentStats(student: any) {
 
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "student") {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
-    }
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const { jobId } = await request.json()
     if (!jobId || typeof jobId !== "string" || !ObjectId.isValid(jobId)) {

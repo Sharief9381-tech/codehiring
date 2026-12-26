@@ -18,7 +18,7 @@
  */
 
 import { NextResponse }              from "next/server"
-import { requireAuth }               from "@/backend/lib/auth-guards"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { ALL_COMPANIES }             from "@/backend/lib/companies-data"
 import { getCompanyPatternSections } from "@/backend/lib/rag/pattern-search"
@@ -248,7 +248,7 @@ function getFormat(companyId: string, section: string, category: string) {
 
 // ── POST handler ──────────────────────────────────────────────────────────────
 export async function POST(req: Request) {
-  const { user, response } = await requireAuth()
+  const { user, response } = await requireRole(["student"])
   if (response) return response
 
   const rl = await rateLimitDistributed(user._id?.toString() || getIP(req), "generate-assessment", 20, 60 * 1000)

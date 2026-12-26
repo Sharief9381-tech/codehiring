@@ -3,16 +3,14 @@
  * POST /api/recruiter/shortlists  - create a new shortlist
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { ShortlistModel } from "@/backend/lib/models/shortlist"
 
 export async function GET() {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user: user, response: _authRes } = await requireRole(["recruiter"])
+    if (_authRes) return _authRes
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ shortlists: [] })
@@ -28,10 +26,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user: user, response: _authRes } = await requireRole(["recruiter"])
+    if (_authRes) return _authRes
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 })

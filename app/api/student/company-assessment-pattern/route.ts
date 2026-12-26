@@ -12,7 +12,7 @@
  */
 
 import { NextResponse } from "next/server"
-import { requireAuth } from "@/backend/lib/auth-guards"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { ALL_COMPANIES } from "@/backend/lib/companies-data"
 import { getDatabase } from "@/backend/lib/database"
@@ -177,7 +177,7 @@ function docsToPattern(docs: PatternDoc[], companyId: string, companyName: strin
 
 // ── Main handler ──────────────────────────────────────────────────────────────
 export async function GET(req: Request) {
-  const { user: _rlUser, response: _rlRes } = await requireAuth()
+  const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
   if (_rlRes) return _rlRes
   const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(req), "company-pattern", 30, 60000)
   if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 })
@@ -186,7 +186,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const { user: _rlUser, response: _rlRes } = await requireAuth()
+  const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
   if (_rlRes) return _rlRes
   const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(req), "company-pattern", 30, 60000)
   if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 })

@@ -6,10 +6,10 @@
  * Sorted by match score descending.
  */
 import { NextResponse } from "next/server"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { JobModel } from "@/backend/lib/models/job"
 import { matchJobsToStudent } from "@/backend/lib/services/job-matcher"
 import { isDatabaseAvailable } from "@/backend/lib/database"
-import { getCurrentUser } from "@/backend/lib/auth"
 import { UserModel } from "@/backend/lib/models/user"
 
 function getStudentStats(student: any) {
@@ -27,10 +27,11 @@ function getStudentStats(student: any) {
 export const dynamic = "force-dynamic"
 
 export async function GET(request: Request) {
+  const { user, userId, response } = await requireRole(["student"])
+  if (response) return response
   try {
     const { searchParams } = new URL(request.url)
 
-    // Try to get real stats from DB (more accurate than client-sent params)
     let totalProblems = Number(searchParams.get("problems") || 0)
     let rating = Number(searchParams.get("rating") || 0)
     let skills: string[] = []
@@ -40,25 +41,23 @@ export async function GET(request: Request) {
     let student: any = null
 
     try {
-      const user = await getCurrentUser()
-      if (user) {
-        student = await UserModel.findById(user._id as string)
-        if (student) {
-          const realStats = getStudentStats(student)
-          totalProblems = realStats.totalProblems
-          rating = realStats.rating
-          skills = (student as any).skills || []
-          platformCount = Object.keys((student as any).linkedPlatforms || {}).filter(
-            k => (student as any).linkedPlatforms[k]
-          ).length
-          isOpenToWork = (student as any).isOpenToWork ?? true
-          minCGPA = (student as any).cgpa || 0
-        }
+      student = await UserModel.findById(userId)
+      if (student) {
+        const realStats = getStudentStats(student)
+        totalProblems = realStats.totalProblems
+        rating = realStats.rating
+        skills = (student as any).skills || []
+        platformCount = Object.keys((student as any).linkedPlatforms || {}).filter(
+          k => (student as any).linkedPlatforms[k]
+        ).length
+        isOpenToWork = (student as any).isOpenToWork ?? true
+        minCGPA = (student as any).cgpa || 0
       }
     } catch {
       const skillsParam = searchParams.get("skills") || ""
       skills = skillsParam ? skillsParam.split(",").map(s => s.trim()).filter(Boolean) : []
     }
+    void user
 
     const studentProfile = { skills, totalProblems, rating, platformCount, isOpenToWork }
 

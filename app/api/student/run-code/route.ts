@@ -10,7 +10,7 @@
  *   EXECUTOR_SECRET  — Bearer token (required, no default)
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
 import { requireSecret } from "@/backend/lib/env"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 
@@ -138,8 +138,8 @@ function buildTestCases(
 // ── POST handler ──────────────────────────────────────────────────────────────
 export async function POST(req: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const rl = await rateLimitDistributed(
       user._id?.toString() || getIP(req),
