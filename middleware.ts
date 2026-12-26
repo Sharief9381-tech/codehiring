@@ -59,9 +59,8 @@ function hasSession(request: NextRequest): boolean {
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  // TEMPORARY: allow student routes without login when DISABLE_AUTH=true (remove or set false to re-enable)
-  const disableAuth = process.env.DISABLE_AUTH === "true"
-  if (disableAuth && (pathname.startsWith("/student") || pathname.startsWith("/api/student/"))) {
+  // TEMPORARY: allow student routes without login (remove this block to re-enable login)
+  if (pathname.startsWith("/student") || pathname.startsWith("/api/student/")) {
     return NextResponse.next()
   }
 

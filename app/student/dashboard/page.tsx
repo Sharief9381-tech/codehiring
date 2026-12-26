@@ -11,10 +11,9 @@ export default async function StudentDashboard() {
   const user = await getCurrentUser()
   if (!user || user.role !== "student") redirect("/login")
 
-  // Fetch fresh student data from DB (fall back to demo user when DISABLE_AUTH=true)
+  // Fetch fresh student data from DB (fall back to demo student while login is removed)
   const dbStudent = await UserModel.findById(user._id as string)
-  const student = dbStudent ?? (process.env.DISABLE_AUTH === "true" ? user : null)
-  if (!student) redirect("/login")
+  const student = dbStudent ?? user
 
   return (
     <div className="flex flex-col min-h-screen">

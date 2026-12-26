@@ -211,11 +211,9 @@ export async function getCurrentUserWithReason(): Promise<CurrentUserResult> {
     const cookieStore = await cookies()
     const token = cookieStore.get("session_token")?.value
     if (!token) {
-      if (process.env.DISABLE_AUTH === "true") {
-        const { DEMO_STUDENT } = await import("./demo-user")
-        return { user: DEMO_STUDENT }
-      }
-      return { user: null, reason: "not_authenticated" }
+      // TEMPORARY: return demo student when no session exists (restore return below to re-enable login)
+      const { DEMO_STUDENT } = await import("./demo-user")
+      return { user: DEMO_STUDENT }
     }
 
     const session = await getSession(token)
