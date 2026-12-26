@@ -200,7 +200,7 @@ export async function POST(req: Request) {
     })
 
   } catch (err: any) {
-    console.error("company-coding-ai error:", err)
-    return NextResponse.json({ error: err.message ?? "Generation failed" }, { status: 500 })
+    console.error("[company-coding-ai]", err instanceof Error ? err.name : "UnknownError")
+    return NextResponse.json({ error: "Failed to generate coding questions" }, { status: 500 })
   }
 }

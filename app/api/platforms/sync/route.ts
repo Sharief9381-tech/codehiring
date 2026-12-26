@@ -44,7 +44,7 @@ export async function POST() {
     })
   } catch (error) {
     console.error("Platform sync error:", error)
-    return NextResponse.json({ error: `Failed to sync: ${error instanceof Error ? error.message : "Unknown error"}` }, { status: 500 })
+    return NextResponse.json({ error: "Failed to sync platforms" }, { status: 500 })
   }
 }
 

@@ -5,13 +5,12 @@
  */
 import { NextResponse } from "next/server"
 import { getDatabase } from "@/backend/lib/database"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireAdmin } from "@/backend/lib/auth-guards"
+import { safeLogError } from "@/backend/lib/token-security"
 
 export async function POST() {
-  const user = await getCurrentUser()
-  if (!user || user.role !== "admin") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const { response } = await requireAdmin()
+  if (response) return response
 
   try {
     const db = await getDatabase()
@@ -54,6 +53,7 @@ export async function POST() {
       message: `Cleared ${total} problem cache entries. Reset coding activity for ${activityResult.modifiedCount} users. XP/badges/streaks untouched.`,
     })
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    safeLogError("clear-problem-cache", err)
+    return NextResponse.json({ error: "Failed to clear problem cache" }, { status: 500 })
   }
 }

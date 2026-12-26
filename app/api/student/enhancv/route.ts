@@ -206,6 +206,6 @@ export async function POST(req: Request) {
 
   } catch (err: any) {
     console.error("Resume analysis error:", err)
-    return NextResponse.json({ error: err.message ?? "Analysis failed" }, { status: 500 })
+    return NextResponse.json({ error: "Analysis failed" }, { status: 500 })
   }
 }

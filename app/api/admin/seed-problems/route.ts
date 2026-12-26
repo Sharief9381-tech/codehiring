@@ -2,9 +2,9 @@
  * POST /api/admin/seed-problems
  * Generates and stores 100 coding problems per company in MongoDB.
  * Runs one company per request � call in a loop from the seeder script.
- * Protected by SEED_SECRET env var.
+ * Requires an authenticated admin session.
  *
- * Body: { company: string, secret: string, batchSize?: number }
+ * Body: { company: string, batchSize?: number }
  * Returns: { company, generated, total, skipped, errors }
  */
 

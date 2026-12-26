@@ -76,6 +76,7 @@ export async function POST(req: Request) {
       message: `Seeded ${seeded} company patterns into MongoDB`,
     })
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    console.error("[refresh-patterns]", err instanceof Error ? err.name : "UnknownError")
+    return NextResponse.json({ error: "Failed to refresh patterns" }, { status: 500 })
   }
 }

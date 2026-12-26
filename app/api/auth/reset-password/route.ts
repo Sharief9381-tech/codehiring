@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { isDatabaseAvailable, getDatabase } from "@/backend/lib/database"
-import { hashPassword, findUserByResetToken, updateUser } from "@/backend/lib/auth"
+import { hashPassword } from "@/backend/lib/auth"
+import { hashSecretToken, safeLogError } from "@/backend/lib/token-security"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
-import { ObjectId } from "mongodb"
 
 const ResetSchema = z.object({
   token:    z.string().min(1, "Token is required"),
@@ -42,37 +42,37 @@ export async function POST(request: Request) {
       )
     }
 
-    const user = await findUserByResetToken(token).catch(() => null)
-    if (!user) {
+    const db = await getDatabase()
+    const tokenHash = hashSecretToken(token)
+    const hashedPassword = await hashPassword(password)
+
+    // Atomic single-use consumption: matches valid unexpired hash, updates password,
+    // removes resetTokenHash/resetTokenExpires, and bumps sessionSeq to revoke all sessions.
+    const updatedUser = await db.collection("users").findOneAndUpdate(
+      {
+        resetTokenHash: tokenHash,
+        resetTokenExpires: { $gt: new Date() },
+      },
+      {
+        $set: { password: hashedPassword, updatedAt: new Date() },
+        $unset: { resetToken: "", resetTokenHash: "", resetTokenExpires: "" },
+        $inc: { sessionSeq: 1 },
+      },
+      { returnDocument: "after", projection: { _id: 1 } },
+    )
+
+    if (!updatedUser) {
       return NextResponse.json(
         { error: "Invalid or expired reset token" },
         { status: 400 },
       )
     }
 
-    const userId = user._id?.toString()
-    if (!userId) {
-      return NextResponse.json({ error: "Invalid user record" }, { status: 400 })
-    }
-
-    const hashedPassword = await hashPassword(password)
-    await updateUser(userId, {
-      password: hashedPassword,
-      resetToken: null,
-      resetTokenExpires: null,
-    })
-
-    // Invalidate all existing sessions after password reset
-    const db = await getDatabase()
-    await db.collection("users").updateOne(
-      { _id: new ObjectId(userId) },
-      { $inc: { sessionSeq: 1 } },
-    )
-    await db.collection("sessions").deleteMany({ userId })
+    await db.collection("sessions").deleteMany({ userId: updatedUser._id.toString() })
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    console.error("Reset password error:", error)
+    safeLogError("reset-password", error)
     return NextResponse.json({ error: "Failed to reset password" }, { status: 500 })
   }
 }

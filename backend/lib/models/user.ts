@@ -19,9 +19,13 @@ export interface UserDocument {
 export const SAFE_USER_PROJECTION = {
   password: 0,
   resetToken: 0,
+  resetTokenHash: 0,
   resetTokenExpires: 0,
   emailVerificationToken: 0,
+  emailVerificationTokenHash: 0,
   emailVerificationExpires: 0,
+  otp: 0,
+  otpHash: 0,
   sessionSeq: 0,
 } as const
 

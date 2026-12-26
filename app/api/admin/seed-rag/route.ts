@@ -3,7 +3,7 @@
  * Seeds all PYQs from question-bank.ts into MongoDB with OpenAI embeddings.
  * Run once after setting up the Atlas Vector Search index.
  *
- * Protected by SEED_SECRET or NEXTAUTH_SECRET.
+ * Requires an authenticated admin session.
  *
  * Atlas Vector Search Index (create in Atlas UI → Search → Create Search Index → JSON):
  * Collection: pyq_embeddings

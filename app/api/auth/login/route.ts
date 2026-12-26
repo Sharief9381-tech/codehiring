@@ -93,13 +93,13 @@ export async function POST(request: Request) {
       type:     "user_login",
       userId,
       userRole: role,
-      metadata: { email: user.email, name: user.name },
+      metadata: {},
     }, visitorInfo).catch(() => {})
 
     return NextResponse.json({ success: true, user: safeUser, redirectTo })
   } catch (error) {
-    console.error("Login error:", error)
-    const msg = error instanceof Error ? error.message : "Unknown error"
+    const msg = error instanceof Error ? error.message : ""
+    console.error("[login]", error instanceof Error ? error.name : "UnknownError")
     if (msg.includes("ETIMEOUT") || msg.includes("connect") || msg.includes("MongoDB")) {
       return NextResponse.json(
         { error: "Database connection failed. Please try again in a moment." },

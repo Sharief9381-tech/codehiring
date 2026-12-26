@@ -2,8 +2,9 @@
  * POST /api/admin/seed-topic-problems
  * Pre-generates full problem details for all 720 topic problems and caches in MongoDB.
  *
+ * Requires an authenticated admin session.
+ *
  * Body: {
- *   secret: string          — NEXTAUTH_SECRET
  *   topic?: string          — optional: seed only one topic track (e.g. "arrays")
  *   batchSize?: number      — problems per AI call (default 5, max 10)
  *   overwrite?: boolean     — re-generate even if already cached (default false)
@@ -325,7 +326,8 @@ export async function POST(req: Request) {
 
   } catch (err: any) {
     console.error("[seed-topic-problems] error:", err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    console.error("[seed-topic-problems]", err instanceof Error ? err.name : "UnknownError")
+    return NextResponse.json({ error: "Failed to seed topic problems" }, { status: 500 })
   }
 }
 

@@ -45,7 +45,19 @@ export async function GET() {
     if (collegeCode) {
       try {
         const db = await import("@/backend/lib/database").then(m => m.getDatabase())
-        const college = await db.collection("users").findOne({ role: "college", collegeCode })
+        const college = await db.collection("users").findOne(
+          { role: "college", collegeCode },
+          {
+            projection: {
+              collegeName: 1,
+              name: 1,
+              collegeCode: 1,
+              location: 1,
+              placementOfficerName: 1,
+              placementOfficerEmail: 1,
+            },
+          },
+        )
         if (college) {
           collegeInfo = {
             name: college.collegeName ?? college.name,

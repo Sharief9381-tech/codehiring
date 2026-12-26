@@ -172,7 +172,6 @@ export async function POST(req: Request) {
           ? `${code}\n\n# -- test harness --\n${tc.input}`
           : code
         const stdin = (tc as any).isScript ? "" : tc.input
-        console.log("[run-code] tc", testCases.indexOf(tc), "stdin:", JSON.stringify(stdin?.slice(0,30)), "lang:", language)
         ;({ output, error, runtimeMs, tle } = await executeCode(codeToRun, language, stdin, timeout))
       } catch (e: any) {
         error = e.message ?? "Execution error"
@@ -245,7 +244,7 @@ export async function POST(req: Request) {
     })
 
   } catch (err: any) {
-    console.error("run-code error:", err)
-    return NextResponse.json({ error: err.message ?? "Failed to run code" }, { status: 500 })
+    console.error("[run-code]", err instanceof Error ? err.name : "UnknownError")
+    return NextResponse.json({ error: "Failed to run code" }, { status: 500 })
   }
 }

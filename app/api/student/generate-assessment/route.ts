@@ -348,7 +348,7 @@ export async function POST(req: Request) {
     })
 
   } catch (err: any) {
-    console.error("generate-assessment error:", err)
-    return NextResponse.json({ error: "Failed to generate questions", detail: err.message }, { status: 500 })
+    console.error("[generate-assessment]", err instanceof Error ? err.name : "UnknownError")
+    return NextResponse.json({ error: "Failed to generate questions" }, { status: 500 })
   }
 }

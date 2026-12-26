@@ -3,6 +3,8 @@ import { isDatabaseAvailable } from "@/backend/lib/database"
 import { Analytics, getVisitorInfo } from "@/backend/lib/analytics"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { sanitizeUser } from "@/backend/lib/auth"
+import { getAppUrl } from "@/backend/lib/env"
+import { hashSecretToken, safeLogError } from "@/backend/lib/token-security"
 import { z } from "zod"
 import type { UserRole } from "@/shared/types"
 
@@ -52,11 +54,18 @@ export async function POST(request: Request) {
       )
     }
 
-    // ── Require a verified OTP before creating the account ───────────────────
+    // ── Atomically verify and consume single-use OTP record ──────────────────
     const { getDatabase } = await import("@/backend/lib/database")
     const db = await getDatabase()
-    const otpRecord = await db.collection("email_otps").findOne({ email })
-    if (!otpRecord?.verified) {
+    const otpRecord = await db.collection("email_otps").findOneAndDelete({
+      email,
+      verified: true,
+      $or: [
+        { verifiedExpires: { $gt: new Date() } },
+        { verifiedExpires: { $exists: false } },
+      ],
+    })
+    if (!otpRecord) {
       return NextResponse.json(
         { error: "Email not verified. Please complete the email verification step first." },
         { status: 400 },
@@ -290,40 +299,39 @@ export async function POST(request: Request) {
       NotificationModel.seedWelcome(user._id?.toString() ?? "", user.name, role).catch(() => {})
     }).catch(() => {})
 
-    // Send email verification (non-blocking)
-    if (process.env.NEXTAUTH_URL) {
+    // Send email verification with hashed single-use token (non-blocking)
+    if (process.env.RESEND_API_KEY) {
       import("@/backend/lib/auth").then(({ generateToken }) => generateToken()).then(async (token) => {
         const { UserModel } = await import("@/backend/lib/models/user")
         const expires = new Date(Date.now() + 24 * 60 * 60 * 1000)
-        await UserModel.update(user._id as string, { emailVerificationToken: token, emailVerificationExpires: expires })
-        const verifyUrl = `${process.env.NEXTAUTH_URL}/verify-email?token=${token}`
-        if (process.env.RESEND_API_KEY) {
-          fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              from: "CodeHiring <onboarding@resend.dev>",
-              to: [user.email],
-              subject: "Verify your CodeHiring email",
-              html: `<h2>Welcome to CodeHiring!</h2><p>Hi ${user.name}, verify your email: <a href="${verifyUrl}">Click here</a></p>`,
-            }),
-          }).catch(() => {})
-        }
+        await UserModel.update(user._id as string, {
+          emailVerificationToken: null,
+          emailVerificationTokenHash: hashSecretToken(token),
+          emailVerificationExpires: expires,
+        })
+        const verifyUrl = `${getAppUrl()}/verify-email?token=${token}`
+        fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from: "CodeHiring <onboarding@resend.dev>",
+            to: [user.email],
+            subject: "Verify your CodeHiring email",
+            html: `<h2>Welcome to CodeHiring!</h2><p>Hi ${user.name}, verify your email: <a href="${verifyUrl}">Click here</a></p>`,
+          }),
+        }).catch(() => {})
       }).catch(() => {})
     }
 
-    // Track signup event
+    // Track signup event (without PII in analytics metadata)
     const visitorInfo = getVisitorInfo(request)
     await Analytics.track({
-      type: 'user_signup',
+      type: "user_signup",
       userId: user._id?.toString(),
       userRole: role,
       metadata: {
-        email: user.email,
-        name: user.name,
-        collegeCode: role === 'student' ? additionalData.collegeCode : undefined,
-        companyName: role === 'recruiter' ? additionalData.companyName : undefined
-      }
+        collegeCode: role === "student" ? additionalData.collegeCode : undefined,
+      },
     }, visitorInfo)
 
     return NextResponse.json({
@@ -332,10 +340,7 @@ export async function POST(request: Request) {
       redirectTo,
     })
   } catch (error) {
-    console.error("Signup error:", error)
-    const message = error instanceof Error ? error.message : "Failed to create account"
-    return NextResponse.json({
-      error: `Signup failed: ${message}`,
-    }, { status: 500 })
+    safeLogError("signup", error)
+    return NextResponse.json({ error: "Signup failed. Please try again." }, { status: 500 })
   }
 }

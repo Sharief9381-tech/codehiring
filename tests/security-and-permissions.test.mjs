@@ -88,7 +88,7 @@ describe("security regression checks (auth, permissions, reset, jobs, secrets)",
     assert.ok(resetSrc.includes("rateLimitDistributed"))
 
     const verifyOtpSrc = read("app/api/auth/verify-otp/route.ts")
-    assert.ok(verifyOtpSrc.includes("isSafeSecretEqual"))
+    assert.ok(verifyOtpSrc.includes("verifyHashedOtp("))
     assert.ok(verifyOtpSrc.includes("rateLimitDistributed"))
   })
 

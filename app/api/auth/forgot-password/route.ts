@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { findUserByEmail, generateToken, updateUser } from "@/backend/lib/auth"
+import { hashSecretToken, safeLogError } from "@/backend/lib/token-security"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { getAppUrl } from "@/backend/lib/env"
 import nodemailer from "nodemailer"
@@ -40,12 +41,18 @@ export async function POST(req: Request) {
     }
 
     const resetToken = await generateToken()
+    const resetTokenHash = hashSecretToken(resetToken)
     const resetLink  = `${getAppUrl()}/reset-password/${resetToken}`
     const expiresAt  = new Date(Date.now() + 1000 * 60 * 60) // 1 hour
 
     const userId = user._id?.toString()
     if (userId) {
-      await updateUser(userId, { resetToken, resetTokenExpires: expiresAt })
+      // Store ONLY the SHA-256 hash — never the raw reset token
+      await updateUser(userId, {
+        resetToken: null,
+        resetTokenHash,
+        resetTokenExpires: expiresAt,
+      })
     }
 
     // Send via Gmail SMTP
@@ -74,12 +81,12 @@ export async function POST(req: Request) {
             <p style="color:#9ca3af;font-size:12px">CodeHiring — Campus Placement &amp; Career Platform</p>
           </div>
         `,
-      }).catch(err => console.error("Gmail send failed:", err))
+      }).catch(() => safeLogError("forgot-password-email", "SendFailed"))
     }
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    console.error("Forgot password error:", error)
+    safeLogError("forgot-password", error)
     return NextResponse.json({ error: "Failed to process request" }, { status: 500 })
   }
 }

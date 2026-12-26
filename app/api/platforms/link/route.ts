@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, message: `Successfully linked ${platform}`, platform, username })
   } catch (error) {
     console.error("Link platform error:", error)
-    return NextResponse.json({ error: `Failed to link platform: ${error instanceof Error ? error.message : "Unknown error"}` }, { status: 500 })
+    return NextResponse.json({ error: "Failed to link platform" }, { status: 500 })
   }
 }
 
@@ -49,6 +49,6 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ success: true, message: `Successfully unlinked ${platform}` })
   } catch (error) {
     console.error("Unlink platform error:", error)
-    return NextResponse.json({ error: `Failed to unlink platform: ${error instanceof Error ? error.message : "Unknown error"}` }, { status: 500 })
+    return NextResponse.json({ error: "Failed to unlink platform" }, { status: 500 })
   }
 }

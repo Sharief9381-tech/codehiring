@@ -188,6 +188,6 @@ export async function POST(req: Request) {
 
   } catch (err: any) {
     console.error("[generate-practice-questions]", err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: "Failed to generate practice questions" }, { status: 500 })
   }
 }

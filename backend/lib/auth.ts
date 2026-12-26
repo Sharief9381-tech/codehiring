@@ -4,6 +4,7 @@ import crypto from "crypto"
 import bcrypt from "bcryptjs"
 import { UserModel } from "./models/user"
 import { SessionModel } from "./models/session"
+import { hashSecretToken } from "./token-security"
 import type {
   UserRole,
   StudentProfile,
@@ -20,9 +21,13 @@ const LEGACY_SHA256_RE = /^[a-f0-9]{64}$/i
 const SENSITIVE_USER_FIELDS = [
   "password",
   "resetToken",
+  "resetTokenHash",
   "resetTokenExpires",
   "emailVerificationToken",
+  "emailVerificationTokenHash",
   "emailVerificationExpires",
+  "otp",
+  "otpHash",
   "sessionSeq",
 ] as const
 
@@ -163,18 +168,24 @@ export async function findUserByEmail(email: string) {
   return await UserModel.findByEmail(email)
 }
 
-export async function findUserByResetToken(token: string) {
-  const users = await UserModel.findAll({ resetToken: token })
+export async function findUserByResetToken(rawToken: string) {
+  if (!rawToken || typeof rawToken !== "string") return null
+  const tokenHash = hashSecretToken(rawToken)
+  const users = await UserModel.findAll({ resetTokenHash: tokenHash })
   if (users.length === 0) return null
   const user = users[0]
-  if (!user.resetTokenExpires || !(user.resetTokenExpires instanceof Date) || user.resetTokenExpires < new Date()) {
+  if (!user.resetTokenExpires || !(user.resetTokenExpires instanceof Date) || user.resetTokenExpires <= new Date()) {
     return null
   }
   return user
 }
 
 export async function clearPasswordResetToken(userId: string) {
-  await UserModel.update(userId, { resetToken: null, resetTokenExpires: null })
+  await UserModel.update(userId, {
+    resetToken: null,
+    resetTokenHash: null,
+    resetTokenExpires: null,
+  })
 }
 
 export async function updateUser(userId: string, updates: Record<string, any>) {

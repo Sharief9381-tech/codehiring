@@ -1,20 +1,13 @@
 /**
  * POST /api/auth/verify-otp
- * Verifies a 6-digit OTP.
- *
- * Body: { email: string, otp: string }
- * Returns: { success: true } or { error: string }
- *
- * Security:
- *  - Max 5 attempts (record deleted after that — must resend)
- *  - OTP expires after 10 minutes
- *  - Marks as verified in DB on success
+ * Verifies a 6-digit OTP against its stored SHA-256 hash (bound to email),
+ * enforces expiry and max attempts, and clears the OTP hash on success (single-use).
  */
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
-import { isSafeSecretEqual } from "@/backend/lib/auth-guards"
+import { verifyHashedOtp, safeLogError } from "@/backend/lib/token-security"
 
 const MAX_ATTEMPTS = 5
 
@@ -24,7 +17,6 @@ const VerifyOtpSchema = z.object({
 })
 
 export async function POST(request: Request) {
-  // Rate limit: 10 verify attempts per 10 minutes per IP
   const ip = getIP(request)
   const rl = await rateLimitDistributed(ip, "verify-otp", 10, 10 * 60 * 1000)
   if (!rl.allowed) {
@@ -42,25 +34,28 @@ export async function POST(request: Request) {
         { status: 400 },
       )
     }
-    const { email, otp } = parsed.data
+    const email = parsed.data.email.trim().toLowerCase()
+    const { otp } = parsed.data
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
     }
 
-    const db     = await getDatabase()
-    const otps   = db.collection("email_otps")
-    const record = await otps.findOne({ email })
+    const db = await getDatabase()
+    const otps = db.collection("email_otps")
+    const record = await otps.findOne(
+      { email },
+      { projection: { otpHash: 1, otpExpires: 1, attempts: 1, verified: 1 } },
+    )
 
-    if (!record) {
+    if (!record || !record.otpHash || record.verified) {
       return NextResponse.json(
         { error: "No code found for this email. Please request a new one." },
         { status: 400 },
       )
     }
 
-    // Check expiry
-    if (new Date(record.otpExpires) < new Date()) {
+    if (new Date(record.otpExpires) <= new Date()) {
       await otps.deleteOne({ email })
       return NextResponse.json(
         { error: "Code has expired. Please request a new one." },
@@ -68,8 +63,7 @@ export async function POST(request: Request) {
       )
     }
 
-    // Check attempts
-    if (record.attempts >= MAX_ATTEMPTS) {
+    if ((record.attempts ?? 0) >= MAX_ATTEMPTS) {
       await otps.deleteOne({ email })
       return NextResponse.json(
         { error: "Too many incorrect attempts. Please request a new code." },
@@ -77,23 +71,47 @@ export async function POST(request: Request) {
       )
     }
 
-    // Constant-time comparison to avoid timing attacks
-    const expected = String(record.otp ?? "")
-    if (!isSafeSecretEqual(otp, expected)) {
+    // Constant-time hash comparison with expiry check
+    if (!verifyHashedOtp(email, otp, record.otpHash, record.otpExpires)) {
       const newAttempts = (record.attempts || 0) + 1
-      const remaining   = MAX_ATTEMPTS - newAttempts
-      await otps.updateOne({ email }, { $inc: { attempts: 1 } })
-      return NextResponse.json({
-        error:        `Incorrect code. ${remaining} attempt${remaining !== 1 ? "s" : ""} remaining.`,
-        attemptsLeft: remaining,
-      }, { status: 400 })
+      const remaining = Math.max(0, MAX_ATTEMPTS - newAttempts)
+      if (remaining === 0) {
+        await otps.deleteOne({ email })
+      } else {
+        await otps.updateOne({ email }, { $inc: { attempts: 1 } })
+      }
+      return NextResponse.json(
+        {
+          error: `Incorrect code. ${remaining} attempt${remaining !== 1 ? "s" : ""} remaining.`,
+          attemptsLeft: remaining,
+        },
+        { status: 400 },
+      )
     }
 
-    // Success — mark as verified
-    await otps.updateOne({ email }, { $set: { verified: true, verifiedAt: new Date() } })
+    // Mark verified with short consumption expiry and immediately delete otpHash (single-use)
+    const consumeRes = await otps.updateOne(
+      { email, otpHash: record.otpHash, verified: { $ne: true } },
+      {
+        $set: {
+          verified: true,
+          verifiedAt: new Date(),
+          verifiedExpires: new Date(Date.now() + 30 * 60 * 1000), // must finish signup within 30 min
+        },
+        $unset: { otp: "", otpHash: "", otpExpires: "" },
+      },
+    )
+
+    if (consumeRes.modifiedCount === 0) {
+      return NextResponse.json(
+        { error: "Code has already been used. Please request a new one." },
+        { status: 400 },
+      )
+    }
+
     return NextResponse.json({ success: true })
   } catch (err) {
-    console.error("verify-otp error:", err)
+    safeLogError("verify-otp", err)
     return NextResponse.json({ error: "Verification failed" }, { status: 500 })
   }
 }
