@@ -9,7 +9,7 @@ import {
   GraduationCap, Building2, Briefcase, Award,
   BarChart3, Users, Brain, Trophy, FileText, Target, GitBranch, ShieldCheck, Zap,
   Code2, Github, Terminal, Braces, Hash, FileCode, BookOpen, Cpu,
-  Star, TrendingUp, CheckCircle2,
+  Star, TrendingUp, CheckCircle2, LayoutDashboard,
 } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
 
@@ -322,7 +322,7 @@ export function LandingPage() {
                 <Link href="/student/dashboard">
                   <motion.div whileHover={{ scale: 1.04, y: -2 }} whileTap={{ scale: 0.96 }}>
                     <Button size="lg" className="gap-2 bg-[rgb(var(--sci))]/10 hover:bg-[rgb(var(--sci))]/20 text-[var(--sci-fg)] border border-[rgb(var(--sci))]/40 hover:border-[rgb(var(--sci))]/70 shadow-[0_0_20px_rgba(var(--sci),0.15)] hover:shadow-[0_0_30px_rgba(var(--sci),0.3)] font-semibold tracking-wide rounded-full text-sm transition-all">
-                      <Sparkles className="h-4 w-4" /> Create my free profile
+                      <LayoutDashboard className="h-4 w-4" /> Go to Dashboard
                     </Button>
                   </motion.div>
                 </Link>
@@ -699,7 +699,6 @@ export function LandingPage() {
         <div className="mx-auto max-w-5xl px-6">
           <FadeUp>
             <div className="text-center mb-10">
-              <p className="text-xs font-semibold uppercase tracking-widest text-violet-400 mb-3">Sign up free</p>
               <h2 className="text-4xl sm:text-5xl font-black text-foreground tracking-tight mb-3">
                 Skills First.<br />
                 <span className="gradient-text">Hire Better.</span>

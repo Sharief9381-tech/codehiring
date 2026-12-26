@@ -32,7 +32,7 @@ export function Header() {
     ? (loggedInUser.role === "admin"
         ? "/admin"
         : `/${loggedInUser.role}/dashboard`)
-    : null
+    : "/student/dashboard"
 
   return (
     <header className={`fixed top-0 left-0 right-0 z-50 h-14 transition-all duration-300 ${
