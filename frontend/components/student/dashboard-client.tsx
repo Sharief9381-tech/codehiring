@@ -1,6 +1,6 @@
-﻿"use client"
+"use client"
 
-import { useState, useCallback, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { motion } from "framer-motion"
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
 import { Badge } from "@/frontend/components/ui/badge"
@@ -9,6 +9,7 @@ import { Button } from "@/frontend/components/ui/button"
 import type { StudentProfile } from "@/shared/types"
 import { AddPlatformDialog } from "@/frontend/components/student/add-platform-dialog"
 import { DashboardHero } from "@/frontend/components/student/dashboard-hero"
+import { usePlatformSync } from "@/frontend/hooks/use-platform-sync"
 
 import { 
   Code, 
@@ -23,7 +24,6 @@ import {
   Globe
 } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { toast } from "sonner"
 
 interface DashboardClientProps {
   student: StudentProfile
@@ -31,11 +31,28 @@ interface DashboardClientProps {
 
 export function DashboardClient({ student: initialStudent }: DashboardClientProps) {
   const [student, setStudent] = useState(initialStudent)
-  const [isUpdating, setIsUpdating] = useState(false)
-  const [isAutoSyncing, setIsAutoSyncing] = useState(false)
   const [isHydrated, setIsHydrated] = useState(false)
   const [recentActivity, setRecentActivity] = useState<any[]>([])
   const router = useRouter()
+
+  const handleFallbackRefresh = useCallback(() => router.refresh(), [router])
+  const handleActivityRefresh = useCallback((activity: unknown[]) => {
+    setRecentActivity(activity)
+  }, [])
+
+  const {
+    isUpdating,
+    isAutoSyncing,
+    isSyncing,
+    syncPlatforms,
+    handlePlatformAdded,
+    handleUnlinkPlatform,
+  } = usePlatformSync({
+    initialStudent,
+    onStudentUpdate: setStudent,
+    onActivityRefresh: handleActivityRefresh,
+    onFallbackRefresh: handleFallbackRefresh,
+  })
 
   // Ensure hydration is complete before rendering dynamic content
   useEffect(() => {
@@ -43,195 +60,6 @@ export function DashboardClient({ student: initialStudent }: DashboardClientProp
     // Fetch recent activity from API
     fetch('/api/student/activity').then(r => r.ok ? r.json() : { activity: [] }).then(d => setRecentActivity(d.activity || []))
   }, [])
-
-  // Auto-sync on component mount (page load/refresh)
-  useEffect(() => {
-    const autoSyncStats = async () => {
-      const linkedPlatforms = initialStudent.linkedPlatforms || {}
-      const hasLinkedPlatforms = Object.keys(linkedPlatforms).length > 0
-      
-      if (!hasLinkedPlatforms) {
-        return // No platforms to sync
-      }
-
-      // Check if stats are stale (older than 5 minutes)
-      const shouldSync = Object.entries(linkedPlatforms).some(([platform, data]) => {
-        if (!data || typeof data !== 'object' || !('lastSync' in data)) {
-          return true // No lastSync data, should sync
-        }
-        
-        const lastSync = data.lastSync ? new Date(data.lastSync) : null
-        if (!lastSync) {
-          return true // No lastSync, should sync
-        }
-        
-        const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000)
-        return lastSync < fiveMinutesAgo // Sync if older than 5 minutes
-      })
-
-      if (!shouldSync) {
-        return
-      }
-
-      setIsAutoSyncing(true)
-      
-      try {
-        
-        const syncResponse = await fetch('/api/platforms/sync', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          credentials: 'include',
-        })
-        
-        if (syncResponse.ok) {
-          const syncData = await syncResponse.json()
-          
-          // Fetch fresh user data after auto-sync
-          const userResponse = await fetch('/api/auth/user', {
-            method: 'GET',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            credentials: 'include',
-            cache: 'no-store'
-          })
-          
-          if (userResponse.ok) {
-            const userData = await userResponse.json()
-            if (userData.user) {
-              const freshPlatforms = userData.user.linkedPlatforms || {}
-              // Only update if the fresh data has platforms (don't wipe existing state)
-              if (Object.keys(freshPlatforms).length > 0) {
-                setStudent(userData.user)
-                // Refresh activity feed
-                fetch('/api/student/activity').then(r => r.ok ? r.json() : { activity: [] }).then(d => setRecentActivity(d.activity || []))
-              }
-            }
-          }
-        } else {
-        }
-      } catch (error) {
-        console.error('Error during auto-sync:', error)
-        // Continue with cached data if auto-sync fails
-      } finally {
-        setIsAutoSyncing(false)
-      }
-    }
-
-    // Run auto-sync after a short delay to allow page to load
-    const timeoutId = setTimeout(autoSyncStats, 1000)
-    
-    return () => clearTimeout(timeoutId)
-  }, [initialStudent]) // Only run on initial mount
-
-  const handlePlatformAdded = useCallback(async () => {
-    setIsUpdating(true)
-    
-    try {
-      // Small delay to ensure database is updated
-      await new Promise(resolve => setTimeout(resolve, 1000))
-      
-      // First, trigger platform sync to fetch stats for newly added platforms
-      const syncResponse = await fetch('/api/platforms/sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-      })
-      
-      if (syncResponse.ok) {
-        const syncData = await syncResponse.json()
-        toast.success('Platform connected successfully!')
-      } else {
-        toast.success('Platform connected! Stats will be available shortly.')
-      }
-      
-      // Then fetch fresh user data
-      const response = await fetch('/api/auth/user', {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        cache: 'no-store' // Ensure fresh data
-      })
-      
-      if (response.ok) {
-        const userData = await response.json()
-        if (userData.user) {
-          setStudent(userData.user)
-        }
-      } else {
-        console.error('Failed to fetch updated user data')
-        // Fallback to page refresh if API fails
-        router.refresh()
-      }
-    } catch (error) {
-      console.error('Error in handlePlatformAdded:', error)
-      toast.error('Platform connected but failed to update dashboard. Please refresh the page.')
-      // Fallback to page refresh if everything fails
-      router.refresh()
-    } finally {
-      setIsUpdating(false)
-    }
-  }, [router])
-
-  const handleUnlinkPlatform = useCallback(async (platformId: string, platformName: string) => {
-    setIsUpdating(true)
-    try {
-      const response = await fetch("/api/platforms/link", {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          platform: platformId,
-        }),
-      })
-
-      const data = await response.json()
-
-      if (response.ok && data.success) {
-        toast.success(`Successfully unlinked ${platformName}!`)
-        
-        // Small delay to ensure database is updated
-        await new Promise(resolve => setTimeout(resolve, 500))
-        
-        // Fetch fresh user data after unlinking
-        try {
-          const userResponse = await fetch('/api/auth/user', {
-            method: 'GET',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            credentials: 'include',
-            cache: 'no-store' // Ensure fresh data
-          })
-          
-          if (userResponse.ok) {
-            const userData = await userResponse.json()
-            if (userData.user) {
-              setStudent(userData.user)
-            }
-          }
-        } catch (error) {
-          console.error('Error fetching updated user data:', error)
-          // Fallback to page refresh if API fails
-          router.refresh()
-        }
-      } else {
-        toast.error(data.error || "Failed to unlink platform")
-      }
-    } catch (error) {
-      console.error("Unlink error:", error)
-      toast.error("Failed to unlink platform. Please try again.")
-    } finally {
-      setIsUpdating(false)
-    }
-  }, [router])
 
   const linkedPlatforms = student.linkedPlatforms || {}
   const hasLinkedPlatforms = Object.keys(linkedPlatforms).length > 0
@@ -680,19 +508,8 @@ export function DashboardClient({ student: initialStudent }: DashboardClientProp
       {/* -- New Hero Section ----------------------------------- */}
       <DashboardHero
         student={student}
-        onSync={async () => {
-          setIsUpdating(true)
-          try {
-            const res = await fetch('/api/platforms/sync', { method: 'POST', credentials: 'include' })
-            if (res.ok) {
-              toast.success('Stats synced!')
-              const ur = await fetch('/api/auth/user', { credentials: 'include', cache: 'no-store' })
-              if (ur.ok) { const ud = await ur.json(); if (ud.user) setStudent(ud.user) }
-            }
-          } catch { toast.error('Sync failed') }
-          finally { setIsUpdating(false) }
-        }}
-        isSyncing={isUpdating || isAutoSyncing}
+        onSync={() => syncPlatforms({ mode: "hero" })}
+        isSyncing={isSyncing}
       />
 
       {/* Connected Platforms */}
@@ -710,54 +527,8 @@ export function DashboardClient({ student: initialStudent }: DashboardClientProp
               <Button
                 variant="outline"
                 size="sm"
-                onClick={async () => {
-                  setIsUpdating(true)
-                  try {
-                    const response = await fetch('/api/platforms/sync', {
-                      method: 'POST',
-                      headers: {
-                        'Content-Type': 'application/json',
-                      },
-                      credentials: 'include',
-                    })
-                    
-                    if (response.ok) {
-                      const syncData = await response.json()
-                      
-                      if (syncData.summary) {
-                        toast.success(`Stats synced! ${syncData.summary.successful}/${syncData.summary.total} platforms updated`)
-                      } else {
-                        toast.success('Stats synced successfully!')
-                      }
-                      
-                      // Fetch fresh user data
-                      const userResponse = await fetch('/api/auth/user', {
-                        method: 'GET',
-                        headers: {
-                          'Content-Type': 'application/json',
-                        },
-                        credentials: 'include',
-                        cache: 'no-store'
-                      })
-                      
-                      if (userResponse.ok) {
-                        const userData = await userResponse.json()
-                        if (userData.user) {
-                          setStudent(userData.user)
-                        }
-                      }
-                    } else {
-                      const errorData = await response.json()
-                      toast.error(errorData.error || 'Failed to sync stats')
-                    }
-                  } catch (error) {
-                    console.error('Manual sync error:', error)
-                    toast.error('Failed to sync stats')
-                  } finally {
-                    setIsUpdating(false)
-                  }
-                }}
-                disabled={isUpdating || isAutoSyncing || !hasLinkedPlatforms}
+                onClick={() => syncPlatforms({ mode: "button" })}
+                disabled={isSyncing || !hasLinkedPlatforms}
                 className="gap-2"
               >
                 <TrendingUp className="h-4 w-4" />
