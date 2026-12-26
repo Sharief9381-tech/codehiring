@@ -1,9 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
-import { Button } from "@/frontend/components/ui/button"
-import { ArrowRight, Sparkles, ChevronDown } from "lucide-react"
+import { Sparkles, ChevronDown } from "lucide-react"
 
 function formatStat(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M+`
@@ -83,16 +81,6 @@ export function Hero() {
           CodeHiring unifies student coding performance across all platforms, gives colleges placement
           analytics, and helps recruiters find verified talent - all in one place.
         </p>
-
-        {/* CTAs */}
-        <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3">
-          <Link href="/student/dashboard">
-            <Button size="lg" className="gap-2 px-8 text-base">
-              Get Started Free
-              <ArrowRight className="h-4 w-4" />
-            </Button>
-          </Link>
-        </div>
 
         {/* Divider */}
         <div className="mt-16 w-px h-12 bg-gradient-to-b from-border to-transparent mx-auto" />

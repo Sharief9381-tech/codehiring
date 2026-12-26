@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowRight, GraduationCap, Building2, Briefcase } from "lucide-react"
+import { GraduationCap, Building2, Briefcase } from "lucide-react"
 import { SpotlightCard } from "@/frontend/components/landing/spotlight-card"
 
 const roles = [
@@ -40,7 +40,6 @@ export function CTA() {
     <section className="py-24 px-6 bg-secondary/20">
       <div className="mx-auto max-w-5xl">
         <div className="text-center mb-12">
-          <p className="text-sm font-semibold uppercase tracking-widest text-primary mb-3">Get Started</p>
           <h2 className="text-3xl font-bold text-foreground sm:text-4xl text-balance">
             Ready to Transform Your Hiring?
           </h2>
@@ -63,9 +62,6 @@ export function CTA() {
                   <div className="flex-1">
                     <h3 className="font-semibold text-foreground mb-1 group-hover:text-primary transition-colors">{r.title}</h3>
                     <p className="text-sm text-muted-foreground leading-relaxed">{r.desc}</p>
-                  </div>
-                  <div className="flex items-center gap-1 text-sm font-medium text-foreground/70 group-hover:text-primary transition-colors">
-                    Get started <ArrowRight className="h-3.5 w-3.5" />
                   </div>
                 </div>
               </SpotlightCard>

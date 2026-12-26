@@ -739,9 +739,6 @@ export function LandingPage() {
                       <p className="text-sm font-bold text-foreground group-hover:text-violet-300 transition-colors mb-1">{r.title}</p>
                       <p className="text-xs text-muted-foreground leading-relaxed">{r.desc}</p>
                     </div>
-                    <div className="flex items-center gap-1 text-xs font-semibold text-muted-foreground group-hover:text-violet-400 transition-colors">
-                      Get started <ArrowRight className="h-3.5 w-3.5" />
-                    </div>
                   </div>
                 </Link>
               </motion.div>

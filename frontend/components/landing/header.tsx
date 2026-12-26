@@ -78,19 +78,11 @@ export function Header() {
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
           )}
-          {dashboardHref ? (
+          {dashboardHref && (
             <Link href={dashboardHref}>
               <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                 <Button size="sm" className="bg-violet-600 hover:bg-violet-500 text-white border-0 shadow-lg shadow-violet-500/25 gap-2">
                   <LayoutDashboard className="h-4 w-4" /> Go to Dashboard
-                </Button>
-              </motion.div>
-            </Link>
-          ) : (
-            <Link href="/student/dashboard">
-              <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-                <Button size="sm" className="bg-violet-600 hover:bg-violet-500 text-white border-0 shadow-lg shadow-violet-500/25">
-                  Get Started
                 </Button>
               </motion.div>
             </Link>
@@ -131,19 +123,15 @@ export function Header() {
                 {item.label}
               </Link>
             ))}
-            <div className="flex gap-2 pt-3 border-t border-white/8">
-              {dashboardHref ? (
+            {dashboardHref && (
+              <div className="flex gap-2 pt-3 border-t border-white/8">
                 <Link href={dashboardHref} className="flex-1">
                   <Button className="w-full bg-violet-600 hover:bg-violet-500 text-white border-0 gap-2">
                     <LayoutDashboard className="h-4 w-4" /> Dashboard
                   </Button>
                 </Link>
-              ) : (
-                <Link href="/student/dashboard" className="flex-1">
-                  <Button className="w-full bg-violet-600 hover:bg-violet-500 text-white border-0">Get Started</Button>
-                </Link>
-              )}
-            </div>
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
