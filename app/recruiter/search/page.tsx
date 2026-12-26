@@ -1,5 +1,5 @@
-import { DashboardHeader } from "@/components/dashboard/header"
-import { TalentSearch } from "@/components/recruiter/talent-search"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { TalentSearch } from "@/frontend/components/recruiter/talent-search"
 import { Suspense } from "react"
 import Loading from "./loading"
 

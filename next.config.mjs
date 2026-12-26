@@ -69,6 +69,17 @@ const nextConfig = {
         ? `https://${process.env.VERCEL_URL}`
         : "http://localhost:3000"),
   },
+  async rewrites() {
+    const backendUrl = process.env.BACKEND_URL
+    if (!backendUrl) return []
+    const base = backendUrl.replace(/\/+$/, "")
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${base}/api/:path*`,
+      },
+    ]
+  },
   async headers() {
     return [
       {

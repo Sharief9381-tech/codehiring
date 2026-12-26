@@ -6,7 +6,7 @@ import {
   fetchCodeforcesStats,
   fetchHackerRankStats,
   fetchHackerEarthStats,
-} from "@/lib/platforms"
+} from "@/backend/lib/platforms"
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)

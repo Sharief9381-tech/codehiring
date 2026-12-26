@@ -4,8 +4,8 @@
  * Checks student answer. Returns correct/incorrect + explanation either way.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getDatabase } from "@/backend/lib/database"
 
 export async function POST(
   request: Request,

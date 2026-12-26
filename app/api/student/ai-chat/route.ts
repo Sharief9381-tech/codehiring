@@ -4,9 +4,9 @@
  * Maintains conversation context via messages array sent from client.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { rateLimit, getIP } from "@/lib/rate-limit"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { rateLimit, getIP } from "@/backend/lib/rate-limit"
 
 function buildStudentContext(student: any): string {
   const lp: Record<string, any> = student.linkedPlatforms || {}

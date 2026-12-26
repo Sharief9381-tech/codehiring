@@ -4,9 +4,9 @@
  * AI order: Gemini 2.0 Flash → OpenAI gpt-4o-mini → Groq qwen3.6-27b
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { rateLimit, getIP } from "@/lib/rate-limit"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { rateLimit, getIP } from "@/backend/lib/rate-limit"
 
 const GROQ_URL   = "https://api.groq.com/openai/v1/chat/completions"
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions"
@@ -147,7 +147,7 @@ export async function GET(req: Request) {
     if (!student) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
     // -- Check cache (24h TTL) — avoids burning AI quota on repeat visits -----
-    const { getDatabase } = await import("@/lib/database")
+    const { getDatabase } = await import("@/backend/lib/database")
     const db = await getDatabase()
     const userId = user._id?.toString() ?? ""
     const cacheAge = 24 * 60 * 60 * 1000 // 24 hours

@@ -25,7 +25,7 @@
  */
 
 import { NextResponse } from "next/server"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 
 export const revalidate = 3600  // ISR: re-generate every hour
 

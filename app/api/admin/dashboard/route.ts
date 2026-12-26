@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
-import { getCurrentUser } from "@/lib/auth"
-import { Analytics } from "@/lib/analytics"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { Analytics } from "@/backend/lib/analytics"
 
 export async function GET() {
   // Admin-only

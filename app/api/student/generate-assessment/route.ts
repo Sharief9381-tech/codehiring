@@ -18,11 +18,11 @@
  */
 
 import { NextResponse }              from "next/server"
-import { ALL_COMPANIES }             from "@/lib/companies-data"
-import { getCompanyPatternSections } from "@/lib/rag/pattern-search"
-import { getStaticQuestions, isStaticSection } from "@/lib/question-gen/static-service"
-import { getCodingProblems }         from "@/lib/question-gen/coding-static-service"
-import { getCompanyQuestions, hasCompanyQuestions } from "@/lib/company-question-bank"
+import { ALL_COMPANIES }             from "@/backend/lib/companies-data"
+import { getCompanyPatternSections } from "@/backend/lib/rag/pattern-search"
+import { getStaticQuestions, isStaticSection } from "@/backend/lib/question-gen/static-service"
+import { getCodingProblems }         from "@/backend/lib/question-gen/coding-static-service"
+import { getCompanyQuestions, hasCompanyQuestions } from "@/backend/lib/company-question-bank"
 
 // ── Exact test formats per company (sections + question counts) ───────────────
 // Based on real exam patterns from FALLBACK_PATTERNS in company-pattern.ts

@@ -7,8 +7,8 @@
  * DELETE /api/student/discussions/[id]?replyId=     - delete reply (author only)
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DiscussionModel } from "@/lib/models/discussion"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { DiscussionModel } from "@/backend/lib/models/discussion"
 
 export async function GET(
   _request: Request,

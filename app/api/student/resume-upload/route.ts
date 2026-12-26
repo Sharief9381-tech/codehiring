@@ -11,9 +11,9 @@
  * Also maintains `resumeFiles` array for history / limit tracking.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { getDatabase } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { getDatabase } from "@/backend/lib/database"
 
 const ALLOWED_EXTS = ["pdf", "doc", "docx", "txt"]
 const MIME: Record<string, string> = {

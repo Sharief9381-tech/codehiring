@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
 
 export async function POST(request: Request) {
   try {
@@ -38,7 +38,7 @@ export async function DELETE(request: Request) {
     if (!platform) return NextResponse.json({ error: "Platform is required" }, { status: 400 })
 
     const userId = user._id as string
-    const { getDatabase } = await import("@/lib/database")
+    const { getDatabase } = await import("@/backend/lib/database")
     const { ObjectId } = await import("mongodb")
     const db = await getDatabase()
     await db.collection("users").updateOne(

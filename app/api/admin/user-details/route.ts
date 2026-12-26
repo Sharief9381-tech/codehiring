@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
-import { getCurrentUser } from "@/lib/auth"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
 
 export async function GET(request: Request) {
   // Admin-only
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
 
     // If not found in database, try fallback auth
     if (!user) {
-      const { findUserByEmail } = await import("@/lib/auth-fallback")
+      const { findUserByEmail } = await import("@/backend/lib/auth-fallback")
       user = await findUserByEmail(email)
     }
 

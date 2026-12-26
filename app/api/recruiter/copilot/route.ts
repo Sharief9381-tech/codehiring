@@ -4,11 +4,11 @@
  * and generates a Candidate Strength Report for each.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { isDatabaseAvailable } from "@/lib/database"
-import { groqChat, isGroqAvailable } from "@/lib/groq"
-import { computeMatchScore } from "@/lib/services/job-matcher"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { groqChat, isGroqAvailable } from "@/backend/lib/groq"
+import { computeMatchScore } from "@/backend/lib/services/job-matcher"
 
 function getStudentStats(student: any) {
   let totalProblems = 0, highestRating = 0, githubContributions = 0, contests = 0

@@ -25,8 +25,8 @@ import {
   WIPRO_QUANT, COGNIZANT_QUANT,
   AMAZON_CODING, GOOGLE_CODING,
   type PYQ,
-} from "@/lib/question-bank"
-import { upsertPYQsBulk, countPYQs } from "@/lib/rag/vector-store"
+} from "@/backend/lib/question-bank"
+import { upsertPYQsBulk, countPYQs } from "@/backend/lib/rag/vector-store"
 
 // All PYQs across all companies
 const ALL_PYQS: PYQ[] = [

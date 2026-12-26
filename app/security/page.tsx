@@ -1,8 +1,8 @@
 import Link from "next/link"
 import Image from "next/image"
 import { ShieldCheck, Lock, KeyRound, Server, Eye, AlertTriangle } from "lucide-react"
-import { SpotlightCard } from "@/components/landing/spotlight-card"
-import { BackButton } from "@/components/layout/back-button"
+import { SpotlightCard } from "@/frontend/components/landing/spotlight-card"
+import { BackButton } from "@/frontend/components/layout/back-button"
 
 export const metadata = {
   title: "Security - CodeHiring",

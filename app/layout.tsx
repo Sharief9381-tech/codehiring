@@ -2,9 +2,9 @@ import React from "react"
 import type { Metadata } from "next"
 import { Barlow, Barlow_Condensed } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
-import { ThemeProvider } from "@/components/theme-provider"
-import { Toaster } from "@/components/ui/sonner"
-import { AnalyticsProvider } from "@/components/analytics/analytics-provider"
+import { ThemeProvider } from "@/frontend/components/theme-provider"
+import { Toaster } from "@/frontend/components/ui/sonner"
+import { AnalyticsProvider } from "@/frontend/components/analytics/analytics-provider"
 import "./globals.css"
 
 const barlowCondensed = Barlow_Condensed({

@@ -4,9 +4,9 @@
  * PATCH - update interview result/feedback
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DriveModel } from "@/lib/models/drive"
-import { isDatabaseAvailable, getDatabase } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { isDatabaseAvailable, getDatabase } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
 
 const COLLECTION = "interviews"

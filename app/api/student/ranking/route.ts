@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
 
 // Explicit alias map for known variants
 const COLLEGE_CODE_ALIASES: Record<string, string> = {

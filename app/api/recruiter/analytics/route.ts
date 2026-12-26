@@ -3,10 +3,10 @@
  * Returns real analytics data for the recruiter.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { isDatabaseAvailable } from "@/lib/database"
-import { JobModel } from "@/lib/models/job"
-import { ShortlistModel } from "@/lib/models/shortlist"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { JobModel } from "@/backend/lib/models/job"
+import { ShortlistModel } from "@/backend/lib/models/shortlist"
 
 export async function GET() {
   try {

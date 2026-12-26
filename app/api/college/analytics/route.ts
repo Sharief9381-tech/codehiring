@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { AnalyticsService } from "@/lib/services/analytics"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { AnalyticsService } from "@/backend/lib/services/analytics"
 
 export async function GET() {
   try {

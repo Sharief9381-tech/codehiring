@@ -10,12 +10,12 @@ import {
   TrendingUp, ExternalLink, ArrowUpRight,
   Info, Code2, Plus,
 } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/frontend/components/ui/button"
 import { toast } from "sonner"
-import { ProfileForm } from "@/components/student/profile-form"
-import { ActivityHeatmap } from "@/components/student/activity-heatmap"
+import { ProfileForm } from "@/frontend/components/student/profile-form"
+import { ActivityHeatmap } from "@/frontend/components/student/activity-heatmap"
 import { useRouter } from "next/navigation"
-import { computeCodeHiringScore } from "@/lib/score"
+import { computeCodeHiringScore } from "@/shared/score"
 
 // --- helpers -----------------------------------------------------------------
 const ini = (n: string) =>

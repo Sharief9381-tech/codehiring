@@ -6,7 +6,7 @@ import {
   Search, Code2, Filter, ChevronRight,
   Zap, BookOpen, SlidersHorizontal, X, Trophy, Bookmark, BookmarkCheck,
 } from "lucide-react"
-import { TOPIC_QUESTIONS } from "@/lib/topic-questions"
+import { TOPIC_QUESTIONS } from "@/backend/lib/topic-questions"
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

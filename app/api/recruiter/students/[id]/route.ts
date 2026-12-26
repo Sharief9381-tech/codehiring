@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { isDatabaseAvailable } from "@/lib/database"
-import { UserModel } from "@/lib/models/user"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { UserModel } from "@/backend/lib/models/user"
 
 export async function GET(
   _request: Request,

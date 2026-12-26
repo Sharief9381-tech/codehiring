@@ -10,9 +10,9 @@
  */
 
 import { NextResponse } from "next/server"
-import { upsertPatternDocsBulk } from "@/lib/rag/pattern-search"
-import { ALL_COMPANIES } from "@/lib/companies-data"
-import { getCompanyPattern } from "@/lib/rag/company-pattern"
+import { upsertPatternDocsBulk } from "@/backend/lib/rag/pattern-search"
+import { ALL_COMPANIES } from "@/backend/lib/companies-data"
+import { getCompanyPattern } from "@/backend/lib/rag/company-pattern"
 
 const ADMIN_SECRET = process.env.ADMIN_SECRET ?? "codetrack_super_secret_key_2024_replace_in_production"
 

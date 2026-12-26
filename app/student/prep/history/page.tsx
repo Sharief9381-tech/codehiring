@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Trophy } from "lucide-react"
-import { AssessmentHistoryPage } from "@/components/student/assessment-history"
+import { AssessmentHistoryPage } from "@/frontend/components/student/assessment-history"
 
 export default function PrepHistoryPage() {
   const router = useRouter()

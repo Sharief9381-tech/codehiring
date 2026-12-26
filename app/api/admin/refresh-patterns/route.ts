@@ -8,10 +8,10 @@
  * GET  /api/admin/refresh-patterns?company=tcs  — view cached pattern
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { ALL_COMPANIES } from "@/lib/companies-data"
-import { getCompanyPattern, seedAllCompanyPatterns } from "@/lib/rag/company-pattern"
-import { getDatabase } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { ALL_COMPANIES } from "@/backend/lib/companies-data"
+import { getCompanyPattern, seedAllCompanyPatterns } from "@/backend/lib/rag/company-pattern"
+import { getDatabase } from "@/backend/lib/database"
 
 function isAdmin(user: any) {
   return user?.role === "admin" || user?.email === "sharief9381@gmail.com"

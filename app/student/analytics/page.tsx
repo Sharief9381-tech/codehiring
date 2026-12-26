@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation"
-import { AnalyticsDashboard } from "@/components/student/analytics-dashboard"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { serializeUser } from "@/lib/serialize"
+import { AnalyticsDashboard } from "@/frontend/components/student/analytics-dashboard"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { serializeUser } from "@/backend/lib/serialize"
 
 export const dynamic = 'force-dynamic'
 

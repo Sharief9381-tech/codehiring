@@ -1,5 +1,5 @@
-import { DashboardHeader } from "@/components/dashboard/header"
-import { AnalyticsDashboard } from "@/components/analytics/analytics-dashboard"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { AnalyticsDashboard } from "@/frontend/components/analytics/analytics-dashboard"
 
 export const dynamic = 'force-dynamic'
 

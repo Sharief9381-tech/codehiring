@@ -12,12 +12,12 @@
  */
 
 import { NextResponse } from "next/server"
-import { ALL_COMPANIES } from "@/lib/companies-data"
-import { getCompanyCodingProfile } from "@/lib/coding-model/company-profiles"
-import { buildModelPrompt, formatRAGExamples, selectBatchPatterns } from "@/lib/coding-model/generator"
-import { getProblemsForCompany, countProblemsForCompany, getCompanyProblemsCollection } from "@/lib/models/company-problem"
-import { SERVICE_PROBLEM_BANK } from "@/lib/service-company-problems"
-import { FINTECH_PROBLEM_BANK } from "@/lib/fintech-problem-bank"
+import { ALL_COMPANIES } from "@/backend/lib/companies-data"
+import { getCompanyCodingProfile } from "@/backend/lib/coding-model/company-profiles"
+import { buildModelPrompt, formatRAGExamples, selectBatchPatterns } from "@/backend/lib/coding-model/generator"
+import { getProblemsForCompany, countProblemsForCompany, getCompanyProblemsCollection } from "@/backend/lib/models/company-problem"
+import { SERVICE_PROBLEM_BANK } from "@/backend/lib/service-company-problems"
+import { FINTECH_PROBLEM_BANK } from "@/backend/lib/fintech-problem-bank"
 
 const GROQ_API   = "https://api.groq.com/openai/v1/chat/completions"
 const OPENAI_API = "https://api.openai.com/v1/chat/completions"

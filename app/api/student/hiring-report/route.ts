@@ -3,8 +3,8 @@
  * Generates a full Company Hiring Simulation & Recruitment Report via Groq AI.
  */
 import { NextResponse } from "next/server"
-import { ALL_COMPANIES } from "@/lib/companies-data"
-import { COMPANY_ASSESSMENT_PATTERNS } from "@/lib/company-assessment-patterns"
+import { ALL_COMPANIES } from "@/backend/lib/companies-data"
+import { COMPANY_ASSESSMENT_PATTERNS } from "@/backend/lib/company-assessment-patterns"
 
 const GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
 

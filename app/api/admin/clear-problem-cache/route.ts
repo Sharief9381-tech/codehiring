@@ -4,8 +4,8 @@
  * XP, badges, streaks, completed problems — all untouched.
  */
 import { NextResponse } from "next/server"
-import { getDatabase } from "@/lib/database"
-import { getCurrentUser } from "@/lib/auth"
+import { getDatabase } from "@/backend/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
 
 export async function POST() {
   const user = await getCurrentUser()

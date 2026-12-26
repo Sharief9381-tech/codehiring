@@ -1,4 +1,4 @@
-import { Announcements } from "@/components/college/announcements"
+import { Announcements } from "@/frontend/components/college/announcements"
 
 export const dynamic = "force-dynamic"
 

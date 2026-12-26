@@ -3,9 +3,9 @@
  * POST /api/student/first-year-progress  - update progress (complete milestone, update streak, award badge)
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase } from "@/lib/database"
-import { TOPIC_QUESTIONS } from "@/lib/topic-questions"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getDatabase } from "@/backend/lib/database"
+import { TOPIC_QUESTIONS } from "@/backend/lib/topic-questions"
 
 const COLLECTION = "first_year_progress"
 

@@ -7,7 +7,7 @@
  * Does NOT save anything to the user record.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
+import { getCurrentUser } from "@/backend/lib/auth"
 
 const ALLOWED_EXTS = ["pdf", "doc", "docx", "txt"]
 const MAX_BYTES    = 5 * 1024 * 1024

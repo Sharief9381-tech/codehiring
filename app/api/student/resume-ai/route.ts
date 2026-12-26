@@ -9,8 +9,8 @@
  * - Rewritten bullet suggestions
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
 
 const GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
 

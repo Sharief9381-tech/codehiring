@@ -3,10 +3,10 @@
  * Triggers Step 7: AI-powered evaluation
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { AssessmentModel, AssessmentAttempt } from "@/lib/models/assessment"
-import { DriveModel } from "@/lib/models/drive"
-import { isDatabaseAvailable } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { AssessmentModel, AssessmentAttempt } from "@/backend/lib/models/assessment"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {

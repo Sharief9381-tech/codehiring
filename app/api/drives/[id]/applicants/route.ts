@@ -6,10 +6,10 @@
  * Flow B (recruiter drive): Company views shortlisted candidates after AI assessment
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DriveModel } from "@/lib/models/drive"
-import { AssessmentModel } from "@/lib/models/assessment"
-import { isDatabaseAvailable } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { AssessmentModel } from "@/backend/lib/models/assessment"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {

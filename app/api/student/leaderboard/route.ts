@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { UserModel } from "@/lib/models/user"
-import { isDatabaseAvailable } from "@/lib/database"
+import { UserModel } from "@/backend/lib/models/user"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 /**
  * Normalize college codes so variants of the same institution are grouped together.

@@ -3,9 +3,9 @@
  * Advances status from pending_review -> verified or cancelled
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DriveModel } from "@/lib/models/drive"
-import { isDatabaseAvailable } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {

@@ -6,8 +6,8 @@
  * POST ?action=refresh  - force regeneration
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getDatabase } from "@/backend/lib/database"
 
 const COLLECTION = "debug_challenges"
 

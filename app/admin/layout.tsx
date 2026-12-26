@@ -1,6 +1,6 @@
 import React from "react"
 import { redirect } from "next/navigation"
-import { getCurrentUser } from "@/lib/auth"
+import { getCurrentUser } from "@/backend/lib/auth"
 
 export const dynamic = "force-dynamic"
 

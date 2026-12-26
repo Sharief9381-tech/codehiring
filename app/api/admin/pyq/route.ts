@@ -6,8 +6,8 @@
  * DELETE /api/admin/pyq?id=xxx — delete a PYQ
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getPYQCollection, type PYQDoc } from "@/lib/models/pyq"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getPYQCollection, type PYQDoc } from "@/backend/lib/models/pyq"
 import { ObjectId } from "mongodb"
 
 function isAdmin(user: any) {
@@ -86,7 +86,7 @@ export async function POST(req: Request) {
   // Try to seed into RAG if OpenAI key is available
   if (process.env.OPENAI_API_KEY) {
     try {
-      const { upsertPYQ } = await import("@/lib/rag/vector-store")
+      const { upsertPYQ } = await import("@/backend/lib/rag/vector-store")
       await upsertPYQ({ company, section, topic: doc.topic, difficulty: doc.difficulty, year: doc.year, question, options, correct: doc.correct, explanation: doc.explanation })
       await col.updateOne({ _id: result.insertedId }, { $set: { ragSeeded: true } })
     } catch (e) {
@@ -118,7 +118,7 @@ export async function PUT(req: Request) {
       try {
         const doc = await col.findOne({ _id })
         if (doc) {
-          const { upsertPYQ } = await import("@/lib/rag/vector-store")
+          const { upsertPYQ } = await import("@/backend/lib/rag/vector-store")
           await upsertPYQ({ company: doc.company, section: doc.section, topic: doc.topic, difficulty: doc.difficulty, year: doc.year, question: doc.question, options: doc.options, correct: doc.correct, explanation: doc.explanation })
           await col.updateOne({ _id }, { $set: { ragSeeded: true } })
         }

@@ -3,10 +3,10 @@
  * Sends an email verification link to the logged-in user.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { isDatabaseAvailable } from "@/lib/database"
-import { generateToken } from "@/lib/auth"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { generateToken } from "@/backend/lib/auth"
 
 export async function POST() {
   try {

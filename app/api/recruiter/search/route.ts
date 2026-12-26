@@ -14,12 +14,12 @@
  *   jobId       - compute match score against this specific job
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { isDatabaseAvailable } from "@/lib/database"
-import { UserModel } from "@/lib/models/user"
-import { JobModel } from "@/lib/models/job"
-import { computeMatchScore } from "@/lib/services/job-matcher"
-import { aggregateStudentStats } from "@/lib/services/stats-aggregator"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { UserModel } from "@/backend/lib/models/user"
+import { JobModel } from "@/backend/lib/models/job"
+import { computeMatchScore } from "@/backend/lib/services/job-matcher"
+import { aggregateStudentStats } from "@/backend/lib/services/stats-aggregator"
 
 export async function GET(request: Request) {
   try {

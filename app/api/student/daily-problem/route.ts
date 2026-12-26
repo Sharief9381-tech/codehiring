@@ -5,7 +5,7 @@
  * Cached in DB by date so all users get the same problem and API is called once/day.
  */
 import { NextResponse } from "next/server"
-import { getDatabase } from "@/lib/database"
+import { getDatabase } from "@/backend/lib/database"
 
 // Difficulty progression: first 90 days Basic, next 120 Intermediate, rest Advanced
 function getDifficulty(dayOfYear: number): { level: string; color: string } {

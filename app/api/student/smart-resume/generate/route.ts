@@ -4,9 +4,9 @@
  * No file upload needed - uses verified coding stats directly.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { groqChat, isGroqAvailable } from "@/lib/groq"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { groqChat, isGroqAvailable } from "@/backend/lib/groq"
 
 export async function POST(req: Request) {
   try {

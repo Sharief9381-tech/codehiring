@@ -3,8 +3,8 @@
  * POST /api/student/discussions        - create a new post
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DiscussionModel, DiscussionTag } from "@/lib/models/discussion"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { DiscussionModel, DiscussionTag } from "@/backend/lib/models/discussion"
 
 export async function GET(request: Request) {
   try {

@@ -4,8 +4,8 @@
  * PATCH /api/admin/feedback?id=&status= - approve or reject
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { FeedbackModel } from "@/lib/models/feedback"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { FeedbackModel } from "@/backend/lib/models/feedback"
 
 async function requireAdmin() {
   const user = await getCurrentUser()

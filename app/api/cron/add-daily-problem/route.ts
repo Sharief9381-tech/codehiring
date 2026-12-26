@@ -10,7 +10,7 @@
  */
 
 import { NextResponse } from "next/server"
-import { getDatabase } from "@/lib/database"
+import { getDatabase } from "@/backend/lib/database"
 
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
 

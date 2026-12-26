@@ -3,8 +3,8 @@
  * POST /api/student/assessment-history  - save a new attempt
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getDatabase } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
 
 export async function GET() {

@@ -1,7 +1,7 @@
-import { getCurrentUser } from "@/lib/auth"
-import { serializeUser } from "@/lib/serialize"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { serializeUser } from "@/backend/lib/serialize"
 import { redirect } from "next/navigation"
-import { AdminShell } from "@/components/admin/admin-shell"
+import { AdminShell } from "@/frontend/components/admin/admin-shell"
 
 export const dynamic = "force-dynamic"
 

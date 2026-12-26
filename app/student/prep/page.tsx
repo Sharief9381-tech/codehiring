@@ -10,18 +10,18 @@ import {
   FileText, Cpu, Users, Award, ChevronDown, ChevronUp, Flag,
   ExternalLink, Sparkles, MessageCircle,
 } from "lucide-react"
-import { HiringReport } from "@/components/student/hiring-report"
-import { ProctoredShell, type ViolationLog } from "@/components/student/proctor"
-import { AssessmentLeaderboard } from "@/components/student/assessment-history"
-import { ALL_COMPANIES } from "@/lib/companies-data"
-import { SmartResume } from "@/components/student/smart-resume"
-import { VoiceCoach } from "@/components/student/voice-coach"
-import { CommunicationVoiceModel } from "@/components/student/communication-voice-model"
-import { VoiceConversation } from "@/components/student/voice-conversation"
+import { HiringReport } from "@/frontend/components/student/hiring-report"
+import { ProctoredShell, type ViolationLog } from "@/frontend/components/student/proctor"
+import { AssessmentLeaderboard } from "@/frontend/components/student/assessment-history"
+import { ALL_COMPANIES } from "@/backend/lib/companies-data"
+import { SmartResume } from "@/frontend/components/student/smart-resume"
+import { VoiceCoach } from "@/frontend/components/student/voice-coach"
+import { CommunicationVoiceModel } from "@/frontend/components/student/communication-voice-model"
+import { VoiceConversation } from "@/frontend/components/student/voice-conversation"
 
 // Full problem editor — loaded dynamically to avoid SSR issues
 const ProblemEditor = dynamic(
-  () => import("@/components/student/problem-editor"),
+  () => import("@/frontend/components/student/problem-editor"),
   { ssr: false, loading: () => (
     <div className="h-screen flex items-center justify-center" style={{ background: "#0d1117", color: "#8b949e", fontSize: 14 }}>
       Loading editor...
@@ -1458,8 +1458,8 @@ function TopicPractice({ pathId, topic, onBack, aptDifficulty = "Medium+Hard" }:
 
     // ── Full Aptitude Mock: 60Q from all 3 banks (25 Quant + 20 Logic + 15 Verbal) ──
     if (topic.id === "mock-aptitude") {
-      const { QUANTITATIVE_BANK, LOGICAL_REASONING_BANK } = await import("@/lib/quantitative-reasoning")
-      const { COMMUNICATION_BANK } = await import("@/lib/communication-bank")
+      const { QUANTITATIVE_BANK, LOGICAL_REASONING_BANK } = await import("@/backend/lib/quantitative-reasoning")
+      const { COMMUNICATION_BANK } = await import("@/backend/lib/communication-bank")
 
       const pickFromBank = (bank: any[], perTopic: number, topics: string[]) => {
         const picked: any[] = []

@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation"
-import { DashboardHeader } from "@/components/dashboard/header"
-import { DashboardClient } from "@/components/student/dashboard-client"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { serializeUser } from "@/lib/serialize"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { DashboardClient } from "@/frontend/components/student/dashboard-client"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { serializeUser } from "@/backend/lib/serialize"
 
 export const dynamic = 'force-dynamic'
 

@@ -4,8 +4,8 @@
  * Clears XP, streak, badges, challenges, milestones - fresh start.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getDatabase } from "@/backend/lib/database"
 
 export async function POST() {
   try {

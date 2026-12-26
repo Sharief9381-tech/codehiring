@@ -6,11 +6,11 @@
  * Sorted by match score descending.
  */
 import { NextResponse } from "next/server"
-import { JobModel } from "@/lib/models/job"
-import { matchJobsToStudent } from "@/lib/services/job-matcher"
-import { isDatabaseAvailable } from "@/lib/database"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
+import { JobModel } from "@/backend/lib/models/job"
+import { matchJobsToStudent } from "@/backend/lib/services/job-matcher"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
 
 function getStudentStats(student: any) {
   let totalProblems = 0, rating = 0

@@ -5,8 +5,8 @@
  */
 
 import { NextResponse } from "next/server"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
-import { normalizeCode } from "@/lib/colleges"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { normalizeCode } from "@/backend/lib/colleges"
 
 export const dynamic = "force-dynamic"
 

@@ -3,8 +3,8 @@
  * Enhances a single work experience description using AI.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { groqChat, isGroqAvailable } from "@/lib/groq"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { groqChat, isGroqAvailable } from "@/backend/lib/groq"
 
 export async function POST(req: Request) {
   try {

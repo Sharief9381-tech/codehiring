@@ -12,8 +12,8 @@
  */
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
-import { rateLimit, getIP } from "@/lib/rate-limit"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { rateLimit, getIP } from "@/backend/lib/rate-limit"
 
 const MAX_ATTEMPTS = 5
 

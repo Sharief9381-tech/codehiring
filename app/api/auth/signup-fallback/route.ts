@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { createStudent, createCollege, createRecruiter, createSession, findUserByEmail } from "@/lib/auth-fallback"
-import type { UserRole } from "@/lib/types"
+import { createStudent, createCollege, createRecruiter, createSession, findUserByEmail } from "@/backend/lib/auth-fallback"
+import type { UserRole } from "@/shared/types"
 import { cookies } from "next/headers"
 
 export async function POST(request: Request) {

@@ -9,8 +9,8 @@
  * Falls back to raw text extraction if API key not set.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
 import pdf from "pdf-parse"
 import mammoth from "mammoth"
 // pdf-parse and mammoth are loaded dynamically to avoid build-time file-system errors

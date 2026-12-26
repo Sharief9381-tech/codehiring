@@ -12,8 +12,8 @@
  *   topic   — filter by topic (optional, only relevant after tagging)
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 
 const HF_DATASET = "suchandra17/preprocessed_aptitude"
 const HF_API     = "https://datasets-server.huggingface.co/rows"

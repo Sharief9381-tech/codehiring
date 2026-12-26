@@ -6,8 +6,8 @@
  * POST ?action=refresh - force regeneration
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getDatabase } from "@/backend/lib/database"
 
 const COLLECTION = "project_challenges"
 const CHALLENGES_PER_LEVEL = 6  // complete 6 -> advance to next tier

@@ -1,11 +1,11 @@
 import { redirect } from "next/navigation"
-import { DashboardHeader } from "@/components/dashboard/header"
-import { RecruiterStats } from "@/components/recruiter/recruiter-stats"
-import { RecommendedCandidates } from "@/components/recruiter/recommended-candidates"
-import { RecentShortlists } from "@/components/recruiter/recent-shortlists"
-import { HiringPipeline } from "@/components/recruiter/hiring-pipeline"
-import { RecruiterCopilot } from "@/components/recruiter/recruiter-copilot"
-import { getCurrentUser } from "@/lib/auth"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { RecruiterStats } from "@/frontend/components/recruiter/recruiter-stats"
+import { RecommendedCandidates } from "@/frontend/components/recruiter/recommended-candidates"
+import { RecentShortlists } from "@/frontend/components/recruiter/recent-shortlists"
+import { HiringPipeline } from "@/frontend/components/recruiter/hiring-pipeline"
+import { RecruiterCopilot } from "@/frontend/components/recruiter/recruiter-copilot"
+import { getCurrentUser } from "@/backend/lib/auth"
 
 export const dynamic = 'force-dynamic'
 

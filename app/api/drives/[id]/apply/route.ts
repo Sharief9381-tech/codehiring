@@ -2,10 +2,10 @@
  * POST /api/drives/[id]/apply - Step 5: Candidate applies to drive
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DriveModel } from "@/lib/models/drive"
-import { UserModel } from "@/lib/models/user"
-import { isDatabaseAvailable } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { UserModel } from "@/backend/lib/models/user"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 function getStats(student: any) {
   let totalProblems = 0, highestRating = 0

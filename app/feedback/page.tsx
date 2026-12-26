@@ -3,8 +3,8 @@
 import { useState } from "react"
 import Link from "next/link"
 import Image from "next/image"
-import { FeedbackForm } from "@/components/feedback/feedback-form"
-import { BackButton } from "@/components/layout/back-button"
+import { FeedbackForm } from "@/frontend/components/feedback/feedback-form"
+import { BackButton } from "@/frontend/components/layout/back-button"
 
 export default function FeedbackPage() {
   const [done, setDone] = useState(false)

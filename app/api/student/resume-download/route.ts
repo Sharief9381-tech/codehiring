@@ -3,8 +3,8 @@
  * Streams the stored base64 resume back as a downloadable file.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
 
 export async function GET() {
   try {

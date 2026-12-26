@@ -6,12 +6,12 @@
  * Always computes the score from the latest aggregated stats.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { isDatabaseAvailable } from "@/lib/database"
-import { UserModel } from "@/lib/models/user"
-import { JobModel } from "@/lib/models/job"
-import { aggregateStudentStats, computeLiveMatchScore } from "@/lib/services/stats-aggregator"
-import { PlatformSyncService } from "@/lib/services/platform-sync"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { UserModel } from "@/backend/lib/models/user"
+import { JobModel } from "@/backend/lib/models/job"
+import { aggregateStudentStats, computeLiveMatchScore } from "@/backend/lib/services/stats-aggregator"
+import { PlatformSyncService } from "@/backend/lib/services/platform-sync"
 
 const STALE_THRESHOLD_MS = 60 * 60 * 1000 // 1 hour
 

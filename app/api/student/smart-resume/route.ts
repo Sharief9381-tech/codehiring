@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { groqChat } from "@/lib/groq"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { groqChat } from "@/backend/lib/groq"
 
 // -- helpers -------------------------------------------------------------------
 

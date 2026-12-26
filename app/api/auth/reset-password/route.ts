@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { isDatabaseAvailable } from "@/lib/database"
-import { hashPassword, findUserByResetToken, updateUser } from "@/lib/auth"
-import { rateLimit, getIP } from "@/lib/rate-limit"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { hashPassword, findUserByResetToken, updateUser } from "@/backend/lib/auth"
+import { rateLimit, getIP } from "@/backend/lib/rate-limit"
 
 const ResetSchema = z.object({
   token:    z.string().min(1, "Token is required"),
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     }
 
     // Fallback path — DB unavailable
-    const { findUserByResetToken: fbFind, updateUser: fbUpdate } = await import("@/lib/auth-fallback")
+    const { findUserByResetToken: fbFind, updateUser: fbUpdate } = await import("@/backend/lib/auth-fallback")
     const fbUser = await fbFind(token)
     if (!fbUser) {
       return NextResponse.json(

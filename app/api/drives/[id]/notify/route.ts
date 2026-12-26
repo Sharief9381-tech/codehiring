@@ -3,9 +3,9 @@
  * Finds eligible students and sends them notifications
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DriveModel } from "@/lib/models/drive"
-import { isDatabaseAvailable, getDatabase } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { isDatabaseAvailable, getDatabase } from "@/backend/lib/database"
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {

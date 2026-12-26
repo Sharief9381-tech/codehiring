@@ -5,9 +5,9 @@
  */
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
-import { sendEmail, otpEmailHtml } from "@/lib/email"
-import { rateLimit, getIP } from "@/lib/rate-limit"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { sendEmail, otpEmailHtml } from "@/backend/lib/email"
+import { rateLimit, getIP } from "@/backend/lib/rate-limit"
 
 const SendOtpSchema = z.object({
   email:   z.string().email("Valid email is required"),

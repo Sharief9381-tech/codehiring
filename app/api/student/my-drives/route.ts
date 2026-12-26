@@ -2,8 +2,8 @@
  * GET /api/student/my-drives - student's application status across all drives
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { isDatabaseAvailable, getDatabase } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { isDatabaseAvailable, getDatabase } from "@/backend/lib/database"
 
 export async function GET() {
   try {

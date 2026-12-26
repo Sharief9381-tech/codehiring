@@ -1,4 +1,4 @@
-import { PlacementDrives } from "@/components/college/placement-drives"
+import { PlacementDrives } from "@/frontend/components/college/placement-drives"
 
 export const dynamic = "force-dynamic"
 

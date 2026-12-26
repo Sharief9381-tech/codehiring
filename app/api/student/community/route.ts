@@ -4,7 +4,7 @@
  * Falls back to defaults if DB is unavailable.
  */
 import { NextResponse } from "next/server"
-import { SiteConfigModel } from "@/lib/models/site-config"
+import { SiteConfigModel } from "@/backend/lib/models/site-config"
 
 export async function GET() {
   try {

@@ -4,9 +4,9 @@
  * Goes into MongoDB as "pending" for admin approval.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getPYQCollection } from "@/lib/models/pyq"
-import { ALL_COMPANIES } from "@/lib/companies-data"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getPYQCollection } from "@/backend/lib/models/pyq"
+import { ALL_COMPANIES } from "@/backend/lib/companies-data"
 
 export async function POST(req: Request) {
   try {

@@ -4,9 +4,9 @@
  * POST /api/recruiter/jobs  - create a new job posting
  */
 import { NextResponse } from "next/server"
-import { JobModel } from "@/lib/models/job"
-import { isDatabaseAvailable } from "@/lib/database"
-import { getCurrentUser } from "@/lib/auth"
+import { JobModel } from "@/backend/lib/models/job"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
 
 export async function GET() {
   try {

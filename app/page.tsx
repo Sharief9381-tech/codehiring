@@ -1,6 +1,6 @@
-import { Header } from "@/components/landing/header"
-import { LandingPage } from "@/components/landing/landing-page"
-import { Footer } from "@/components/landing/footer"
+import { Header } from "@/frontend/components/landing/header"
+import { LandingPage } from "@/frontend/components/landing/landing-page"
+import { Footer } from "@/frontend/components/landing/footer"
 
 export default function Home() {
   return (

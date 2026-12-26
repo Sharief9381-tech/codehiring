@@ -4,9 +4,9 @@
  * GET - list drives (admin: all, recruiter: own, student: eligible)
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DriveModel } from "@/lib/models/drive"
-import { isDatabaseAvailable } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET(req: Request) {
   try {

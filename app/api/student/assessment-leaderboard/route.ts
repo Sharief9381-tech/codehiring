@@ -3,8 +3,8 @@
  * Returns top 20 scores for a company + current user's rank
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getDatabase } from "@/backend/lib/database"
 
 export async function GET(req: Request) {
   try {

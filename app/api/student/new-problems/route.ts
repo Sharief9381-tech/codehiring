@@ -6,7 +6,7 @@
  */
 
 import { NextResponse } from "next/server"
-import { getDatabase } from "@/lib/database"
+import { getDatabase } from "@/backend/lib/database"
 
 export async function GET() {
   try {

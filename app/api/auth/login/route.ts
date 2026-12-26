@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
 import { z } from "zod"
-import { isDatabaseAvailable } from "@/lib/database"
-import { Analytics, getVisitorInfo } from "@/lib/analytics"
-import { findUserByEmail, verifyPassword, createSession } from "@/lib/auth"
-import { rateLimit, getIP } from "@/lib/rate-limit"
-import type { UserRole } from "@/lib/types"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { Analytics, getVisitorInfo } from "@/backend/lib/analytics"
+import { findUserByEmail, verifyPassword, createSession } from "@/backend/lib/auth"
+import { rateLimit, getIP } from "@/backend/lib/rate-limit"
+import type { UserRole } from "@/shared/types"
 
 const LoginSchema = z.object({
   email:    z.string().email("Invalid email address"),
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
         findUserByEmail: fbFind,
         verifyPassword:  fbVerify,
         createSession:   fbSession,
-      } = await import("@/lib/auth-fallback")
+      } = await import("@/backend/lib/auth-fallback")
       const cookieStore = await cookies()
       const fbUser = await fbFind(email)
       if (!fbUser) return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })

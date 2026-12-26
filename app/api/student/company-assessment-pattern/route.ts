@@ -12,15 +12,15 @@
  */
 
 import { NextResponse } from "next/server"
-import { ALL_COMPANIES } from "@/lib/companies-data"
-import { getDatabase } from "@/lib/database"
+import { ALL_COMPANIES } from "@/backend/lib/companies-data"
+import { getDatabase } from "@/backend/lib/database"
 import {
   semanticPatternSearch,
   getCompanyPatternSections,
   upsertPatternDocsBulk,
   type PatternDoc,
-} from "@/lib/rag/pattern-search"
-import { getPatternForCompany } from "@/lib/company-assessment-patterns"
+} from "@/backend/lib/rag/pattern-search"
+import { getPatternForCompany } from "@/backend/lib/company-assessment-patterns"
 
 const CACHE_TTL      = 7 * 24 * 60 * 60 * 1000 // 7 days
 const CACHE_VERSION  = "v2"  // bump this to invalidate all cached patterns

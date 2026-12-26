@@ -4,9 +4,9 @@
  * Also recomputes rankings across all submissions
  */
 import { NextResponse } from "next/server"
-import { AssessmentModel } from "@/lib/models/assessment"
-import { DriveModel } from "@/lib/models/drive"
-import { isDatabaseAvailable } from "@/lib/database"
+import { AssessmentModel } from "@/backend/lib/models/assessment"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 async function aiEvaluateCode(code: string, question: any, groqKey: string): Promise<number> {
   try {

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { isDatabaseAvailable } from "@/lib/database"
-import { findUserByEmail, generateToken, updateUser } from "@/lib/auth"
-import { rateLimit, getIP } from "@/lib/rate-limit"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { findUserByEmail, generateToken, updateUser } from "@/backend/lib/auth"
+import { rateLimit, getIP } from "@/backend/lib/rate-limit"
 import nodemailer from "nodemailer"
 
 const ForgotSchema = z.object({

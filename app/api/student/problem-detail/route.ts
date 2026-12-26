@@ -9,10 +9,10 @@
  * (720 TOPIC_QUESTIONS) will always hit tier 1 or 2 — zero AI cost.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase } from "@/lib/database"
-import { TOPIC_QUESTIONS } from "@/lib/topic-questions"
-import { getProblem } from "@/lib/problem-bank"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getDatabase } from "@/backend/lib/database"
+import { TOPIC_QUESTIONS } from "@/backend/lib/topic-questions"
+import { getProblem } from "@/backend/lib/problem-bank"
 
 // Build a flat map of problemId -> { title, topic, difficulty }
 const PROBLEM_MAP: Record<string, { title: string; topic: string; difficulty: string }> = {}

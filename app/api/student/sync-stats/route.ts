@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { PlatformAggregator } from "@/lib/services/platform-aggregator"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { PlatformAggregator } from "@/backend/lib/services/platform-aggregator"
 
 export async function POST() {
   try {

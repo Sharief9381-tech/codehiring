@@ -1,8 +1,8 @@
 import Link from "next/link"
 import Image from "next/image"
 import { Mail, Twitter, Linkedin, Github, MessageSquare, Building2, GraduationCap, Briefcase } from "lucide-react"
-import { SpotlightCard } from "@/components/landing/spotlight-card"
-import { BackButton } from "@/components/layout/back-button"
+import { SpotlightCard } from "@/frontend/components/landing/spotlight-card"
+import { BackButton } from "@/frontend/components/layout/back-button"
 
 export const metadata = {
   title: "Contact - CodeHiring",

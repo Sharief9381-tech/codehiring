@@ -3,7 +3,7 @@
  * Evaluates student code using Mistral (primary) -> Groq -> OpenAI fallback chain.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
+import { getCurrentUser } from "@/backend/lib/auth"
 
 export async function POST(req: Request) {
   try {

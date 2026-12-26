@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation"
 import { Suspense, useEffect, useState } from "react"
 import { BookOpen, Code2, MessageCircle, ChevronRight, Zap, Target, Brain } from "lucide-react"
-import { TOPIC_QUESTIONS } from "@/lib/topic-questions"
+import { TOPIC_QUESTIONS } from "@/backend/lib/topic-questions"
 
 // Count unique problems from topic-questions (deduplicated by title)
 const seen = new Set<string>()

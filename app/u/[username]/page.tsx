@@ -1,15 +1,15 @@
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Badge } from "@/frontend/components/ui/badge"
+import { Button } from "@/frontend/components/ui/button"
 import {
   GitBranch, Trophy, Star, Code2,
   Globe, Briefcase, MapPin, Calendar,
   ExternalLink, CheckCircle2
 } from "lucide-react"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
-import { computeCodeHiringScore } from "@/lib/score"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { computeCodeHiringScore } from "@/shared/score"
 
 interface Props { params: Promise<{ username: string }> }
 

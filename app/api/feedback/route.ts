@@ -3,9 +3,9 @@
  * GET  /api/feedback  - returns approved general feedback for landing page testimonials
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { FeedbackModel } from "@/lib/models/feedback"
-import { isDatabaseAvailable } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { FeedbackModel } from "@/backend/lib/models/feedback"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export const revalidate = 60
 

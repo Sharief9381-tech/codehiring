@@ -10,7 +10,7 @@
  *   EXECUTOR_SECRET  — Bearer token (default: codehiring-executor-secret)
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
+import { getCurrentUser } from "@/backend/lib/auth"
 
 // ── Language time limits (ms) ─────────────────────────────────────────────────
 const LANG_TIMEOUT: Record<string, number> = {

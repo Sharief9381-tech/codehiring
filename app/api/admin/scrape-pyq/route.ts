@@ -4,9 +4,9 @@
  * Body: { company, section, count?, secret? }
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getPYQCollection } from "@/lib/models/pyq"
-import { ALL_COMPANIES } from "@/lib/companies-data"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getPYQCollection } from "@/backend/lib/models/pyq"
+import { ALL_COMPANIES } from "@/backend/lib/companies-data"
 
 const GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
 

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server"
-import { isDatabaseAvailable } from "@/lib/database"
-import { Analytics, getVisitorInfo } from "@/lib/analytics"
-import { rateLimit, getIP } from "@/lib/rate-limit"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { Analytics, getVisitorInfo } from "@/backend/lib/analytics"
+import { rateLimit, getIP } from "@/backend/lib/rate-limit"
 import { z } from "zod"
-import type { UserRole } from "@/lib/types"
+import type { UserRole } from "@/shared/types"
 
 const BaseSchema = z.object({
   email:    z.string().email("Invalid email address"),
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     }
 
     // Import database functions only when database is available
-    const { createStudent, createCollege, createRecruiter, createSession, findUserByEmail } = await import("@/lib/auth")
+    const { createStudent, createCollege, createRecruiter, createSession, findUserByEmail } = await import("@/backend/lib/auth")
     const { cookies } = await import("next/headers")
     const cookieStore = await cookies()
 
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     }
 
     // ── Require a verified OTP before creating the account ───────────────────
-    const { getDatabase } = await import("@/lib/database")
+    const { getDatabase } = await import("@/backend/lib/database")
     const db = await getDatabase()
     const otpRecord = await db.collection("email_otps").findOne({ email })
     if (!otpRecord?.verified) {
@@ -117,7 +117,7 @@ export async function POST(request: Request) {
         let resolvedCollegeName = additionalData.collegeName || rawCode
 
         if (rawCode) {
-          const { resolveCollegeCode, normalizeCode, invalidateCollegeCache } = await import("@/lib/colleges")
+          const { resolveCollegeCode, normalizeCode, invalidateCollegeCache } = await import("@/backend/lib/colleges")
           const doc = await resolveCollegeCode(rawCode)
 
           if (doc) {
@@ -126,7 +126,7 @@ export async function POST(request: Request) {
             resolvedCollegeName = doc.name
           } else {
             // Code not found — create a pending college document
-            const { getDatabase } = await import("@/lib/database")
+            const { getDatabase } = await import("@/backend/lib/database")
             const db2 = await getDatabase()
             const normalized = normalizeCode(rawCode)
 
@@ -184,7 +184,7 @@ export async function POST(request: Request) {
         // Auto-register college in users collection if not present (legacy behaviour)
         if (resolvedCode) {
           try {
-            const { getDatabase } = await import("@/lib/database")
+            const { getDatabase } = await import("@/backend/lib/database")
             const db = await getDatabase()
             const existingCollege = await db.collection("users").findOne({ role: "college", collegeCode: resolvedCode })
             if (!existingCollege) {
@@ -283,14 +283,14 @@ export async function POST(request: Request) {
     const redirectTo = `/${role}/dashboard`
 
     // Seed welcome notification (non-blocking)
-    import("@/lib/models/notification").then(({ NotificationModel }) => {
+    import("@/backend/lib/models/notification").then(({ NotificationModel }) => {
       NotificationModel.seedWelcome(user._id?.toString() ?? "", user.name, role).catch(() => {})
     }).catch(() => {})
 
     // Send email verification (non-blocking)
     if (process.env.NEXTAUTH_URL) {
-      import("@/lib/auth").then(({ generateToken }) => generateToken()).then(async (token) => {
-        const { UserModel } = await import("@/lib/models/user")
+      import("@/backend/lib/auth").then(({ generateToken }) => generateToken()).then(async (token) => {
+        const { UserModel } = await import("@/backend/lib/models/user")
         const expires = new Date(Date.now() + 24 * 60 * 60 * 1000)
         await UserModel.update(user._id as string, { emailVerificationToken: token, emailVerificationExpires: expires })
         const verifyUrl = `${process.env.NEXTAUTH_URL}/verify-email?token=${token}`

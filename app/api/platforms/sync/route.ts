@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { PlatformSyncService } from "@/lib/services/platform-sync"
-import { aggregateStudentStats } from "@/lib/services/stats-aggregator"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { PlatformSyncService } from "@/backend/lib/services/platform-sync"
+import { aggregateStudentStats } from "@/backend/lib/services/stats-aggregator"
 
 export async function POST() {
   try {

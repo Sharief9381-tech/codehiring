@@ -19,8 +19,8 @@
  */
 
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 
 // ── Sort Easy → Medium → Hard ─────────────────────────────────────────────────
 function sortByDifficulty(questions: any[]): any[] {
@@ -61,11 +61,11 @@ async function fromStaticBank(
     let bank: any[] = []
 
     if (section === "verbal") {
-      const { COMMUNICATION_BANK } = await import("@/lib/communication-bank")
+      const { COMMUNICATION_BANK } = await import("@/backend/lib/communication-bank")
       bank = COMMUNICATION_BANK
     } else {
       // aptitude + logical both use QUANTITATIVE_BANK + LOGICAL_REASONING_BANK
-      const { QUANTITATIVE_BANK, LOGICAL_REASONING_BANK } = await import("@/lib/quantitative-reasoning")
+      const { QUANTITATIVE_BANK, LOGICAL_REASONING_BANK } = await import("@/backend/lib/quantitative-reasoning")
       bank = [...QUANTITATIVE_BANK, ...LOGICAL_REASONING_BANK]
     }
 

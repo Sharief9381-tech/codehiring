@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { CareerModel } from "@/lib/models/career"
-import { isDatabaseAvailable } from "@/lib/database"
+import { CareerModel } from "@/backend/lib/models/career"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export const revalidate = 60
 

@@ -6,10 +6,10 @@
  * Filtered to only jobs the student is eligible for.
  */
 import { NextResponse } from "next/server"
-import { JobModel } from "@/lib/models/job"
-import { isDatabaseAvailable } from "@/lib/database"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
+import { JobModel } from "@/backend/lib/models/job"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
 
 export const dynamic = "force-dynamic"
 
@@ -46,7 +46,7 @@ export async function GET() {
     let announcements: any[] = []
     if (collegeCode) {
       try {
-        const db = await import("@/lib/database").then(m => m.getDatabase())
+        const db = await import("@/backend/lib/database").then(m => m.getDatabase())
         const college = await db.collection("users").findOne({ role: "college", collegeCode })
         if (college) {
           collegeInfo = {

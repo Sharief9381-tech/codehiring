@@ -1,5 +1,5 @@
-import { DashboardHeader } from "@/components/dashboard/header"
-import { PlacementTracker } from "@/components/college/placement-tracker"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { PlacementTracker } from "@/frontend/components/college/placement-tracker"
 
 export const dynamic = 'force-dynamic'
 

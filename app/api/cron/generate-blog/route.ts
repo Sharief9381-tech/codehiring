@@ -12,8 +12,8 @@
  */
 
 import { NextResponse } from "next/server"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
-import { BlogModel } from "@/lib/models/blog"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { BlogModel } from "@/backend/lib/models/blog"
 
 const GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
 

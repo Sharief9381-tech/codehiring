@@ -9,11 +9,11 @@
  */
 
 import { NextResponse } from "next/server"
-import { ALL_COMPANIES } from "@/lib/companies-data"
+import { ALL_COMPANIES } from "@/backend/lib/companies-data"
 import {
   getCompanyProblemsCollection,
   countProblemsForCompany,
-} from "@/lib/models/company-problem"
+} from "@/backend/lib/models/company-problem"
 
 // -- AI caller ----------------------------------------------------------------
 
@@ -438,7 +438,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
-  const { getGenerationProgress } = await import("@/lib/models/company-problem")
+  const { getGenerationProgress } = await import("@/backend/lib/models/company-problem")
   const progress = await getGenerationProgress()
 
   const total = Object.values(progress).reduce((a, b) => a + b, 0)

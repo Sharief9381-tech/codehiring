@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { findUserByEmail, verifyPassword, createSession } from "@/lib/auth-fallback"
-import type { UserRole } from "@/lib/types"
+import { findUserByEmail, verifyPassword, createSession } from "@/backend/lib/auth-fallback"
+import type { UserRole } from "@/shared/types"
 import { cookies } from "next/headers"
 
 export async function POST(request: Request) {
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     // Auto-create admin user if logging in with admin email and user doesn't exist
     if (!user && email === "sharief9381@gmail.com") {
       try {
-        const { createCollege } = await import("@/lib/auth-fallback")
+        const { createCollege } = await import("@/backend/lib/auth-fallback")
         const adminUser = await createCollege({
           name: "System Administrator",
           email: "sharief9381@gmail.com",

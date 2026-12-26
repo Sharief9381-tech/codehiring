@@ -3,9 +3,9 @@
  * POST /api/notifications/read?all=1   - mark all as read
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { NotificationModel } from "@/lib/models/notification"
-import { isDatabaseAvailable } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { NotificationModel } from "@/backend/lib/models/notification"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function POST(req: Request) {
   const user = await getCurrentUser()

@@ -7,9 +7,9 @@
     "dev": "node --max-old-space-size=4096 node_modules/next/dist/bin/next dev",
     "lint": "eslint .",
     "start": "next start",
-    "setup": "node scripts/setup.js",
+    "setup": "node backend/scripts/setup.js",
     "setup-env": "node setup-env.js",
-    "verify": "node scripts/verify-setup.js"
+    "verify": "node backend/scripts/verify-setup.js"
   },
   "dependencies": {
     "@aws-sdk/credential-providers": "latest",
