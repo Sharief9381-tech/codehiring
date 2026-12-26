@@ -12,6 +12,7 @@ export async function POST() {
     }
 
     cookieStore.delete("session_token")
+    cookieStore.delete("session_role")
 
     return NextResponse.json({ success: true })
   } catch (error) {

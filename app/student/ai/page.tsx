@@ -8,6 +8,7 @@ import {
   CheckCircle2, AlertCircle, RefreshCw,
   Brain, TrendingUp, Lightbulb, Target,
   Zap, ChevronRight, Flame, Code2, Trophy,
+  Plus, FileText, X, Upload,
 } from "lucide-react"
 
 export const dynamic = "force-dynamic"
@@ -162,6 +163,16 @@ function MessageBubble({ msg }: { msg: Message }) {
   )
 }
 
+// ── ATS result type ───────────────────────────────────────────────────────────
+interface ATSResult {
+  atsScore:     number
+  atsReason:    string
+  overallScore: number
+  overallReason: string
+  keywords:     { found: string[]; missing: string[] }
+  quickWins:    { action: string; impact: string }[]
+}
+
 export default function AIInsightsPage() {
   const [messages, setMessages] = useState<Message[]>([{
     role: "assistant",
@@ -172,7 +183,14 @@ export default function AIInsightsPage() {
   const [insights, setInsights] = useState<any>(null)
   const [insightsLoading, setInsightsLoading] = useState(true)
   const bottomRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef  = useRef<HTMLInputElement>(null)
+
+  // ATS quick-check state (file not saved to profile)
+  const atsInputRef                  = useRef<HTMLInputElement>(null)
+  const [atsLoading, setAtsLoading]  = useState(false)
+  const [atsResult,  setAtsResult]   = useState<ATSResult | null>(null)
+  const [atsError,   setAtsError]    = useState<string | null>(null)
+  const [atsFile,    setAtsFile]     = useState<string | null>(null) // display name only
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -187,6 +205,46 @@ export default function AIInsightsPage() {
   }
 
   useEffect(() => { fetchInsights() }, [])
+
+  // ── ATS quick-check ─────────────────────────────────────────────────────────
+  const handleATSFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    // reset input so the same file can be re-selected after a clear
+    e.target.value = ""
+
+    setAtsFile(file.name)
+    setAtsResult(null)
+    setAtsError(null)
+    setAtsLoading(true)
+
+    try {
+      const form = new FormData()
+      form.append("file", file)
+      const res  = await fetch("/api/student/ats-check", { method: "POST", body: form })
+      const data = await res.json()
+      if (!res.ok || data.error) {
+        // 503 = AI overloaded — show a clean message, not the full technical dump
+        if (res.status === 503) {
+          setAtsError("Gemini is under high demand right now. Try again in a minute.")
+        } else {
+          setAtsError(data.error ?? "ATS check failed")
+        }
+      } else {
+        setAtsResult(data as ATSResult)
+      }
+    } catch {
+      setAtsError("Connection error. Please try again.")
+    } finally {
+      setAtsLoading(false)
+    }
+  }
+
+  const clearATS = () => {
+    setAtsResult(null)
+    setAtsError(null)
+    setAtsFile(null)
+  }
 
   const sendMessage = async (text?: string) => {
     const msg = (text ?? input).trim()
@@ -304,13 +362,149 @@ export default function AIInsightsPage() {
             </div>
             <span className="text-sm font-semibold text-foreground">AI Insights</span>
           </div>
-          <button onClick={fetchInsights} disabled={insightsLoading}
-            className="text-muted-foreground hover:text-foreground transition-colors p-1.5 rounded-lg hover:bg-secondary/60">
-            <RefreshCw className={`h-3.5 w-3.5 ${insightsLoading ? "animate-spin" : ""}`} />
-          </button>
+          <div className="flex items-center gap-1">
+            {/* ATS quick-check button */}
+            <button
+              onClick={() => atsInputRef.current?.click()}
+              title="Upload resume for ATS score"
+              className="flex items-center gap-1 text-xs font-medium text-primary hover:text-primary/80 transition-colors px-2 py-1.5 rounded-lg hover:bg-primary/10 border border-primary/20 hover:border-primary/40"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              ATS
+            </button>
+            {/* hidden file input – does NOT save to profile */}
+            <input
+              ref={atsInputRef}
+              type="file"
+              accept=".pdf,.doc,.docx,.txt"
+              className="hidden"
+              onChange={handleATSFile}
+            />
+            <button onClick={fetchInsights} disabled={insightsLoading}
+              className="text-muted-foreground hover:text-foreground transition-colors p-1.5 rounded-lg hover:bg-secondary/60">
+              <RefreshCw className={`h-3.5 w-3.5 ${insightsLoading ? "animate-spin" : ""}`} />
+            </button>
+          </div>
         </div>
 
         <div className="p-4 space-y-3 flex-1">
+          {/* ── ATS quick-check result ─────────────────────────────────────── */}
+          {(atsLoading || atsResult || atsError || atsFile) && (
+            <div className="rounded-2xl border border-border/60 overflow-hidden">
+              {/* ATS header row */}
+              <div className="flex items-center justify-between px-3 py-2.5 bg-muted/40 border-b border-border/40">
+                <div className="flex items-center gap-2">
+                  <FileText className="h-3.5 w-3.5 text-primary" />
+                  <span className="text-xs font-bold text-foreground uppercase tracking-wide">ATS Score</span>
+                  {atsFile && (
+                    <span className="text-[10px] text-muted-foreground truncate max-w-[100px]">{atsFile}</span>
+                  )}
+                </div>
+                <button onClick={clearATS} className="text-muted-foreground hover:text-foreground p-0.5 rounded">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              {atsLoading && (
+                <div className="flex items-center gap-2 px-3 py-4">
+                  <Loader2 className="h-4 w-4 text-primary animate-spin shrink-0" />
+                  <span className="text-xs text-muted-foreground">Analysing resume…</span>
+                </div>
+              )}
+
+              {atsError && (
+                <div className="flex items-start gap-2 px-3 py-3">
+                  <AlertCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+                  <p className="text-xs text-destructive leading-relaxed">{atsError}</p>
+                </div>
+              )}
+
+              {atsResult && !atsLoading && (
+                <div className="p-3 space-y-3">
+                  {/* Score row */}
+                  <div className="flex gap-2">
+                    {/* ATS score */}
+                    <div className={`flex-1 rounded-xl p-3 text-center ${
+                      atsResult.atsScore >= 70
+                        ? "bg-emerald-500/10 border border-emerald-500/20"
+                        : atsResult.atsScore >= 45
+                        ? "bg-amber-500/10 border border-amber-500/20"
+                        : "bg-red-500/10 border border-red-500/20"
+                    }`}>
+                      <p className={`text-2xl font-black tabular-nums ${
+                        atsResult.atsScore >= 70 ? "text-emerald-500"
+                        : atsResult.atsScore >= 45 ? "text-amber-500"
+                        : "text-red-500"
+                      }`}>{atsResult.atsScore}</p>
+                      <p className="text-[10px] text-muted-foreground font-medium mt-0.5">ATS Score</p>
+                    </div>
+                    {/* Overall score */}
+                    <div className={`flex-1 rounded-xl p-3 text-center ${
+                      atsResult.overallScore >= 70
+                        ? "bg-emerald-500/10 border border-emerald-500/20"
+                        : atsResult.overallScore >= 45
+                        ? "bg-amber-500/10 border border-amber-500/20"
+                        : "bg-red-500/10 border border-red-500/20"
+                    }`}>
+                      <p className={`text-2xl font-black tabular-nums ${
+                        atsResult.overallScore >= 70 ? "text-emerald-500"
+                        : atsResult.overallScore >= 45 ? "text-amber-500"
+                        : "text-red-500"
+                      }`}>{atsResult.overallScore}</p>
+                      <p className="text-[10px] text-muted-foreground font-medium mt-0.5">Overall</p>
+                    </div>
+                  </div>
+
+                  {/* ATS reason */}
+                  <p className="text-xs text-muted-foreground leading-relaxed">{atsResult.atsReason}</p>
+
+                  {/* Keywords found */}
+                  {atsResult.keywords.found.length > 0 && (
+                    <div>
+                      <p className="text-[10px] font-bold text-emerald-500 uppercase tracking-wide mb-1.5">Found</p>
+                      <div className="flex flex-wrap gap-1">
+                        {atsResult.keywords.found.map(k => (
+                          <span key={k} className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">{k}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Keywords missing */}
+                  {atsResult.keywords.missing.length > 0 && (
+                    <div>
+                      <p className="text-[10px] font-bold text-red-500 uppercase tracking-wide mb-1.5">Missing</p>
+                      <div className="flex flex-wrap gap-1">
+                        {atsResult.keywords.missing.map(k => (
+                          <span key={k} className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/10 text-red-500 border border-red-500/20">{k}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Quick wins */}
+                  {atsResult.quickWins.length > 0 && (
+                    <div>
+                      <p className="text-[10px] font-bold text-primary uppercase tracking-wide mb-1.5">Quick Wins</p>
+                      <div className="space-y-1.5">
+                        {atsResult.quickWins.map((w, i) => (
+                          <div key={i} className="flex items-start gap-2">
+                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase shrink-0 mt-0.5 ${
+                              w.impact === "high"   ? "bg-red-500/10 text-red-500"
+                              : w.impact === "medium" ? "bg-amber-500/10 text-amber-500"
+                              : "bg-muted text-muted-foreground"
+                            }`}>{w.impact}</span>
+                            <p className="text-[11px] text-foreground leading-relaxed">{w.action}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {insightsLoading ? (
             <div className="flex flex-col items-center gap-3 py-12">
               <div className="relative h-12 w-12">

@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server"
 import { getDatabase, isDatabaseAvailable } from "@/lib/database"
+import { getCurrentUser } from "@/lib/auth"
 import { Analytics } from "@/lib/analytics"
 
 export async function GET() {
+  // Admin-only
+  const user = await getCurrentUser()
+  if (!user || user.role !== "admin") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
+
   try {
     // Gather comprehensive admin data
     const adminData = await gatherAdminData()

@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/auth"
 import { UserModel } from "@/lib/models/user"
+import { rateLimit, getIP } from "@/lib/rate-limit"
 
 function buildStudentContext(student: any): string {
   const lp: Record<string, any> = student.linkedPlatforms || {}
@@ -98,6 +99,16 @@ Skills Found: ${(student.smartResume.analysis.skillsFound || []).slice(0, 8).joi
 }
 
 export async function POST(request: Request) {
+  // Rate limit: 30 messages per hour per IP
+  const ip = getIP(request)
+  const rl = rateLimit(ip, "ai-chat", 30, 60 * 60 * 1000)
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many messages. Please wait before sending more." },
+      { status: 429 },
+    )
+  }
+
   try {
     const user = await getCurrentUser()
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })

@@ -1,48 +1,81 @@
 import { NextResponse } from "next/server"
+import { z } from "zod"
 import { isDatabaseAvailable } from "@/lib/database"
 import { hashPassword, findUserByResetToken, updateUser } from "@/lib/auth"
-import { findUserByResetToken as fallbackFindUserByResetToken, updateUser as fallbackUpdateUser } from "@/lib/auth-fallback"
+import { rateLimit, getIP } from "@/lib/rate-limit"
+
+const ResetSchema = z.object({
+  token:    z.string().min(1, "Token is required"),
+  password: z.string()
+    .min(8,  "Password must be at least 8 characters")
+    .regex(/[A-Z]/,       "Password must contain at least one uppercase letter")
+    .regex(/[a-z]/,       "Password must contain at least one lowercase letter")
+    .regex(/[0-9]/,       "Password must contain at least one number")
+    .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character"),
+})
 
 export async function POST(request: Request) {
+  // Rate limit: 5 attempts per 15 minutes per IP
+  const ip = getIP(request)
+  const rl = rateLimit(ip, "reset-password", 5, 15 * 60 * 1000)
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many attempts. Please try again later." },
+      { status: 429 },
+    )
+  }
+
   try {
-    const { token, password } = await request.json()
-    if (!token || !password) {
-      return NextResponse.json({ error: "Token and password are required" }, { status: 400 })
+    const parsed = ResetSchema.safeParse(await request.json().catch(() => ({})))
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.errors[0]?.message ?? "Invalid request" },
+        { status: 400 },
+      )
     }
+    const { token, password } = parsed.data
 
     const hashedPassword = await hashPassword(password)
 
-    let user = null
-    try {
-      if (isDatabaseAvailable()) {
-        user = await findUserByResetToken(token)
+    // Try main DB first; only fall through to fallback if DB is unavailable
+    if (isDatabaseAvailable()) {
+      const user = await findUserByResetToken(token).catch(() => null)
+      if (!user) {
+        return NextResponse.json(
+          { error: "Invalid or expired reset token" },
+          { status: 400 },
+        )
       }
-    } catch {
-      // DB unavailable, will fall through to fallback
+      const userId = user._id?.toString()
+      if (!userId) {
+        return NextResponse.json({ error: "Invalid user record" }, { status: 400 })
+      }
+      await updateUser(userId, {
+        password: hashedPassword,
+        resetToken: null,
+        resetTokenExpires: null,
+      })
+      return NextResponse.json({ success: true })
     }
 
-    if (!user) {
-      user = await fallbackFindUserByResetToken(token)
+    // Fallback path — DB unavailable
+    const { findUserByResetToken: fbFind, updateUser: fbUpdate } = await import("@/lib/auth-fallback")
+    const fbUser = await fbFind(token)
+    if (!fbUser) {
+      return NextResponse.json(
+        { error: "Invalid or expired reset token" },
+        { status: 400 },
+      )
     }
-
-    if (!user) {
-      return NextResponse.json({ error: "Invalid or expired reset token" }, { status: 400 })
-    }
-
-    const userId = user._id?.toString()
+    const userId = fbUser._id?.toString()
     if (!userId) {
       return NextResponse.json({ error: "Invalid user record" }, { status: 400 })
     }
-
-    try {
-      if (isDatabaseAvailable()) {
-        await updateUser(userId, { password: hashedPassword, resetToken: null, resetTokenExpires: null })
-      }
-    } catch {
-      // DB unavailable, fallback handles it
-    }
-
-    await fallbackUpdateUser(userId, { password: hashedPassword, resetToken: null, resetTokenExpires: null })
+    await fbUpdate(userId, {
+      password: hashedPassword,
+      resetToken: null,
+      resetTokenExpires: null,
+    })
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error("Reset password error:", error)

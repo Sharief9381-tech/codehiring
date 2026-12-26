@@ -22,6 +22,7 @@ import { ALL_COMPANIES }             from "@/lib/companies-data"
 import { getCompanyPatternSections } from "@/lib/rag/pattern-search"
 import { getStaticQuestions, isStaticSection } from "@/lib/question-gen/static-service"
 import { getCodingProblems }         from "@/lib/question-gen/coding-static-service"
+import { getCompanyQuestions, hasCompanyQuestions } from "@/lib/company-question-bank"
 
 // ── Exact test formats per company (sections + question counts) ───────────────
 // Based on real exam patterns from FALLBACK_PATTERNS in company-pattern.ts
@@ -280,8 +281,31 @@ export async function POST(req: Request) {
     const topics = liveTopics ?? format.topics
     const difficulty = body.difficulty ?? format.difficulty
 
-    // ── MCQ sections: serve from static banks (NO AI) ────────────────────────
+    // ── MCQ sections: company-specific bank first, then generic static bank ──
     if (isStaticSection(section)) {
+      // Try company-specific hardcoded questions first
+      if (hasCompanyQuestions(company, section)) {
+        const companyQs = getCompanyQuestions(company, section, count, difficulty)
+        if (companyQs.length >= Math.min(count, 3)) {
+          const formatted = companyQs.map((q, i) => ({
+            id:          i + 1,
+            question:    q.question,
+            options:     q.options,
+            correct:     q.correct,
+            explanation: q.explanation,
+            topic:       q.topic,
+            difficulty:  q.difficulty,
+          }))
+          // Top up with generic bank if not enough company-specific questions
+          if (formatted.length < count) {
+            const extra = getStaticQuestions({ section, topics, difficulty, count: count - formatted.length })
+            formatted.push(...extra.map((q, i) => ({ ...q, id: formatted.length + i + 1 })))
+          }
+          return NextResponse.json({ success: true, questions: formatted, source: "company-static" })
+        }
+      }
+
+      // Fall back to generic static bank
       const questions = getStaticQuestions({
         section,
         topics,

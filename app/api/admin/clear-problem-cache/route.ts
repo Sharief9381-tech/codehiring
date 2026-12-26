@@ -5,8 +5,14 @@
  */
 import { NextResponse } from "next/server"
 import { getDatabase } from "@/lib/database"
+import { getCurrentUser } from "@/lib/auth"
 
 export async function POST() {
+  const user = await getCurrentUser()
+  if (!user || user.role !== "admin") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
+
   try {
     const db = await getDatabase()
 

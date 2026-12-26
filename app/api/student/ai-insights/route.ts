@@ -6,10 +6,11 @@
 import { NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/auth"
 import { UserModel } from "@/lib/models/user"
+import { rateLimit, getIP } from "@/lib/rate-limit"
 
 const GROQ_URL   = "https://api.groq.com/openai/v1/chat/completions"
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions"
-const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent"
+const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
 
 function buildStudentSummary(student: any): string {
   const platforms = Object.keys(student.linkedPlatforms || {})
@@ -119,6 +120,16 @@ async function callAI(messages: any[], maxTokens: number): Promise<string> {
 }
 
 export async function GET(req: Request) {
+  // Rate limit: 10 requests per hour per IP
+  const ip = getIP(req)
+  const rl = rateLimit(ip, "ai-insights", 10, 60 * 60 * 1000)
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { available: false, message: "Too many requests. Please try again later." },
+      { status: 429 },
+    )
+  }
+
   try {
     const user = await getCurrentUser()
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })

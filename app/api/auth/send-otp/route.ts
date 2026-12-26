@@ -1,32 +1,59 @@
 /**
  * POST /api/auth/send-otp
- * Generates a 4-digit OTP, stores in MongoDB, sends via Gmail SMTP.
+ * Generates a 6-digit OTP, stores in MongoDB, sends via Gmail SMTP.
  * Body: { email: string, name?: string, purpose?: "signup" | "login" | "reset" }
  */
 import { NextResponse } from "next/server"
+import { z } from "zod"
 import { getDatabase, isDatabaseAvailable } from "@/lib/database"
 import { sendEmail, otpEmailHtml } from "@/lib/email"
+import { rateLimit, getIP } from "@/lib/rate-limit"
+
+const SendOtpSchema = z.object({
+  email:   z.string().email("Valid email is required"),
+  name:    z.string().optional(),
+  purpose: z.enum(["signup", "login", "reset"]).default("signup"),
+})
 
 function generateOTP(): string {
-  return Math.floor(1000 + Math.random() * 9000).toString()
+  // 6 cryptographically random digits
+  const arr = new Uint32Array(1)
+  crypto.getRandomValues(arr)
+  return String(100000 + (arr[0] % 900000))
 }
 
 export async function POST(request: Request) {
-  try {
-    const { email, name, purpose = "signup" } = await request.json()
+  // Rate limit: 5 OTP requests per 10 minutes per IP
+  const ip = getIP(request)
+  const rl = rateLimit(ip, "send-otp", 5, 10 * 60 * 1000)
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many code requests. Please wait before trying again." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) },
+      },
+    )
+  }
 
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return NextResponse.json({ error: "Valid email is required" }, { status: 400 })
+  try {
+    const parsed = SendOtpSchema.safeParse(await request.json().catch(() => ({})))
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.errors[0]?.message ?? "Invalid request" },
+        { status: 400 },
+      )
     }
+    const { email, name, purpose } = parsed.data
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
     }
 
-    const db = await getDatabase()
+    const db   = await getDatabase()
     const otps = db.collection("email_otps")
 
-    // Check resend cooldown (30 seconds)
+    // Per-email resend cooldown (30 seconds)
     const existing = await otps.findOne({ email })
     if (existing?.lastSent) {
       const elapsed = Date.now() - new Date(existing.lastSent).getTime()
@@ -34,33 +61,40 @@ export async function POST(request: Request) {
         const remaining = Math.ceil((30_000 - elapsed) / 1000)
         return NextResponse.json(
           { error: `Please wait ${remaining} seconds before requesting a new code` },
-          { status: 429 }
+          { status: 429 },
         )
       }
     }
 
-    const otp = generateOTP()
-    const otpExpires = new Date(Date.now() + 5 * 60 * 1000) // 5 minutes
-    const now = new Date()
+    const otp        = generateOTP()
+    const otpExpires = new Date(Date.now() + 10 * 60 * 1000) // 10 minutes
+    const now        = new Date()
 
     await otps.updateOne(
       { email },
       {
-        $set: { email, otp, otpExpires, verified: false, attempts: 0, lastSent: now, purpose, updatedAt: now },
+        $set: {
+          email, otp, otpExpires,
+          verified: false, attempts: 0,
+          lastSent: now, purpose, updatedAt: now,
+        },
         $setOnInsert: { createdAt: now },
       },
-      { upsert: true }
+      { upsert: true },
     )
 
     const { success, error } = await sendEmail({
-      to: email,
+      to:      email,
       subject: "Your CodeHiring verification code",
-      html: otpEmailHtml(otp, name),
+      html:    otpEmailHtml(otp, name),
     })
 
     if (!success) {
       console.error("OTP email failed:", error)
-      return NextResponse.json({ error: "Failed to send verification email. Please try again." }, { status: 500 })
+      return NextResponse.json(
+        { error: "Failed to send verification email. Please try again." },
+        { status: 500 },
+      )
     }
 
     return NextResponse.json({ success: true })

@@ -1,9 +1,28 @@
 import { NextResponse } from "next/server"
 import { isDatabaseAvailable } from "@/lib/database"
 import { Analytics, getVisitorInfo } from "@/lib/analytics"
+import { rateLimit, getIP } from "@/lib/rate-limit"
+import { z } from "zod"
 import type { UserRole } from "@/lib/types"
 
+const BaseSchema = z.object({
+  email:    z.string().email("Invalid email address"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
+  name:     z.string().min(1, "Name is required"),
+  role:     z.enum(["student", "college", "recruiter"]),
+})
+
 export async function POST(request: Request) {
+  // Rate limit: 5 signups per 15 minutes per IP
+  const ip = getIP(request)
+  const rl = rateLimit(ip, "signup", 5, 15 * 60 * 1000)
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many signup attempts. Please try again later." },
+      { status: 429 },
+    )
+  }
+
   try {
     const dbAvailable = isDatabaseAvailable()
 
@@ -21,10 +40,23 @@ export async function POST(request: Request) {
     const body = await request.json()
     const { email, password, name, role, ...additionalData } = body
 
-    if (!email || !password || !name || !role) {
+    // Basic Zod validation
+    const baseCheck = BaseSchema.safeParse({ email, password, name, role })
+    if (!baseCheck.success) {
       return NextResponse.json(
-        { error: "Missing required fields" },
-        { status: 400 }
+        { error: baseCheck.error.errors[0]?.message ?? "Invalid request" },
+        { status: 400 },
+      )
+    }
+
+    // ── Require a verified OTP before creating the account ───────────────────
+    const { getDatabase } = await import("@/lib/database")
+    const db = await getDatabase()
+    const otpRecord = await db.collection("email_otps").findOne({ email })
+    if (!otpRecord?.verified) {
+      return NextResponse.json(
+        { error: "Email not verified. Please complete the email verification step first." },
+        { status: 400 },
       )
     }
 
@@ -224,6 +256,14 @@ export async function POST(request: Request) {
 
       cookieStore.set("session_token", token, {
         httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 7 * 24 * 60 * 60,
+        path: "/",
+      })
+      // Non-httpOnly role cookie — readable by Edge middleware for route protection
+      cookieStore.set("session_role", role, {
+        httpOnly: false,
         secure: process.env.NODE_ENV === "production",
         sameSite: "lax",
         maxAge: 7 * 24 * 60 * 60,

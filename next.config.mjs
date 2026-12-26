@@ -1,4 +1,60 @@
 /** @type {import('next').NextConfig} */
+
+const securityHeaders = [
+  // Prevent MIME-type sniffing
+  { key: "X-Content-Type-Options",    value: "nosniff" },
+  // Block clickjacking
+  { key: "X-Frame-Options",           value: "SAMEORIGIN" },
+  // Basic XSS protection for older browsers
+  { key: "X-XSS-Protection",          value: "1; mode=block" },
+  // Don't send referrer to cross-origin destinations
+  { key: "Referrer-Policy",           value: "strict-origin-when-cross-origin" },
+  // Enforce HTTPS for 1 year (production only — set in headers fn below)
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
+  // Permissions policy — disable unused browser APIs
+  {
+    key: "Permissions-Policy",
+    value: [
+      "camera=()",
+      "microphone=(self)",   // voice coach uses mic
+      "geolocation=()",
+      "payment=()",
+      "usb=()",
+    ].join(", "),
+  },
+  // Content Security Policy
+  // — script-src: self + inline scripts Next.js needs + trusted CDNs
+  // — connect-src: self + all external APIs the client calls
+  {
+    key: "Content-Security-Policy",
+    value: [
+      "default-src 'self'",
+      // Scripts: Next.js uses inline scripts for hydration
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      // Styles: Tailwind/shadcn use inline styles
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      // Fonts
+      "font-src 'self' https://fonts.gstatic.com",
+      // Images: self + data URIs (resumes stored as data-URIs) + external avatars
+      "img-src 'self' data: blob: https:",
+      // Connect: self + AI APIs + analytics
+      "connect-src 'self' https://api.groq.com https://api.openai.com https://generativelanguage.googleapis.com https://api.resend.com",
+      // Media: voice coach
+      "media-src 'self' blob:",
+      // Workers: Next.js uses them for image optimisation
+      "worker-src 'self' blob:",
+      // Frames: block everything
+      "frame-src 'none'",
+      // Object: block Flash etc.
+      "object-src 'none'",
+      // Base URI locked to self
+      "base-uri 'self'",
+      // Form action locked to self
+      "form-action 'self'",
+    ].join("; "),
+  },
+]
+
 const nextConfig = {
   typescript: {
     ignoreBuildErrors: true,
@@ -7,8 +63,20 @@ const nextConfig = {
     unoptimized: true,
   },
   env: {
-    NEXTAUTH_URL: process.env.NEXTAUTH_URL
-      || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000"),
+    NEXTAUTH_URL:
+      process.env.NEXTAUTH_URL ||
+      (process.env.VERCEL_URL
+        ? `https://${process.env.VERCEL_URL}`
+        : "http://localhost:3000"),
+  },
+  async headers() {
+    return [
+      {
+        // Apply to all routes
+        source: "/:path*",
+        headers: securityHeaders,
+      },
+    ]
   },
 }
 

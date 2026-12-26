@@ -101,8 +101,15 @@ export function ResumeClient({ student: init, autoAnalyze = false }: { student: 
       const data = await res.json()
       if (data.success) {
         setStudent((p: any) => ({ ...p, resumeFile: { fileName: data.fileName, sizeBytes: data.sizeBytes, mimeType: data.mimeType, uploadedAt: new Date().toISOString() } }))
-        toast.success("Resume uploaded!")
-      } else toast.error(data.error ?? "Upload failed")
+        const left = data.uploadsLeft ?? 0
+        toast.success(`Resume uploaded!${left === 0 ? " (upload limit reached)" : ` (${left} upload${left !== 1 ? "s" : ""} remaining)`}`)
+      } else {
+        if (data.limitReached) {
+          toast.error("Upload limit reached — you can upload at most 2 resumes. Delete the existing one to upload a new file.")
+        } else {
+          toast.error(data.error ?? "Upload failed")
+        }
+      }
     } catch { toast.error("Network error") }
     finally { setUploading(false) }
   }

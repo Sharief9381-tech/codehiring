@@ -2,7 +2,7 @@
  * LLM Caller for Question Generation
  * Priority order:
  * 1. gemini-3.8-flash with KEY4 (new key, less quota used)
- * 2. gemini-3.5-flash with all 4 keys (rotation)
+ * 2. gemini-3.8-flash with all 4 keys (rotation)
  * 3. Groq fallback
  * 4. OpenAI fallback
  */
@@ -10,7 +10,7 @@
 const OPENAI_URL   = "https://api.openai.com/v1/chat/completions"
 const GROQ_URL     = "https://api.groq.com/openai/v1/chat/completions"
 const GEMINI_38    = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
-const GEMINI_35    = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent"
+const GEMINI_35    = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
 
 // Both 3.5 and 3.8 are thinking models — need high token budget
 // Thinking uses ~500-800 tokens before content generation begins
@@ -130,14 +130,14 @@ export async function callLLM(
     }
   }
 
-  // Try gemini-3.5-flash KEY4 → KEY3 → KEY2 → KEY1
+  // Try gemini-3.8-flash KEY4 → KEY3 → KEY2 → KEY1
   for (const [key, label] of [[key4, "K4"], [key3, "K3"], [key2, "K2"], [key1, "K1"]] as [string, string][]) {
     if (!key) continue
     try {
       const text = await callGeminiModel(GEMINI_35, messages, key)
-      if (text.length > 20) return { content: text, model: `gemini-3.5-flash-${label}` }
+      if (text.length > 20) return { content: text, model: `gemini-3.8-flash-${label}` }
     } catch (e: any) {
-      console.warn(`gemini-3.5-flash ${label}:`, e.message?.slice(0, 60))
+      console.warn(`gemini-3.8-flash ${label}:`, e.message?.slice(0, 60))
     }
   }
 

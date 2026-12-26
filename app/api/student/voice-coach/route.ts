@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/auth"
 
-const GEMINI_URL  = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+const GEMINI_URL  = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
 const OPENAI_URL  = "https://api.openai.com/v1/chat/completions"
 const GROQ_URL    = "https://api.groq.com/openai/v1/chat/completions"
 const GROQ_MODEL  = "openai/gpt-oss-20b"

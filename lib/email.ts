@@ -66,9 +66,9 @@ export function otpEmailHtml(otp: string, name?: string): string {
         <p style="margin:0 0 8px;font-size:15px;color:#d1d5db">Hi${name ? " " + name : ""},</p>
         <p style="margin:0 0 28px;font-size:14px;color:#9ca3af;line-height:1.6">Your CodeHiring verification code is:</p>
         <div style="background:#111118;border:1px solid #2a2a35;border-radius:12px;padding:24px;text-align:center;margin-bottom:24px">
-          <span style="font-size:48px;font-weight:900;letter-spacing:16px;color:#818cf8;font-family:monospace">${otp}</span>
+          <span style="font-size:40px;font-weight:900;letter-spacing:12px;color:#818cf8;font-family:monospace">${otp}</span>
         </div>
-        <p style="margin:0 0 8px;font-size:13px;color:#6b7280;text-align:center">This code expires in <strong style="color:#f8f8f8">5 minutes</strong>.</p>
+        <p style="margin:0 0 8px;font-size:13px;color:#6b7280;text-align:center">This code expires in <strong style="color:#f8f8f8">10 minutes</strong>.</p>
         <p style="margin:0;font-size:13px;color:#6b7280;text-align:center">If you didn't request this, you can safely ignore it.</p>
       </td>
     </tr>

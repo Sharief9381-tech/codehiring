@@ -1,16 +1,33 @@
 import { NextResponse } from "next/server"
+import { z } from "zod"
 import { isDatabaseAvailable } from "@/lib/database"
 import { findUserByEmail, generateToken, updateUser } from "@/lib/auth"
+import { rateLimit, getIP } from "@/lib/rate-limit"
 import nodemailer from "nodemailer"
 
-export async function POST(req: Request) {
-  try {
-    const { email } = await req.json()
-    if (!email) {
-      return NextResponse.json({ error: "Email is required" }, { status: 400 })
-    }
+const ForgotSchema = z.object({
+  email: z.string().email("Valid email is required"),
+})
 
-    // Only process if user exists
+export async function POST(req: Request) {
+  // Rate limit: 3 reset requests per 15 minutes per IP
+  const ip = getIP(req)
+  const rl = rateLimit(ip, "forgot-password", 3, 15 * 60 * 1000)
+  if (!rl.allowed) {
+    // Return success to avoid revealing whether the email exists
+    return NextResponse.json({ success: true })
+  }
+
+  try {
+    const parsed = ForgotSchema.safeParse(await req.json().catch(() => ({})))
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.errors[0]?.message ?? "Invalid request" },
+        { status: 400 },
+      )
+    }
+    const { email } = parsed.data
+
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ success: true }) // silent success
     }
@@ -22,8 +39,8 @@ export async function POST(req: Request) {
     }
 
     const resetToken = await generateToken()
-    const resetLink = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/reset-password/${resetToken}`
-    const expiresAt = new Date(Date.now() + 1000 * 60 * 60) // 1 hour
+    const resetLink  = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/reset-password/${resetToken}`
+    const expiresAt  = new Date(Date.now() + 1000 * 60 * 60) // 1 hour
 
     const userId = user._id?.toString()
     if (userId) {
@@ -42,7 +59,7 @@ export async function POST(req: Request) {
 
       await transporter.sendMail({
         from: `"CodeHiring" <${gmailUser}>`,
-        to: email,
+        to:   email,
         subject: "Reset your CodeHiring password",
         html: `
           <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px;background:#f9f9f9;border-radius:12px">
@@ -53,7 +70,7 @@ export async function POST(req: Request) {
             </a>
             <p style="color:#6b7280;font-size:13px">If you didn't request this, ignore this email. Your password won't change.</p>
             <hr style="border:none;border-top:1px solid #e5e7eb;margin:20px 0">
-            <p style="color:#9ca3af;font-size:12px">CodeHiring — Campus Placement & Career Platform</p>
+            <p style="color:#9ca3af;font-size:12px">CodeHiring — Campus Placement &amp; Career Platform</p>
           </div>
         `,
       }).catch(err => console.error("Gmail send failed:", err))

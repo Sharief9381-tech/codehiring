@@ -312,12 +312,12 @@ function SignupForm() {
 
   // Email verification state
   const [verifyEmail, setVerifyEmail] = useState("")
-  const [otp, setOtp]                 = useState(["", "", "", ""])
+  const [otp, setOtp]                 = useState(["", "", "", "", "", ""])
   const [otpSending, setOtpSending]   = useState(false)
   const [otpVerifying, setOtpVerifying] = useState(false)
   const [resendCooldown, setResendCooldown] = useState(0)
   const [devOtp, setDevOtp]           = useState<string | null>(null)
-  const otpRefs                       = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)]
+  const otpRefs                       = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)]
 
   const [formData, setFormData] = useState({
     name: "", email: "", password: "", confirmPassword: "",
@@ -360,15 +360,14 @@ function SignupForm() {
       setFormData(p => ({ ...p, email: verifyEmail }))
       setStep("otp")
       setResendCooldown(30)
-      setTimeout(() => otpRefs[0].current?.focus(), 100)
-    } catch { setError("Network error. Please try again.") }
+      setTimeout(() => otpRefs[0].current?.focus(), 100)    } catch { setError("Network error. Please try again.") }
     finally { setOtpSending(false) }
   }
 
   const handleOtpChange = (idx: number, val: string) => {
     const digit = val.replace(/\D/g, "").slice(-1)
     const next = [...otp]; next[idx] = digit; setOtp(next)
-    if (digit && idx < 3) otpRefs[idx + 1].current?.focus()
+    if (digit && idx < 5) otpRefs[idx + 1].current?.focus()
     if (!digit && idx > 0) otpRefs[idx - 1].current?.focus()
   }
 
@@ -378,20 +377,20 @@ function SignupForm() {
       otpRefs[idx - 1].current?.focus()
     }
     if (e.key === "ArrowLeft" && idx > 0) otpRefs[idx - 1].current?.focus()
-    if (e.key === "ArrowRight" && idx < 3) otpRefs[idx + 1].current?.focus()
+    if (e.key === "ArrowRight" && idx < 5) otpRefs[idx + 1].current?.focus()
   }
 
   const handleOtpPaste = (e: React.ClipboardEvent) => {
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 4)
-    if (pasted.length === 4) {
+    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6)
+    if (pasted.length === 6) {
       setOtp(pasted.split(""))
-      otpRefs[3].current?.focus()
+      otpRefs[5].current?.focus()
     }
   }
 
   const verifyOtp = async () => {
     const code = otp.join("")
-    if (code.length < 4) { setError("Please enter all 4 digits"); return }
+    if (code.length < 6) { setError("Please enter all 6 digits"); return }
     setError(""); setOtpVerifying(true)
     try {
       const res = await fetch("/api/auth/verify-otp", {
@@ -462,7 +461,7 @@ function SignupForm() {
               {step === "email" ? "Verify Your Email" : step === "otp" ? "Enter Verification Code" : step === "verified" ? "Email Verified!" : step === "role" ? "Join CodeHiring" : "Create your account"}
             </h1>
             <p style={{ fontSize: 13, marginTop: 6, marginBottom: 0, color: "rgba(167,139,250,0.65)" }}>
-              {step === "email" ? "Enter your email to get a 4-digit verification code"
+              {step === "email" ? "Enter your email to get a 6-digit verification code"
                 : step === "otp" ? `Code sent to ${verifyEmail}`
                 : step === "verified" ? "Your email has been verified"
                 : step === "role" ? "Select your role to get started"
@@ -505,17 +504,17 @@ function SignupForm() {
                   Dev mode - OTP: <strong style={{ letterSpacing: 6 }}>{devOtp}</strong>
                 </div>
               )}
-              {/* 4-digit OTP boxes */}
-              <div style={{ display: "flex", gap: 12, justifyContent: "center" }} onPaste={handleOtpPaste}>
+              {/* 6-digit OTP boxes */}
+              <div style={{ display: "flex", gap: 8, justifyContent: "center" }} onPaste={handleOtpPaste}>
                 {otp.map((digit, idx) => (
                   <input key={idx} ref={otpRefs[idx]} type="text" inputMode="numeric" maxLength={1} value={digit}
                     onChange={e => handleOtpChange(idx, e.target.value)}
                     onKeyDown={e => handleOtpKeyDown(idx, e)}
                     style={{
-                      width: 64, height: 68, textAlign: "center", fontSize: 28, fontWeight: 800,
+                      width: 48, height: 58, textAlign: "center", fontSize: 24, fontWeight: 800,
                       background: digit ? "rgba(124,58,237,0.20)" : "rgba(255,255,255,0.08)",
                       border: `2px solid ${digit ? "rgba(139,92,246,0.6)" : "rgba(255,255,255,0.25)"}`,
-                      borderRadius: 16, color: "#ffffff", outline: "none", cursor: "text",
+                      borderRadius: 12, color: "#ffffff", outline: "none", cursor: "text",
                       transition: "border-color 0.2s, background 0.2s",
                       caretColor: "#a78bfa",
                     }}
@@ -524,8 +523,8 @@ function SignupForm() {
                   />
                 ))}
               </div>
-              <p style={{ textAlign: "center", fontSize: 12, color: "rgba(167,139,250,0.5)", margin: 0 }}>Code expires in 5 minutes . Max 5 attempts</p>
-              <button type="button" onClick={verifyOtp} disabled={otpVerifying || otp.join("").length < 4}
+              <p style={{ textAlign: "center", fontSize: 12, color: "rgba(167,139,250,0.5)", margin: 0 }}>Code expires in 10 minutes · Max 5 attempts</p>
+              <button type="button" onClick={verifyOtp} disabled={otpVerifying || otp.join("").length < 6}
                 style={{ height: 46, borderRadius: 12, fontWeight: 600, fontSize: 14, color: "#ffffff", background: "linear-gradient(135deg,#7c3aed,#6366f1)", border: "none", cursor: (otpVerifying || otp.join("").length < 4) ? "not-allowed" : "pointer", opacity: (otpVerifying || otp.join("").length < 4) ? 0.6 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
                 {otpVerifying ? <><Loader2 style={{ width: 16, height: 16, animation: "spin 1s linear infinite" }} />Verifying…</> : <><ShieldCheck style={{ width: 16, height: 16 }} />Verify Code</>}
               </button>

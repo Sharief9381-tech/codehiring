@@ -1,9 +1,4 @@
->
-./**
- * Builds lib/all-coding-problems.ts — a single self-contained file
- * with ALL coding problems from all bank files.
- * Run: node scripts/build-coding-bank.mjs
- */
+
 import { readFileSync, writeFileSync } from "fs"
 import { fileURLToPath } from "url"
 import { dirname, join } from "path"

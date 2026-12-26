@@ -39,7 +39,7 @@ const ALL_PROBLEMS = TOPIC_QUESTIONS.flatMap(t =>
 ).filter(p => !TOPIC_FILTER || p.topicLabel.toLowerCase().includes(TOPIC_FILTER))
 
 // ── AI call ───────────────────────────────────────────────────────────────────
-const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
 
 function buildPrompt(title: string, difficulty: string, topic: string): string {
   return `Generate a complete coding problem specification for "${title}" (${difficulty}, topic: ${topic}).
