@@ -12,12 +12,14 @@
  */
 
 import { NextResponse } from "next/server"
-import { ALL_COMPANIES } from "@/lib/companies-data"
-import { getCompanyCodingProfile } from "@/lib/coding-model/company-profiles"
-import { buildModelPrompt, formatRAGExamples, selectBatchPatterns } from "@/lib/coding-model/generator"
-import { getProblemsForCompany, countProblemsForCompany, getCompanyProblemsCollection } from "@/lib/models/company-problem"
-import { SERVICE_PROBLEM_BANK } from "@/lib/service-company-problems"
-import { FINTECH_PROBLEM_BANK } from "@/lib/fintech-problem-bank"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { ALL_COMPANIES } from "@/backend/lib/companies-data"
+import { getCompanyCodingProfile } from "@/backend/lib/coding-model/company-profiles"
+import { buildModelPrompt, formatRAGExamples, selectBatchPatterns } from "@/backend/lib/coding-model/generator"
+import { getProblemsForCompany, countProblemsForCompany, getCompanyProblemsCollection } from "@/backend/lib/models/company-problem"
+import { SERVICE_PROBLEM_BANK } from "@/backend/lib/service-company-problems"
+import { FINTECH_PROBLEM_BANK } from "@/backend/lib/fintech-problem-bank"
 
 const GROQ_API   = "https://api.groq.com/openai/v1/chat/completions"
 const OPENAI_API = "https://api.openai.com/v1/chat/completions"
@@ -82,6 +84,12 @@ function formatDbProblems(problems: any[]) {
 }
 
 export async function POST(req: Request) {
+  const { user, response } = await requireRole(["student"])
+  if (response) return response
+
+  const rl = await rateLimitDistributed(user._id?.toString() || getIP(req), "company-coding-ai", 20, 60 * 1000)
+  if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } })
+
   try {
     const body = await req.json()
     const companyId: string = body.company ?? ""
@@ -192,7 +200,7 @@ export async function POST(req: Request) {
     })
 
   } catch (err: any) {
-    console.error("company-coding-ai error:", err)
-    return NextResponse.json({ error: err.message ?? "Generation failed" }, { status: 500 })
+    console.error("[company-coding-ai]", err instanceof Error ? err.name : "UnknownError")
+    return NextResponse.json({ error: "Failed to generate coding questions" }, { status: 500 })
   }
 }

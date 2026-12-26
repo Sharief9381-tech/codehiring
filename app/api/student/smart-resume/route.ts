@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { groqChat } from "@/lib/groq"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { UserModel } from "@/backend/lib/models/user"
+import { groqChat } from "@/backend/lib/groq"
 
 // -- helpers -------------------------------------------------------------------
 
@@ -22,8 +23,8 @@ function cleanText(text: string): string {
 
 export async function GET() {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const doc = await UserModel.findById(user._id as string)
     return NextResponse.json({
@@ -37,9 +38,12 @@ export async function GET() {
 // -- POST - upload + analyse ---------------------------------------------------
 
 export async function POST(request: Request) {
+  const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
+  if (_rlRes) return _rlRes
+  const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(request), "smart-resume", 15, 60000)
+  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const user = _rlUser
 
     // Check if request is multipart (file upload) or JSON (re-analyse stored file)
     const contentType = request.headers.get("content-type") ?? ""
@@ -173,8 +177,8 @@ Return ONLY valid JSON, no markdown, no explanation.`
 
 export async function PATCH(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const { sharedWithCollege, sharedWithRecruiters } = await request.json()
 

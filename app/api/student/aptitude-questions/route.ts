@@ -12,8 +12,8 @@
  *   topic   — filter by topic (optional, only relevant after tagging)
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 
 const HF_DATASET = "suchandra17/preprocessed_aptitude"
 const HF_API     = "https://datasets-server.huggingface.co/rows"
@@ -73,8 +73,8 @@ async function fromHuggingFace(count: number, offset: number): Promise<{ questio
 // ── GET handler ───────────────────────────────────────────────────────────────
 export async function GET(req: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const { searchParams } = new URL(req.url)
     const count  = Math.min(Number(searchParams.get("count")  ?? "10"), 50)

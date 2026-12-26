@@ -1,6 +1,6 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/frontend/components/ui/card'
+import { Badge } from '@/frontend/components/ui/badge'
+import { Button } from '@/frontend/components/ui/button'
 import { CheckCircle, AlertCircle, XCircle, RefreshCw, BarChart3, Activity } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'

@@ -4,9 +4,9 @@
  * Stores applicant details in the job document and increments the counter.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { UserModel } from "@/backend/lib/models/user"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
 
 function getStudentStats(student: any) {
@@ -24,13 +24,13 @@ function getStudentStats(student: any) {
 
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "student") {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
-    }
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const { jobId } = await request.json()
-    if (!jobId) return NextResponse.json({ error: "jobId required" }, { status: 400 })
+    if (!jobId || typeof jobId !== "string" || !ObjectId.isValid(jobId)) {
+      return NextResponse.json({ error: "Valid jobId required" }, { status: 400 })
+    }
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
@@ -77,15 +77,24 @@ export async function POST(request: Request) {
       status: "applied", // applied | shortlisted | rejected | hired
     }
 
-    // Add applicant to job
-    await db.collection("jobs").updateOne(
-      { _id: new ObjectId(jobId) },
+    // Atomic duplicate-application guard prevents race conditions under concurrent submits
+    const studentId = user._id?.toString()
+    const updateRes = await db.collection("jobs").updateOne(
+      {
+        _id: new ObjectId(jobId),
+        status: "active",
+        "applicants.studentId": { $ne: studentId },
+      },
       {
         $push: { applicants: applicant } as any,
         $inc: { applications: 1 },
         $set: { updatedAt: new Date() },
       }
     )
+
+    if (updateRes.matchedCount === 0) {
+      return NextResponse.json({ error: "Already applied or job closed", alreadyApplied: true }, { status: 400 })
+    }
 
     return NextResponse.json({ success: true, message: "Application submitted successfully" })
   } catch (error) {

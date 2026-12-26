@@ -18,11 +18,13 @@
  */
 
 import { NextResponse }              from "next/server"
-import { ALL_COMPANIES }             from "@/lib/companies-data"
-import { getCompanyPatternSections } from "@/lib/rag/pattern-search"
-import { getStaticQuestions, isStaticSection } from "@/lib/question-gen/static-service"
-import { getCodingProblems }         from "@/lib/question-gen/coding-static-service"
-import { getCompanyQuestions, hasCompanyQuestions } from "@/lib/company-question-bank"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { ALL_COMPANIES }             from "@/backend/lib/companies-data"
+import { getCompanyPatternSections } from "@/backend/lib/rag/pattern-search"
+import { getStaticQuestions, isStaticSection } from "@/backend/lib/question-gen/static-service"
+import { getCodingProblems }         from "@/backend/lib/question-gen/coding-static-service"
+import { getCompanyQuestions, hasCompanyQuestions } from "@/backend/lib/company-question-bank"
 
 // ── Exact test formats per company (sections + question counts) ───────────────
 // Based on real exam patterns from FALLBACK_PATTERNS in company-pattern.ts
@@ -246,6 +248,12 @@ function getFormat(companyId: string, section: string, category: string) {
 
 // ── POST handler ──────────────────────────────────────────────────────────────
 export async function POST(req: Request) {
+  const { user, response } = await requireRole(["student"])
+  if (response) return response
+
+  const rl = await rateLimitDistributed(user._id?.toString() || getIP(req), "generate-assessment", 20, 60 * 1000)
+  if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } })
+
   try {
     const body      = await req.json()
     const company   = String(body.company ?? "")
@@ -340,7 +348,7 @@ export async function POST(req: Request) {
     })
 
   } catch (err: any) {
-    console.error("generate-assessment error:", err)
-    return NextResponse.json({ error: "Failed to generate questions", detail: err.message }, { status: 500 })
+    console.error("[generate-assessment]", err instanceof Error ? err.name : "UnknownError")
+    return NextResponse.json({ error: "Failed to generate questions" }, { status: 500 })
   }
 }

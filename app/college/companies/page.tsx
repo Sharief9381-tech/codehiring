@@ -1,4 +1,4 @@
-import { CompanyNetwork } from "@/components/college/company-network"
+import { CompanyNetwork } from "@/frontend/components/college/company-network"
 
 export const dynamic = "force-dynamic"
 

@@ -4,9 +4,9 @@
  * Maintains conversation context via messages array sent from client.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { rateLimit, getIP } from "@/lib/rate-limit"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { UserModel } from "@/backend/lib/models/user"
+import { rateLimit, getIP } from "@/backend/lib/rate-limit"
 
 function buildStudentContext(student: any): string {
   const lp: Record<string, any> = student.linkedPlatforms || {}
@@ -105,13 +105,13 @@ export async function POST(request: Request) {
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many messages. Please wait before sending more." },
-      { status: 429 },
+      { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } },
     )
   }
 
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const groqKey = process.env.GROQ_API_KEY
     const openaiKey = process.env.OPENAI_API_KEY

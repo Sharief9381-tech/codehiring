@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation"
-import { getCurrentUser } from "@/lib/auth"
-import { DashboardHeader } from "@/components/dashboard/header"
-import { RecruiterDrivesClient } from "@/components/recruiter/drives-client"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { RecruiterDrivesClient } from "@/frontend/components/recruiter/drives-client"
 
 export const dynamic = "force-dynamic"
 

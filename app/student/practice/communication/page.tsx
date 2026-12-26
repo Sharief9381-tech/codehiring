@@ -9,8 +9,8 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
-import { VoiceConversation }      from "@/components/student/voice-conversation"
-import { VoiceCoach }             from "@/components/student/voice-coach"
+import { VoiceConversation }      from "@/frontend/components/student/voice-conversation"
+import { VoiceCoach }             from "@/frontend/components/student/voice-coach"
 
 export default function CommunicationCoachPage() {
   const router = useRouter()

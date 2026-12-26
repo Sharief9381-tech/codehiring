@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/frontend/components/ui/button"
 
 function VerifyContent() {
   const searchParams = useSearchParams()

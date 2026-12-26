@@ -1,0 +1,739 @@
+"use client"
+
+import { useState, useEffect, useCallback } from "react"
+import { motion } from "framer-motion"
+import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
+import { Badge } from "@/frontend/components/ui/badge"
+import { Progress } from "@/frontend/components/ui/progress"
+import { Button } from "@/frontend/components/ui/button"
+import type { StudentProfile } from "@/shared/types"
+import { AddPlatformDialog } from "@/frontend/components/student/add-platform-dialog"
+import { DashboardHero } from "@/frontend/components/student/dashboard-hero"
+import { usePlatformSync } from "@/frontend/hooks/use-platform-sync"
+
+import { 
+  Code, 
+  GitBranch, 
+  Trophy, 
+  Star,
+  ExternalLink,
+  TrendingUp,
+  Activity,
+  Check,
+  Trash2,
+  Globe
+} from "lucide-react"
+import { useRouter } from "next/navigation"
+
+interface DashboardClientProps {
+  student: StudentProfile
+}
+
+export function DashboardClient({ student: initialStudent }: DashboardClientProps) {
+  const [student, setStudent] = useState(initialStudent)
+  const [isHydrated, setIsHydrated] = useState(false)
+  const [recentActivity, setRecentActivity] = useState<any[]>([])
+  const router = useRouter()
+
+  const handleFallbackRefresh = useCallback(() => router.refresh(), [router])
+  const handleActivityRefresh = useCallback((activity: unknown[]) => {
+    setRecentActivity(activity)
+  }, [])
+
+  const {
+    isUpdating,
+    isAutoSyncing,
+    isSyncing,
+    syncPlatforms,
+    handlePlatformAdded,
+    handleUnlinkPlatform,
+  } = usePlatformSync({
+    initialStudent,
+    onStudentUpdate: setStudent,
+    onActivityRefresh: handleActivityRefresh,
+    onFallbackRefresh: handleFallbackRefresh,
+  })
+
+  // Ensure hydration is complete before rendering dynamic content
+  useEffect(() => {
+    setIsHydrated(true)
+    // Fetch recent activity from API
+    fetch('/api/student/activity').then(r => r.ok ? r.json() : { activity: [] }).then(d => setRecentActivity(d.activity || []))
+  }, [])
+
+  const linkedPlatforms = student.linkedPlatforms || {}
+  const hasLinkedPlatforms = Object.keys(linkedPlatforms).length > 0
+
+  // Debug: Log the linkedPlatforms structure
+
+  // Calculate aggregated stats from linked platforms
+  const calculateStats = () => {
+    let totalProblems = 0
+    let githubRepositories = 0
+    let highestRating = 0
+    let contestsFromHighestRatedPlatform = 0
+    let highestRatedPlatform: string | null = null
+
+
+    // First pass: Find the platform with highest rating
+    Object.entries(linkedPlatforms).forEach(([platform, data]) => {
+      
+      // Skip null or undefined data
+      if (!data) {
+        return
+      }
+      
+      // Handle both object and string data structures
+      const stats = (typeof data === 'object' && 'stats' in data) ? data.stats : null
+      
+      if (stats) {
+        // Find highest rating - check ALL possible rating/score fields
+
+        const ratingsAndScores = [
+          stats.rating,           // Codeforces, HackerEarth
+          stats.currentRating,    // CodeChef
+          stats.highestRating,    // CodeChef, any platform with highest rating
+          stats.maxRating,        // Any platform with max rating
+          stats.totalScore,       // HackerRank uses totalScore instead of rating
+          stats.contestRating,    // LeetCode contest rating
+          stats.codingScore,      // GeeksforGeeks coding score
+        ]
+
+
+        // Find the highest rating from this platform
+        const validRatings = ratingsAndScores.filter(rating => {
+          const numRating = Number(rating)
+          return !isNaN(numRating) && numRating > 0
+        }).map(rating => Number(rating))
+
+        if (validRatings.length > 0) {
+          const maxRatingFromThisPlatform = Math.max(...validRatings)
+          
+          if (maxRatingFromThisPlatform > highestRating) {
+            highestRating = maxRatingFromThisPlatform
+            highestRatedPlatform = platform
+          }
+        }
+      }
+    })
+
+
+    // Second pass: Calculate other stats and get contests from highest rated platform
+    Object.entries(linkedPlatforms).forEach(([platform, data]) => {
+      // Skip null or undefined data
+      if (!data) return
+      
+      // Handle both object and string data structures
+      const stats = (typeof data === 'object' && 'stats' in data) ? data.stats : null
+      
+      if (stats) {
+        // Count total problems solved across all platforms
+        if (stats.totalSolved) totalProblems += stats.totalSolved
+        if (stats.problemsSolved) totalProblems += stats.problemsSolved
+
+        // Count GitHub repositories
+        if (platform === 'github' && stats.publicRepos) {
+          githubRepositories += stats.publicRepos
+        }
+
+        // Get contests ONLY from the platform with highest rating
+        if (platform === highestRatedPlatform) {
+          
+          // Check different contest field names for different platforms
+          if (stats.contests?.length) {
+            contestsFromHighestRatedPlatform = stats.contests.length
+          } else if (stats.contestsParticipated) {
+            contestsFromHighestRatedPlatform = stats.contestsParticipated
+          } else if (stats.attendedContestsCount) {
+            // LeetCode uses attendedContestsCount
+            contestsFromHighestRatedPlatform = stats.attendedContestsCount
+          } else {
+          }
+        }
+      }
+    })
+
+    const result = { 
+      totalProblems, 
+      githubRepositories, 
+      totalContests: contestsFromHighestRatedPlatform, 
+      highestRating 
+    }
+    
+    
+    return result
+  }
+
+  const stats = calculateStats()
+
+  // Dynamic color assignment system
+  const availableColors = [
+    '#f97316', // orange-500
+    '#f59e0b', // amber-500  
+    '#10b981', // green-500
+    '#64748b', // slate-500
+    '#3b82f6', // blue-500
+    '#8b5cf6', // purple-500
+    '#ef4444', // red-500
+    '#06b6d4', // cyan-500
+    '#84cc16', // lime-500
+    '#f472b6', // pink-500
+    '#a855f7', // violet-500
+    '#22c55e', // green-400
+  ]
+
+  const getUniquePlatformColor = (platformId: string, allPlatforms: string[]) => {
+    // Create a consistent color assignment based on platform order
+    const platformIndex = allPlatforms.indexOf(platformId)
+    return availableColors[platformIndex % availableColors.length]
+  }
+
+  // Get all connected platform IDs for consistent color assignment
+  const connectedPlatformIds = Object.keys(linkedPlatforms).filter(id => linkedPlatforms[id] != null)
+
+  // Utility function to format dates consistently (prevents hydration mismatch)
+  const formatSyncTime = (dateString: string): string => {
+    try {
+      const date = new Date(dateString)
+      const hours = date.getHours().toString().padStart(2, '0')
+      const minutes = date.getMinutes().toString().padStart(2, '0')
+      return `${hours}:${minutes}`
+    } catch {
+      return 'Unknown'
+    }
+  }
+
+  // Utility function to format numbers with commas (prevents hydration mismatch)
+  const formatNumber = (num: number | undefined | null): string => {
+    if (!num || num === 0) return '0'
+    // Add commas for thousands separators
+    return num.toLocaleString('en-US')
+  }
+
+  // Safe number display that prevents hydration mismatch
+  const safeNumberDisplay = (num: number | undefined | null, fallback: string = 'N/A'): string => {
+    if (!isHydrated) return fallback // Show fallback during SSR
+    if (!num || num === 0) return '0'
+    // Use consistent comma formatting for all numbers
+    return num.toLocaleString('en-US')
+  }
+
+  const renderPlatformCard = (platformId: string, platformData: any) => {
+    if (!platformData) return null
+
+    const platformColor = getUniquePlatformColor(platformId, connectedPlatformIds)
+
+    const platformConfigs: Record<string, { name: string; icon: any; getStatLines: (s: any) => { label: string; value: any }[]; getProfileUrl: (u: string) => string }> = {
+      leetcode: {
+        name: "LeetCode", icon: Code,
+        getStatLines: (s) => [
+          { label: "Solved",     value: s?.totalSolved ?? 0 },
+          { label: "Easy",       value: s?.easySolved ?? 0 },
+          { label: "Medium",     value: s?.mediumSolved ?? 0 },
+          { label: "Hard",       value: s?.hardSolved ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://leetcode.com/u/${u}/`,
+      },
+      codechef: {
+        name: "CodeChef", icon: Code,
+        getStatLines: (s) => [
+          { label: "Rating",     value: s?.currentRating ?? 0 },
+          { label: "Stars",      value: s?.stars ?? "-" },
+          { label: "Solved",     value: s?.problemsSolved ?? 0 },
+          { label: "Max Rating", value: s?.highestRating ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://www.codechef.com/users/${u}`,
+      },
+      hackerrank: {
+        name: "HackerRank", icon: Trophy,
+        getStatLines: (s) => [
+          { label: "Badges",        value: s?.badges?.length ?? 0 },
+          { label: "Certifications",value: s?.certifications?.length ?? 0 },
+          { label: "Score",         value: s?.totalScore ?? 0 },
+          { label: "Rank",          value: s?.globalRank ? `#${s.globalRank}` : "-" },
+        ],
+        getProfileUrl: (u) => `https://www.hackerrank.com/profile/${u}`,
+      },
+      github: {
+        name: "GitHub", icon: GitBranch,
+        getStatLines: (s) => [
+          { label: "Repos",          value: s?.publicRepos ?? 0 },
+          { label: "Contributions",  value: s?.totalContributions ?? 0 },
+          { label: "Stars",          value: s?.totalStars ?? 0 },
+          { label: "Followers",      value: s?.followers ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://github.com/${u}`,
+      },
+      codeforces: {
+        name: "Codeforces", icon: Trophy,
+        getStatLines: (s) => [
+          { label: "Rating",     value: s?.rating ?? 0 },
+          { label: "Rank",       value: s?.rank ?? "Unrated" },
+          { label: "Max Rating", value: s?.maxRating ?? 0 },
+          { label: "Contests",   value: s?.contestsParticipated ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://codeforces.com/profile/${u}`,
+      },
+      hackerearth: {
+        name: "HackerEarth", icon: Code,
+        getStatLines: (s) => [
+          { label: "Solved",     value: s?.problemsSolved ?? 0 },
+          { label: "Rating",     value: s?.rating ?? 0 },
+          { label: "Accuracy",   value: s?.accuracy ? `${s.accuracy}%` : "-" },
+          { label: "Challenges", value: s?.challengesSolved ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://www.hackerearth.com/@${u}`,
+      },
+      geeksforgeeks: {
+        name: "GeeksforGeeks", icon: Globe,
+        getStatLines: (s) => [
+          { label: "Score",         value: s?.codingScore ?? s?.score ?? 0 },
+          { label: "Problems",      value: s?.problemsSolved ?? 0 },
+          { label: "Institute Rank",value: (s?.instituteRank && s.instituteRank !== "" && s.instituteRank !== "0") ? s.instituteRank : 0 },
+          { label: "Streak",        value: s?.currentStreak ?? s?.streak ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://auth.geeksforgeeks.org/user/${u}/profile`,
+      },
+      atcoder: {
+        name: "AtCoder", icon: Trophy,
+        getStatLines: (s) => [
+          { label: "Rating",     value: s?.rating ?? 0 },
+          { label: "Max Rating", value: s?.highestRating ?? 0 },
+          { label: "Rank",       value: s?.rank ?? "Unrated" },
+          { label: "Contests",   value: s?.contestsParticipated ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://atcoder.jp/users/${u}`,
+      },
+      spoj: {
+        name: "SPOJ", icon: Code,
+        getStatLines: (s) => [
+          { label: "Solved",     value: s?.problemsSolved ?? 0 },
+          { label: "Score",      value: s?.score ?? 0 },
+          { label: "World Rank", value: s?.rank ?? s?.worldRank ?? "-" },
+          { label: "Accepted",   value: s?.acceptedSubmissions ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://www.spoj.com/users/${u}/`,
+      },
+      kattis: {
+        name: "Kattis", icon: Trophy,
+        getStatLines: (s) => [
+          { label: "Solved",    value: s?.problemsSolved ?? 0 },
+          { label: "Score",     value: s?.score ?? 0 },
+          { label: "Rank",      value: s?.rank ?? "-" },
+          { label: "Countries", value: s?.countriesRank ?? "-" },
+        ],
+        getProfileUrl: (u) => `https://open.kattis.com/users/${u}`,
+      },
+      topcoder: {
+        name: "TopCoder", icon: Trophy,
+        getStatLines: (s) => [
+          { label: "Algorithm",    value: s?.rating ?? 0 },
+          { label: "Rank",         value: s?.rank ?? "Unrated" },
+          { label: "Max Rating",   value: s?.maxRating ?? 0 },
+          { label: "Competitions", value: s?.competitions ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://www.topcoder.com/members/${u}`,
+      },
+      interviewbit: {
+        name: "InterviewBit", icon: Code,
+        getStatLines: (s) => [
+          { label: "Solved",   value: s?.problemsSolved ?? 0 },
+          { label: "Score",    value: s?.score ?? 0 },
+          { label: "Rank",     value: s?.rank ?? "-" },
+          { label: "Streaks",  value: s?.streak ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://www.interviewbit.com/profile/${u}`,
+      },
+      cses: {
+        name: "CSES Problem Set", icon: Trophy,
+        getStatLines: (s) => [
+          { label: "Solved",   value: s?.problemsSolved ?? 0 },
+          { label: "Total",    value: s?.totalProblems ?? 300 },
+          { label: "Progress", value: s?.totalProblems ? `${Math.round(((s?.problemsSolved ?? 0) / s.totalProblems) * 100)}%` : "-" },
+          { label: "Accepted", value: s?.acceptedSubmissions ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://cses.fi/user/${u}`,
+      },
+      codestudio: {
+        name: "CodeStudio", icon: Code,
+        getStatLines: (s) => [
+          { label: "Solved",  value: s?.problemsSolved ?? 0 },
+          { label: "Score",   value: s?.score ?? 0 },
+          { label: "Rank",    value: s?.rank ?? "-" },
+          { label: "Streaks", value: s?.streak ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://www.codingninjas.com/studio/profile/${u}`,
+      },
+      exercism: {
+        name: "Exercism", icon: Globe,
+        getStatLines: (s) => [
+          { label: "Exercises",  value: s?.completedExercises ?? 0 },
+          { label: "Languages",  value: s?.languages?.length ?? 0 },
+          { label: "Reputation", value: s?.reputation ?? 0 },
+          { label: "Mentoring",  value: s?.mentoringSolutions ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://exercism.org/profiles/${u}`,
+      },
+      kaggle: {
+        name: "Kaggle", icon: Trophy,
+        getStatLines: (s) => [
+          { label: "Tier",         value: s?.tier ?? "Novice" },
+          { label: "Competitions", value: s?.competitions ?? 0 },
+          { label: "Notebooks",    value: s?.notebooks ?? 0 },
+          { label: "Datasets",     value: s?.datasets ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://www.kaggle.com/${u}`,
+      },
+      uva: {
+        name: "UVa Online Judge", icon: Code,
+        getStatLines: (s) => [
+          { label: "Solved",    value: s?.problemsSolved ?? 0 },
+          { label: "Rank",      value: s?.rank ?? "-" },
+          { label: "Accepted",  value: s?.acceptedSubmissions ?? 0 },
+          { label: "Attempted", value: s?.attempted ?? 0 },
+        ],
+        getProfileUrl: (u) => `https://uhunt.onlinejudge.org/id/${u}`,
+      },
+    }
+
+    const config = platformConfigs[platformId] || {
+      name: platformId.charAt(0).toUpperCase() + platformId.slice(1),
+      icon: Globe,
+      getStatLines: (s: any) => {
+        const lines = []
+        if (s?.totalSolved)      lines.push({ label: "Solved", value: s.totalSolved })
+        if (s?.problemsSolved)   lines.push({ label: "Solved", value: s.problemsSolved })
+        if (s?.rating)           lines.push({ label: "Rating", value: s.rating })
+        if (s?.score)            lines.push({ label: "Score",  value: s.score })
+        return lines
+      },
+      getProfileUrl: (u: string) => `https://${platformId}.com/profile/${u}`,
+    }
+
+    const IconComponent = config.icon
+    const stats = (platformData && typeof platformData === 'object' && 'stats' in platformData) ? platformData.stats : {}
+    let username = typeof platformData === 'object' && platformData?.username ? platformData.username : (typeof platformData === 'string' ? platformData : 'username')
+    username = username
+      .replace(/^https?:\/\/[^\/]+\//, '')
+      .replace(/^u\//, '')
+      .replace(/^profile\//, '')
+      .replace(/^users\//, '')
+      .replace(/^@/, '')
+      .replace(/\/$/, '')
+
+    const linkedAt  = typeof platformData === 'object' && platformData?.linkedAt  ? new Date(platformData.linkedAt).toLocaleDateString()  : null
+    const lastSync  = typeof platformData === 'object' && platformData?.lastSync   ? new Date(platformData.lastSync).toLocaleString()       : null
+    const statLines = config.getStatLines(stats || {})
+
+    return (
+      <Card
+        key={platformId}
+        className="border-l-4 bg-card relative hover:shadow-md transition-shadow"
+        style={{ borderLeftColor: platformColor }}
+      >
+        <CardContent className="p-5">
+          {/* Header */}
+          <div className="flex items-start justify-between mb-4 gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="h-10 w-10 rounded-lg flex items-center justify-center flex-shrink-0"
+                style={{ backgroundColor: platformColor + "20", border: `1px solid ${platformColor}` }}
+              >
+                <IconComponent className="h-5 w-5" style={{ color: platformColor }} />
+              </div>
+              <div className="min-w-0">
+                <h4 className="font-semibold text-foreground truncate">{config.name}</h4>
+                <p className="text-xs text-muted-foreground truncate">@{username}</p>
+              </div>
+            </div>
+            <Badge className="shrink-0 text-xs bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/30">
+              <Check className="h-3 w-3 mr-1" /> Connected
+            </Badge>
+          </div>
+
+          {/* Stats - always 2x2 grid */}
+          {statLines.length > 0 ? (
+            <div className="grid grid-cols-2 gap-2 mb-4">
+              {statLines.slice(0, 4).map(({ label, value }) => (
+                <div key={label} className="rounded-lg bg-muted/40 px-3 py-2">
+                  <p className="text-[10px] text-muted-foreground leading-none mb-0.5">{label}</p>
+                  <p className="text-sm font-bold text-foreground">{value ?? "-"}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground mb-4">Sync to load stats</p>
+          )}
+
+          {/* Meta */}
+          <div className="text-xs text-muted-foreground mb-3 space-y-0.5">
+            {linkedAt && <p>Linked: {linkedAt}</p>}
+            {lastSync  && <p>Last sync: {lastSync}</p>}
+          </div>
+
+          {/* Footer */}
+          <div className="flex items-center justify-between pt-2 border-t border-border">
+            <a
+              href={config.getProfileUrl(username)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline transition-colors"
+            >
+              View Profile <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={(e) => { e.stopPropagation(); handleUnlinkPlatform(platformId, config.name) }}
+              className="text-red-400 hover:text-red-300 hover:bg-red-900/20 p-2"
+              title={`Unlink ${config.name}`}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      {(isUpdating || isAutoSyncing) && (
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-primary/10 border border-primary/20 text-xs text-primary w-fit">
+          <div className="w-3 h-3 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          {isAutoSyncing ? 'Auto-syncing…' : 'Updating…'}
+        </div>
+      )}
+
+      {/* -- New Hero Section ----------------------------------- */}
+      <DashboardHero
+        student={student}
+        onSync={() => syncPlatforms({ mode: "hero" })}
+        isSyncing={isSyncing}
+      />
+
+      {/* Connected Platforms */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <CardTitle>Connected Platforms</CardTitle>
+            <div className="flex gap-2">
+              <a href="/student/platforms">
+                <Button variant="ghost" size="sm" className="gap-1 text-muted-foreground hover:text-foreground text-xs">
+                  Manage All
+                  <ExternalLink className="h-3 w-3" />
+                </Button>
+              </a>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => syncPlatforms({ mode: "button" })}
+                disabled={isSyncing || !hasLinkedPlatforms}
+                className="gap-2"
+              >
+                <TrendingUp className="h-4 w-4" />
+                {isAutoSyncing ? 'Auto-syncing...' : 'Sync Stats'}
+              </Button>
+              <AddPlatformDialog 
+                onPlatformAdded={handlePlatformAdded} 
+                connectedPlatforms={Object.keys(linkedPlatforms).filter(id => linkedPlatforms[id] != null)}
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-muted-foreground">
+              Link your coding platforms to track your progress
+            </p>
+            {hasLinkedPlatforms && (
+              <div className="text-xs text-muted-foreground">
+                {isAutoSyncing ? (
+                  <span className="flex items-center gap-1">
+                    <div className="w-3 h-3 border border-gray-400 border-t-transparent rounded-full animate-spin"></div>
+                    Syncing...
+                  </span>
+                ) : (
+                  `Auto-syncs every 5 minutes`
+                )}
+              </div>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {hasLinkedPlatforms ? (
+            <div className="grid gap-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+              {Object.entries(linkedPlatforms)
+                .filter(([, platformData]) => platformData != null)
+                .sort(([, a], [, b]) => {
+                  const getProblems = (data: any): number => {
+                    const s = data && typeof data === 'object' && 'stats' in data ? data.stats : null
+                    if (!s) return 0
+                    return (
+                      s.totalSolved ||
+                      s.problemsSolved ||
+                      s.completedExercises ||
+                      0
+                    )
+                  }
+                  return getProblems(b) - getProblems(a)
+                })
+                .map(([platformId, platformData]) =>
+                  renderPlatformCard(platformId, platformData)
+                )
+                .filter(Boolean)}
+            </div>
+          ) : (
+            <div className="text-center py-12">
+              <div className="mx-auto w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4">
+                <Code className="h-8 w-8 text-gray-400" />
+              </div>
+              <h3 className="text-lg font-semibold mb-2">No Platforms Connected</h3>
+              <p className="text-muted-foreground mb-4">
+                Connect your coding platforms to see your progress and statistics
+              </p>
+              <AddPlatformDialog 
+                onPlatformAdded={handlePlatformAdded} 
+                connectedPlatforms={Object.keys(linkedPlatforms).filter(id => linkedPlatforms[id] != null)}
+              />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Platform Ratings + Recent Activity - side by side below platforms */}
+      {hasLinkedPlatforms && (
+        <div className="grid gap-5 lg:grid-cols-2">
+
+          {/* Platform Ratings */}
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-sm">Platform Ratings</CardTitle>
+                <a href="/student/analytics">
+                  <Button size="sm" className="gap-1.5 text-xs h-7">
+                    <TrendingUp className="h-3 w-3" />Full Analytics
+                  </Button>
+                </a>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-0 space-y-2.5">
+              {connectedPlatformIds.map(pid => {
+                const pdata = linkedPlatforms[pid]
+                if (!pdata || typeof pdata !== 'object') return null
+                const s = 'stats' in pdata ? (pdata as any).stats : null
+                const uname = (pdata as any).username || ''
+                const color = getUniquePlatformColor(pid, connectedPlatformIds)
+                const name = pid.charAt(0).toUpperCase() + pid.slice(1)
+                let metricLabel = '', metricValue = 0
+                if (s) {
+                  if (pid === 'github')        { metricLabel = 'contributions'; metricValue = s.totalContributions || 0 }
+                  else if (pid === 'leetcode') { metricLabel = 'solved';        metricValue = s.totalSolved || 0 }
+                  else if (pid === 'hackerrank'){ metricLabel = 'badges';       metricValue = s.badges?.length || 0 }
+                  else if (pid === 'geeksforgeeks'){ metricLabel = 'score';     metricValue = s.codingScore || s.score || 0 }
+                  else if (s.rating || s.currentRating || s.highestRating) {
+                    metricLabel = 'rating'; metricValue = s.rating || s.currentRating || s.highestRating || 0
+                  } else if (s.totalSolved || s.problemsSolved) {
+                    metricLabel = 'solved'; metricValue = s.totalSolved || s.problemsSolved || 0
+                  }
+                }
+                return (
+                  <div key={pid} className="flex items-center gap-3 text-sm">
+                    <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
+                    <span className="text-muted-foreground w-24 truncate shrink-0">{name}</span>
+                    <span className="text-xs text-muted-foreground truncate flex-1">@{uname}</span>
+                    {metricValue > 0 ? (
+                      <span className="font-semibold text-foreground shrink-0">
+                        {metricValue.toLocaleString()} <span className="text-xs text-muted-foreground font-normal">{metricLabel}</span>
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground shrink-0">not synced</span>
+                    )}
+                  </div>
+                )
+              })}
+            </CardContent>
+          </Card>
+
+          {/* Recent Activity */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm">Recent Activity</CardTitle>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {recentActivity.length > 0 ? (
+                <div className="space-y-3">
+                  {recentActivity.slice(0, 6).map((item: any, i: number) => {
+                    const COLORS: Record<string, string> = {
+                      leetcode: '#f59e0b', github: '#10b981', codeforces: '#3b82f6',
+                      codechef: '#f97316', hackerrank: '#22c55e', geeksforgeeks: '#0d9488',
+                      atcoder: '#8b5cf6', hackerearth: '#6366f1',
+                    }
+                    const dot = COLORS[item.platform] || '#94a3b8'
+                    return (
+                      <div key={i} className="flex items-start gap-3">
+                        <div className="h-2 w-2 rounded-full shrink-0 mt-1.5" style={{ backgroundColor: dot }} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-foreground">{item.title}</p>
+                          {item.detail && <p className="text-xs text-muted-foreground truncate">{item.detail}</p>}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : connectedPlatformIds.length > 0 ? (
+                <div className="space-y-3">
+                  {connectedPlatformIds.slice(0, 5).map(pid => {
+                    const pdata = linkedPlatforms[pid]
+                    if (!pdata || typeof pdata !== 'object') return null
+                    const s = 'stats' in pdata ? (pdata as any).stats : null
+                    const uname = (pdata as any).username || ''
+                    const name = pid.charAt(0).toUpperCase() + pid.slice(1)
+                    const COLORS: Record<string, string> = {
+                      leetcode: '#f59e0b', github: '#10b981', codeforces: '#3b82f6',
+                      codechef: '#f97316', hackerrank: '#22c55e', geeksforgeeks: '#0d9488',
+                      atcoder: '#8b5cf6', hackerearth: '#6366f1',
+                    }
+                    const dot = COLORS[pid] || '#94a3b8'
+                    if (!s) return (
+                      <div key={pid} className="flex items-start gap-3">
+                        <div className="h-2 w-2 rounded-full shrink-0 mt-1.5 bg-muted-foreground/40" />
+                        <p className="text-sm text-muted-foreground">{name} connected . @{uname}</p>
+                      </div>
+                    )
+                    const solved = s.totalSolved || s.problemsSolved || 0
+                    const rating = s.rating || s.currentRating || 0
+                    const text = pid === 'github'
+                      ? `${s.totalContributions || 0} contributions on GitHub`
+                      : rating > 0
+                        ? `${name} rating: ${rating}${solved > 0 ? ` ${solved} solved` : ''}`
+                        : solved > 0 ? `${solved} problems solved on ${name}` : `${name} connected`
+                    const detail = pid === 'leetcode' && s.easySolved != null
+                      ? `Easy: ${s.easySolved} . Medium: ${s.mediumSolved || 0} . Hard: ${s.hardSolved || 0}`
+                      : pid === 'github' ? `${s.publicRepos || 0} public repos . ${s.followers || 0} followers`
+                      : pid === 'codechef' ? `Highest: ${s.highestRating || rating} . ${solved} problems solved`
+                      : s.codingScore ? `Coding score: ${s.codingScore}` : null
+                    return (
+                      <div key={pid} className="flex items-start gap-3">
+                        <div className="h-2 w-2 rounded-full shrink-0 mt-1.5" style={{ backgroundColor: dot }} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-foreground">{text}</p>
+                          {detail && <p className="text-xs text-muted-foreground truncate">{detail}</p>}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="text-center py-8">
+                  <Activity className="h-8 w-8 text-muted-foreground/30 mx-auto mb-2" />
+                  <p className="text-sm text-muted-foreground">Connect platforms to see activity</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+        </div>
+      )}
+
+    </div>
+  )
+}

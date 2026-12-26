@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { serializeDocument } from "@/lib/serialize"
-import { FirstYearFullHub } from "@/components/student/first-year-full-hub"
-import { CareerHub } from "@/components/student/career-hub"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { serializeDocument } from "@/backend/lib/serialize"
+import { FirstYearFullHub } from "@/frontend/components/student/first-year-full-hub"
+import { CareerHub } from "@/frontend/components/student/career-hub"
 
 export const dynamic = "force-dynamic"
 

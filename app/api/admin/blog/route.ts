@@ -6,8 +6,8 @@
  * DELETE /api/admin/blog?id=     - delete post
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { BlogModel } from "@/lib/models/blog"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { BlogModel } from "@/backend/lib/models/blog"
 
 async function requireAdmin() {
   const user = await getCurrentUser()

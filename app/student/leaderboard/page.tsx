@@ -1,5 +1,5 @@
-import { DashboardHeader } from "@/components/dashboard/header"
-import { LeaderboardClient } from "@/components/student/leaderboard-client"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { LeaderboardClient } from "@/frontend/components/student/leaderboard-client"
 
 export const dynamic = "force-dynamic"
 

@@ -1,10 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { DashboardHeader } from "@/components/dashboard/header"
-import { StudentsTable } from "@/components/college/students-table"
-import { CollegeLeaderboard } from "@/components/college/college-leaderboard"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { StudentsTable } from "@/frontend/components/college/students-table"
+import { CollegeLeaderboard } from "@/frontend/components/college/college-leaderboard"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/frontend/components/ui/tabs"
 import { GraduationCap, Trophy } from "lucide-react"
 
 export default function StudentsPage() {

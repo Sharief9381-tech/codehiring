@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { getDatabase } from "@/lib/database"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { UserModel } from "@/backend/lib/models/user"
+import { getDatabase } from "@/backend/lib/database"
 
 const PLATFORM_URLS: Record<string, (username: string) => string> = {
   leetcode:      username => `https://leetcode.com/u/${encodeURIComponent(username)}/`,
@@ -146,8 +146,8 @@ function buildProfile(student: any) {
 
 export async function GET(request: Request) {
   try {
-    const currentUser = await getCurrentUser()
-    if (!currentUser) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: currentUser, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const { searchParams } = new URL(request.url)
     const query     = (searchParams.get("q") || "").trim().toLowerCase()

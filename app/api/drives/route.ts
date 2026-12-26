@@ -4,21 +4,21 @@
  * GET - list drives (admin: all, recruiter: own, student: eligible)
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DriveModel } from "@/lib/models/drive"
-import { isDatabaseAvailable } from "@/lib/database"
+import { isDriveOwnerOrAdmin, requireAuth, requireRole } from "@/backend/lib/auth-guards"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET(req: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const { user, userId, response } = await requireAuth()
+    if (response) return response
     if (!isDatabaseAvailable()) return NextResponse.json({ drives: [] })
 
     let drives: any[]
     if (user.role === "admin") {
       drives = await DriveModel.findAll()
     } else if (user.role === "recruiter") {
-      drives = await DriveModel.findByRecruiter(user._id as string)
+      drives = await DriveModel.findByRecruiter(userId)
     } else if (user.role === "student") {
       const u = user as any
       drives = await DriveModel.findEligibleFor({
@@ -38,7 +38,14 @@ export async function GET(req: Request) {
       drives = []
     }
 
-    return NextResponse.json({ drives })
+    // Strip embedded applicants list from drives the caller does not own
+    const safeDrives = drives.map((d) => {
+      if (isDriveOwnerOrAdmin(user, d)) return d
+      const { applicants, ...rest } = d
+      return rest
+    })
+
+    return NextResponse.json({ drives: safeDrives })
   } catch (error) {
     console.error("Drives GET error:", error)
     return NextResponse.json({ error: "Failed to fetch drives" }, { status: 500 })
@@ -47,10 +54,8 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user || (user.role !== "recruiter" && user.role !== "college")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user, userId, response } = await requireRole(["recruiter", "college"])
+    if (response) return response
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
     const body = await req.json()
@@ -66,7 +71,7 @@ export async function POST(req: Request) {
 
     const u = user as any
     const drive = await DriveModel.create({
-      recruiterId: user._id as string,
+      recruiterId: userId,
       recruiterName: u.name,
       companyName: body.companyName || u.companyName || u.name,
       companyWebsite: u.companyWebsite,

@@ -3,12 +3,16 @@
  * Evaluates student code using Mistral (primary) -> Groq -> OpenAI fallback chain.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 
 export async function POST(req: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
+
+    const rl = await rateLimitDistributed(user._id?.toString() || getIP(req), "evaluate-code", 25, 60 * 1000)
+    if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } })
 
     const { code, language = "Python", problem } = await req.json()
     if (!code?.trim()) return NextResponse.json({ error: "No code provided" }, { status: 400 })
@@ -48,6 +52,7 @@ Evaluate the code and respond ONLY with a valid JSON object (no markdown, no exp
           temperature: 0.3,
           max_tokens: 600,
         }),
+      signal: AbortSignal.timeout(25000),
       })
       if (!r.ok) throw new Error(`${r.status}`)
       return r.json()

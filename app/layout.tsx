@@ -2,9 +2,9 @@ import React from "react"
 import type { Metadata } from "next"
 import { Barlow, Barlow_Condensed } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
-import { ThemeProvider } from "@/components/theme-provider"
-import { Toaster } from "@/components/ui/sonner"
-import { AnalyticsProvider } from "@/components/analytics/analytics-provider"
+import { ThemeProvider } from "@/frontend/components/theme-provider"
+import { Toaster } from "@/frontend/components/ui/sonner"
+import { AnalyticsProvider } from "@/frontend/components/analytics/analytics-provider"
 import "./globals.css"
 
 const barlowCondensed = Barlow_Condensed({
@@ -38,6 +38,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" suppressHydrationWarning>
       <head />
       <body className={`${barlowCondensed.variable} ${barlow.variable} antialiased`} suppressHydrationWarning>
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+        >
+          Skip to main content
+        </a>
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"
@@ -46,7 +52,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           storageKey="codehiring-theme"
         >
           <AnalyticsProvider>
-            {children}
+            <div id="main-content">{children}</div>
             <Toaster />
           </AnalyticsProvider>
         </ThemeProvider>

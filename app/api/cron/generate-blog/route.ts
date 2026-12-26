@@ -12,8 +12,9 @@
  */
 
 import { NextResponse } from "next/server"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
-import { BlogModel } from "@/lib/models/blog"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { BlogModel } from "@/backend/lib/models/blog"
+import { requireCronSecret } from "@/backend/lib/auth-guards"
 
 const GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -161,14 +162,8 @@ Respond with ONLY valid JSON (no markdown code fence, no explanation):
 }
 
 export async function POST(req: Request) {
-  // Optional secret check
-  const secret = process.env.CRON_SECRET
-  if (secret) {
-    const auth = req.headers.get("authorization") ?? req.headers.get("x-cron-secret") ?? ""
-    if (auth.replace("Bearer ", "") !== secret) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-  }
+  const denied = requireCronSecret(req)
+  if (denied) return denied
 
   if (!isDatabaseAvailable()) {
     return NextResponse.json({ skipped: true, reason: "DB unavailable" })

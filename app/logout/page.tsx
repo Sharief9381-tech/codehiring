@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/frontend/components/ui/button"
 import { LogOut, Loader2, CheckCircle2 } from "lucide-react"
 
 export default function LogoutPage() {

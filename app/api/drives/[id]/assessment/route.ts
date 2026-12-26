@@ -3,18 +3,24 @@
  * GET  - fetch assessment config for a drive
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { DriveModel } from "@/lib/models/drive"
-import { AssessmentModel } from "@/lib/models/assessment"
-import { isDatabaseAvailable } from "@/lib/database"
+import { isDriveOwnerOrAdmin, requireAuth, requireRole } from "@/backend/lib/auth-guards"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { AssessmentModel } from "@/backend/lib/models/assessment"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const { user, response } = await requireAuth()
+    if (response) return response
     const { id } = await params
+    const drive = await DriveModel.findById(id)
+    if (!drive) return NextResponse.json({ error: "Drive not found" }, { status: 404 })
     const assessment = await AssessmentModel.findByDrive(id)
     if (!assessment) return NextResponse.json({ error: "No assessment found" }, { status: 404 })
+    // Full assessment (with solutions/hidden tests) only for drive owner or admin
+    if (isDriveOwnerOrAdmin(user, drive as any)) {
+      return NextResponse.json({ assessment })
+    }
     // Hide correct answers from students
     if (user.role === "student") {
       const safe = {
@@ -31,7 +37,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       }
       return NextResponse.json({ assessment: safe })
     }
-    return NextResponse.json({ assessment })
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   } catch {
     return NextResponse.json({ error: "Failed" }, { status: 500 })
   }
@@ -39,15 +45,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await getCurrentUser()
-    if (!user || (user.role !== "recruiter" && user.role !== "admin")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user, userId, response } = await requireRole(["recruiter", "admin"])
+    if (response) return response
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
     const { id } = await params
     const drive = await DriveModel.findById(id)
     if (!drive) return NextResponse.json({ error: "Drive not found" }, { status: 404 })
+    if (!isDriveOwnerOrAdmin(user, drive as any)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    }
 
     const body = await req.json()
     const { title, description, totalTime, passingScore, sections, instructions, shuffleQuestions, showResultsAfter } = body
@@ -58,7 +65,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const assessment = await AssessmentModel.create({
       driveId: id,
-      recruiterId: user._id as string,
+      recruiterId: userId,
       title: title || `${drive.title} - Assessment`,
       description,
       totalTime: totalTime || 90,

@@ -1,5 +1,5 @@
 import Image from "next/image"
-import { Card, CardContent, CardHeader } from "@/components/ui/card"
+import { Card, CardContent, CardHeader } from "@/frontend/components/ui/card"
 
 export default function Loading() {
   return (

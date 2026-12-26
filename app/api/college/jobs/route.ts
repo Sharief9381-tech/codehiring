@@ -4,16 +4,14 @@
  * POST /api/college/jobs  - create a new on-campus job/drive
  */
 import { NextResponse } from "next/server"
-import { JobModel } from "@/lib/models/job"
-import { isDatabaseAvailable } from "@/lib/database"
-import { getCurrentUser } from "@/lib/auth"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { JobModel } from "@/backend/lib/models/job"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET() {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "college") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user: user, response: _authRes } = await requireRole(["college"])
+    if (_authRes) return _authRes
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ jobs: [] })
@@ -29,10 +27,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "college") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user: user, response: _authRes } = await requireRole(["college"])
+    if (_authRes) return _authRes
 
     const college = user as any
     const body = await request.json()

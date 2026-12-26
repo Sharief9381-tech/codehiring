@@ -4,8 +4,8 @@
  * PATCH - update applicant status (shortlist/reject/hire)
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase, isDatabaseAvailable } from "@/lib/database"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
 
 export async function GET(
@@ -13,17 +13,18 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { userId, response } = await requireRole(["recruiter"])
+    if (response) return response
 
     if (!isDatabaseAvailable()) return NextResponse.json({ applicants: [] })
 
     const { id } = await params
+    if (!ObjectId.isValid(id)) {
+      return NextResponse.json({ error: "Invalid job ID" }, { status: 400 })
+    }
     const db = await getDatabase()
     const job = await db.collection("jobs").findOne(
-      { _id: new ObjectId(id), recruiterId: user._id?.toString() },
+      { _id: new ObjectId(id), recruiterId: userId },
       { projection: { applicants: 1, title: 1, companyName: 1, applications: 1 } }
     )
 
@@ -46,12 +47,17 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const { userId, response } = await requireRole(["recruiter"])
+    if (response) return response
+
+    if (!isDatabaseAvailable()) {
+      return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
     }
 
     const { id } = await params
+    if (!ObjectId.isValid(id)) {
+      return NextResponse.json({ error: "Invalid job ID" }, { status: 400 })
+    }
     const { studentId, status } = await request.json()
 
     if (!studentId || !status) {
@@ -59,10 +65,13 @@ export async function PATCH(
     }
 
     const db = await getDatabase()
-    await db.collection("jobs").updateOne(
-      { _id: new ObjectId(id), "applicants.studentId": studentId },
+    const updateRes = await db.collection("jobs").updateOne(
+      { _id: new ObjectId(id), recruiterId: userId, "applicants.studentId": studentId },
       { $set: { "applicants.$.status": status, updatedAt: new Date() } }
     )
+    if (updateRes.matchedCount === 0) {
+      return NextResponse.json({ error: "Job or applicant not found" }, { status: 404 })
+    }
 
     return NextResponse.json({ success: true })
   } catch (error) {

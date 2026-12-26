@@ -3,7 +3,7 @@
  * Seeds all PYQs from question-bank.ts into MongoDB with OpenAI embeddings.
  * Run once after setting up the Atlas Vector Search index.
  *
- * Protected by SEED_SECRET or NEXTAUTH_SECRET.
+ * Requires an authenticated admin session.
  *
  * Atlas Vector Search Index (create in Atlas UI → Search → Create Search Index → JSON):
  * Collection: pyq_embeddings
@@ -19,14 +19,15 @@
  */
 
 import { NextResponse } from "next/server"
+import { requireAdmin } from "@/backend/lib/auth-guards"
 import {
   TCS_QUANT, TCS_LOGICAL, TCS_VERBAL,
   INFOSYS_QUANT, INFOSYS_PSEUDO,
   WIPRO_QUANT, COGNIZANT_QUANT,
   AMAZON_CODING, GOOGLE_CODING,
   type PYQ,
-} from "@/lib/question-bank"
-import { upsertPYQsBulk, countPYQs } from "@/lib/rag/vector-store"
+} from "@/backend/lib/question-bank"
+import { upsertPYQsBulk, countPYQs } from "@/backend/lib/rag/vector-store"
 
 // All PYQs across all companies
 const ALL_PYQS: PYQ[] = [
@@ -42,16 +43,10 @@ const ALL_PYQS: PYQ[] = [
 ]
 
 export async function POST(req: Request) {
+  const { response } = await requireAdmin()
+  if (response) return response
   try {
     const body = await req.json().catch(() => ({}))
-    const secret = body.secret ?? ""
-
-    if (
-      secret !== process.env.SEED_SECRET &&
-      secret !== process.env.NEXTAUTH_SECRET
-    ) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
 
     // OpenAI check removed — embed.ts now falls back to local hash embedding
     // so seeding works even without OpenAI credits
@@ -86,16 +81,9 @@ export async function POST(req: Request) {
   }
 }
 
-export async function GET(req: Request) {
-  const url = new URL(req.url)
-  const secret = url.searchParams.get("secret") ?? ""
-
-  if (
-    secret !== process.env.SEED_SECRET &&
-    secret !== process.env.NEXTAUTH_SECRET
-  ) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+export async function GET() {
+  const { response } = await requireAdmin()
+  if (response) return response
 
   const total = await countPYQs()
   return NextResponse.json({ total, message: `${total} PYQs in vector store` })

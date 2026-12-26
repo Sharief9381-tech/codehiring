@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getCurrentUserWithReason } from "@/lib/auth"
+import { getCurrentUserWithReason } from "@/backend/lib/auth"
 
 export async function GET() {
   const { user, reason } = await getCurrentUserWithReason()

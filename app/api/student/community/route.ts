@@ -4,9 +4,12 @@
  * Falls back to defaults if DB is unavailable.
  */
 import { NextResponse } from "next/server"
-import { SiteConfigModel } from "@/lib/models/site-config"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { SiteConfigModel } from "@/backend/lib/models/site-config"
 
 export async function GET() {
+  const { response } = await requireRole(["student"])
+  if (response) return response
   try {
     const config = await SiteConfigModel.get()
     return NextResponse.json({

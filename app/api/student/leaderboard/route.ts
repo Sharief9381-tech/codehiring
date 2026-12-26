@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
-import { UserModel } from "@/lib/models/user"
-import { isDatabaseAvailable } from "@/lib/database"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { UserModel } from "@/backend/lib/models/user"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 /**
  * Normalize college codes so variants of the same institution are grouped together.
@@ -97,10 +98,23 @@ function buildEntry(student: any, rank: number) {
 
 // -- Route ---------------------------------------------------------------------
 
-export async function GET() {
+export async function GET(request: Request) {
+  const { response } = await requireRole(["student"])
+  if (response) return response
   try {
+    const { searchParams } = new URL(request.url)
+    const rawPage = Number(searchParams.get("page") ?? 1)
+    const rawLimit = Number(searchParams.get("limit") ?? 50)
+    const page = Number.isFinite(rawPage) ? Math.max(1, Math.floor(rawPage)) : 1
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, Math.floor(rawLimit))) : 50
+
     if (!isDatabaseAvailable()) {
-      return NextResponse.json({ global: [], college: [], totalStudents: 0 })
+      return NextResponse.json({
+        global: [],
+        college: {},
+        totalStudents: 0,
+        pagination: { page, limit, total: 0, totalPages: 0 },
+      })
     }
 
     const allStudents = await UserModel.findAll({ role: "student" })
@@ -128,10 +142,15 @@ export async function GET() {
       college[code] = entries.map((e, i) => ({ ...e, rank: i + 1 }))
     }
 
+    const start = (page - 1) * limit
+    const paginatedGlobal = global.slice(start, start + limit)
+    const totalPages = Math.ceil(global.length / limit)
+
     return NextResponse.json({
-      global,
+      global: paginatedGlobal,
       college,
       totalStudents: global.length,
+      pagination: { page, limit, total: global.length, totalPages },
     })
   } catch (error) {
     console.error("Leaderboard error:", error)

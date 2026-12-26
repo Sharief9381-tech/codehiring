@@ -1,7 +1,7 @@
 "use client"
 
 import { useParams } from "next/navigation"
-import { ComparisonClient } from "@/components/student/comparison-client"
+import { ComparisonClient } from "@/frontend/components/student/comparison-client"
 
 export default function ComparePage() {
   const params = useParams()

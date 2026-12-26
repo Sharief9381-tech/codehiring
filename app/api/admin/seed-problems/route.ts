@@ -2,18 +2,20 @@
  * POST /api/admin/seed-problems
  * Generates and stores 100 coding problems per company in MongoDB.
  * Runs one company per request � call in a loop from the seeder script.
- * Protected by SEED_SECRET env var.
+ * Requires an authenticated admin session.
  *
- * Body: { company: string, secret: string, batchSize?: number }
+ * Body: { company: string, batchSize?: number }
  * Returns: { company, generated, total, skipped, errors }
  */
 
 import { NextResponse } from "next/server"
-import { ALL_COMPANIES } from "@/lib/companies-data"
+import { requireAdmin } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { ALL_COMPANIES } from "@/backend/lib/companies-data"
 import {
   getCompanyProblemsCollection,
   countProblemsForCompany,
-} from "@/lib/models/company-problem"
+} from "@/backend/lib/models/company-problem"
 
 // -- AI caller ----------------------------------------------------------------
 
@@ -320,15 +322,15 @@ Return ONLY a valid JSON array. No markdown. No code fences. No explanation. Not
 // -- Main handler -------------------------------------------------------------
 
 export async function POST(req: Request) {
+  const { response } = await requireAdmin()
+  if (response) return response
+
+  const rl = await rateLimitDistributed(getIP(req), "admin-seed-problems", 10, 60 * 60 * 1000)
+  if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } })
+
   const body = await req.json()
-  const secret = body.secret ?? ""
   const companyId: string = body.company ?? ""
   const targetCount = Math.min(body.targetCount ?? 100, 100)
-
-  // Auth check
-  if (secret !== process.env.SEED_SECRET && secret !== process.env.NEXTAUTH_SECRET) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
 
   if (!companyId) {
     return NextResponse.json({ error: "company required" }, { status: 400 })
@@ -430,15 +432,11 @@ export async function POST(req: Request) {
 }
 
 // GET � check progress for all companies
-export async function GET(req: Request) {
-  const url = new URL(req.url)
-  const secret = url.searchParams.get("secret") ?? ""
+export async function GET() {
+  const { response } = await requireAdmin()
+  if (response) return response
 
-  if (secret !== process.env.SEED_SECRET && secret !== process.env.NEXTAUTH_SECRET) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
-
-  const { getGenerationProgress } = await import("@/lib/models/company-problem")
+  const { getGenerationProgress } = await import("@/backend/lib/models/company-problem")
   const progress = await getGenerationProgress()
 
   const total = Object.values(progress).reduce((a, b) => a + b, 0)

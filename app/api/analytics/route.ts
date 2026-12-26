@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { Analytics } from "@/lib/analytics"
+import { Analytics } from "@/backend/lib/analytics"
 
 export async function GET(request: Request) {
   try {

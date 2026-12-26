@@ -4,9 +4,11 @@
  * Also recomputes rankings across all submissions
  */
 import { NextResponse } from "next/server"
-import { AssessmentModel } from "@/lib/models/assessment"
-import { DriveModel } from "@/lib/models/drive"
-import { isDatabaseAvailable } from "@/lib/database"
+import { isDriveOwnerOrAdmin, requireAuth } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { AssessmentModel } from "@/backend/lib/models/assessment"
+import { DriveModel } from "@/backend/lib/models/drive"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 async function aiEvaluateCode(code: string, question: any, groqKey: string): Promise<number> {
   try {
@@ -49,10 +51,17 @@ Respond with ONLY a JSON object: {"score": <number>, "feedback": "<brief>", "qua
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { user, response } = await requireAuth()
+    if (response) return response
+
+    const rl = await rateLimitDistributed(user._id?.toString() || getIP(req), "drive-evaluate", 15, 60 * 1000)
+    if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } })
+
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
     const { id: driveId } = await params
     const { attemptId } = await req.json()
+    if (!attemptId) return NextResponse.json({ error: "attemptId required" }, { status: 400 })
 
     const drive = await DriveModel.findById(driveId)
     if (!drive?.assessmentId) return NextResponse.json({ error: "No assessment" }, { status: 404 })
@@ -62,6 +71,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       AssessmentModel.findAttemptById(attemptId),
     ])
     if (!assessment || !attempt) return NextResponse.json({ error: "Not found" }, { status: 404 })
+
+    const userId = user._id?.toString() ?? ""
+    const isAttemptOwner = attempt.studentId === userId
+    if (!isAttemptOwner && !isDriveOwnerOrAdmin(user, drive as any)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    }
 
     const groqKey = process.env.GROQ_API_KEY
     let additionalScore = 0

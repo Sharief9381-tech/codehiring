@@ -3,9 +3,9 @@
  * POST /api/student/first-year-progress  - update progress (complete milestone, update streak, award badge)
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { getDatabase } from "@/lib/database"
-import { TOPIC_QUESTIONS } from "@/lib/topic-questions"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { getDatabase } from "@/backend/lib/database"
+import { TOPIC_QUESTIONS } from "@/backend/lib/topic-questions"
 
 const COLLECTION = "first_year_progress"
 
@@ -34,8 +34,8 @@ for (const topic of TOPIC_QUESTIONS) {
 
 export async function GET() {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const db = await getDatabase()
     const uid = user._id?.toString() ?? ""
@@ -90,8 +90,8 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const body = await req.json()
     const { action, milestoneId, skillLevel } = body
@@ -106,6 +106,24 @@ export async function POST(req: Request) {
         createdAt: new Date(), updatedAt: new Date(),
       }
       await db.collection(COLLECTION).insertOne(progress)
+    }
+
+    // Helper: compute new streak and return update fields
+    const computeStreak = (p: { lastActivity?: Date | string | null; streak?: number; maxStreak?: number }) => {
+      const today = new Date(); today.setHours(0, 0, 0, 0)
+      const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1)
+      const lastAct = p.lastActivity ? new Date(p.lastActivity) : null
+      const lastDay = lastAct ? new Date(lastAct.setHours(0, 0, 0, 0)) : null
+      let streak = p.streak ?? 0
+      if (!lastDay || lastDay.getTime() < yesterday.getTime()) streak = 1
+      else if (lastDay.getTime() === yesterday.getTime()) streak += 1
+      return { streak, maxStreak: Math.max(p.maxStreak ?? 0, streak) }
+    }
+
+    // Helper: increment daily activity counter
+    const dailyKey = () => {
+      const d = new Date()
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
     }
 
     // Award a skill badge (called from badge-try flow or direct mark)
@@ -125,25 +143,6 @@ export async function POST(req: Request) {
         }
       )
       return NextResponse.json({ success: true, xpGained: xpGain, newTotal: (progress.totalXP ?? 0) + xpGain })
-    }
-
-    // Helper: compute new streak and return update fields
-    const computeStreak = (p: any) => {
-      const today = new Date(); today.setHours(0,0,0,0)
-      const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1)
-      const lastAct = p.lastActivity ? new Date(p.lastActivity) : null
-      const lastDay = lastAct ? new Date(lastAct.setHours(0,0,0,0)) : null
-      let streak = p.streak ?? 0
-      if (!lastDay || lastDay.getTime() < yesterday.getTime()) streak = 1
-      else if (lastDay.getTime() === yesterday.getTime()) streak += 1
-      // same day: streak unchanged
-      return { streak, maxStreak: Math.max(p.maxStreak ?? 0, streak) }
-    }
-
-    // Helper: increment daily activity counter
-    const dailyKey = () => {
-      const d = new Date()
-      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`
     }
 
     // Complete a topic coding problem (from problem-editor)

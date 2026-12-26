@@ -9,8 +9,9 @@
  * - Rewritten bullet suggestions
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { UserModel } from "@/backend/lib/models/user"
 
 const GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -25,9 +26,12 @@ function cleanText(t: string) {
 }
 
 export async function POST(request: Request) {
+  const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
+  if (_rlRes) return _rlRes
+  const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(request), "resume-ai", 15, 60000)
+  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const user = _rlUser
 
     const doc = await UserModel.findById(user._id as string) as any
     if (!doc) return NextResponse.json({ error: "User not found" }, { status: 404 })

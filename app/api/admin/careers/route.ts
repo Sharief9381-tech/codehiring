@@ -6,9 +6,9 @@
  * DELETE /api/admin/careers?id=     - delete posting
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { CareerModel } from "@/lib/models/career"
-import { isDatabaseAvailable } from "@/lib/database"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { CareerModel } from "@/backend/lib/models/career"
+import { isDatabaseAvailable } from "@/backend/lib/database"
 
 async function requireAdmin() {
   const user = await getCurrentUser()

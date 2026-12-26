@@ -1,13 +1,13 @@
 import Link from "next/link"
 import Image from "next/image"
 import { notFound } from "next/navigation"
-import { Clock, Tag } from "lucide-react"
-import { isDatabaseAvailable } from "@/lib/database"
-import { BlogModel } from "@/lib/models/blog"
-import { blogPosts, getPostBySlug } from "@/lib/blog-posts"
+import { ArrowLeft, Clock, Tag } from "lucide-react"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { BlogModel } from "@/backend/lib/models/blog"
+import { blogPosts, getPostBySlug } from "@/backend/lib/blog-posts"
 import type { Metadata } from "next"
 import React from "react"
-import { BackButton } from "@/components/layout/back-button"
+import { BackButton } from "@/frontend/components/layout/back-button"
 
 export const dynamic = "force-dynamic"
 

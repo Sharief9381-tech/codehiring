@@ -6,21 +6,20 @@
  * Always computes the score from the latest aggregated stats.
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { isDatabaseAvailable } from "@/lib/database"
-import { UserModel } from "@/lib/models/user"
-import { JobModel } from "@/lib/models/job"
-import { aggregateStudentStats, computeLiveMatchScore } from "@/lib/services/stats-aggregator"
-import { PlatformSyncService } from "@/lib/services/platform-sync"
+import { isJobOwnerOrAdmin, requireRole } from "@/backend/lib/auth-guards"
+import { ObjectId } from "mongodb"
+import { isDatabaseAvailable } from "@/backend/lib/database"
+import { UserModel } from "@/backend/lib/models/user"
+import { JobModel } from "@/backend/lib/models/job"
+import { aggregateStudentStats, computeLiveMatchScore } from "@/backend/lib/services/stats-aggregator"
+import { PlatformSyncService } from "@/backend/lib/services/platform-sync"
 
 const STALE_THRESHOLD_MS = 60 * 60 * 1000 // 1 hour
 
 export async function GET(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "recruiter") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const { user, response } = await requireRole(["recruiter"])
+    if (response) return response
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
@@ -30,8 +29,8 @@ export async function GET(request: Request) {
     const studentId = searchParams.get("studentId")
     const jobId = searchParams.get("jobId")
 
-    if (!studentId || !jobId) {
-      return NextResponse.json({ error: "studentId and jobId are required" }, { status: 400 })
+    if (!studentId || !jobId || !ObjectId.isValid(studentId) || !ObjectId.isValid(jobId)) {
+      return NextResponse.json({ error: "Valid studentId and jobId are required" }, { status: 400 })
     }
 
     const [student, job] = await Promise.all([
@@ -44,6 +43,9 @@ export async function GET(request: Request) {
     }
     if (!job) {
       return NextResponse.json({ error: "Job not found" }, { status: 404 })
+    }
+    if (!isJobOwnerOrAdmin(user, job as any)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
 
     // Check if any platform data is stale

@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation"
-import { DashboardHeader } from "@/components/dashboard/header"
-import { DashboardClient } from "@/components/student/dashboard-client"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { serializeUser } from "@/lib/serialize"
+import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import { DashboardClient } from "@/frontend/components/student/dashboard-client"
+import { getCurrentUser } from "@/backend/lib/auth"
+import { UserModel } from "@/backend/lib/models/user"
+import { serializeUser } from "@/backend/lib/serialize"
 
 export const dynamic = 'force-dynamic'
 
@@ -11,8 +11,9 @@ export default async function StudentDashboard() {
   const user = await getCurrentUser()
   if (!user || user.role !== "student") redirect("/login")
 
-  // Fetch fresh student data from DB (includes linkedPlatforms, stats, etc.)
-  const student = await UserModel.findById(user._id as string)
+  // Fetch fresh student data from DB (fall back to demo user when DISABLE_AUTH=true)
+  const dbStudent = await UserModel.findById(user._id as string)
+  const student = dbStudent ?? (process.env.DISABLE_AUTH === "true" ? user : null)
   if (!student) redirect("/login")
 
   return (

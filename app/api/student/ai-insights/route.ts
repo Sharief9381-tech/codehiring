@@ -4,9 +4,9 @@
  * AI order: Gemini 2.0 Flash → OpenAI gpt-4o-mini → Groq qwen3.6-27b
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/lib/auth"
-import { UserModel } from "@/lib/models/user"
-import { rateLimit, getIP } from "@/lib/rate-limit"
+import { requireRole } from "@/backend/lib/auth-guards"
+import { UserModel } from "@/backend/lib/models/user"
+import { rateLimit, getIP } from "@/backend/lib/rate-limit"
 
 const GROQ_URL   = "https://api.groq.com/openai/v1/chat/completions"
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions"
@@ -126,13 +126,13 @@ export async function GET(req: Request) {
   if (!rl.allowed) {
     return NextResponse.json(
       { available: false, message: "Too many requests. Please try again later." },
-      { status: 429 },
+      { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } },
     )
   }
 
   try {
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    const { user: user, response: _authRes } = await requireRole(["student"])
+    if (_authRes) return _authRes
 
     const hasAI = !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY ||
                      process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY)
@@ -147,7 +147,7 @@ export async function GET(req: Request) {
     if (!student) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
     // -- Check cache (24h TTL) — avoids burning AI quota on repeat visits -----
-    const { getDatabase } = await import("@/lib/database")
+    const { getDatabase } = await import("@/backend/lib/database")
     const db = await getDatabase()
     const userId = user._id?.toString() ?? ""
     const cacheAge = 24 * 60 * 60 * 1000 // 24 hours
