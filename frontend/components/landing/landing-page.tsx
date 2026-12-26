@@ -326,13 +326,6 @@ export function LandingPage() {
                     </Button>
                   </motion.div>
                 </Link>
-                <Link href="/login">
-                  <motion.div whileHover={{ scale: 1.04, y: -2 }} whileTap={{ scale: 0.96 }}>
-                    <Button size="lg" variant="outline" className="border-white/15 text-zinc-400 hover:text-white hover:bg-white/5 font-semibold tracking-wide rounded-full text-sm">
-                      Sign in
-                    </Button>
-                  </motion.div>
-                </Link>
               </motion.div>
 
             </div>

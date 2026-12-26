@@ -92,11 +92,6 @@ export function Hero() {
               <ArrowRight className="h-4 w-4" />
             </Button>
           </Link>
-          <Link href="/login">
-            <Button size="lg" variant="outline" className="px-8 text-base bg-transparent">
-              Sign In
-            </Button>
-          </Link>
         </div>
 
         {/* Divider */}

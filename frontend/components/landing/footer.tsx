@@ -22,7 +22,6 @@ const links = {
     { label: "Graduates", href: "/signup?role=graduate" },
     { label: "Colleges", href: "/signup?role=college" },
     { label: "Recruiters", href: "/signup?role=recruiter" },
-    { label: "Sign In", href: "/login" },
   ],
   Legal: [
     { label: "Privacy Policy", href: "/privacy" },
