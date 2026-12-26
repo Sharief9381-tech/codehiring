@@ -21,9 +21,17 @@ interface AdminData {
     totalProblems: number; jobApplications: number
   }
   recentActivity: Array<{ type: string; user: string; action: string; timestamp: string }>
-  platformHealth: Array<{ platform: string; status: "healthy" | "degraded" | "down"; connections: number; lastSync: string; responseTime: number }>
+  platformHealth: Array<{ platform: string; status: string; connections: number; lastSync: string | null; responseTime: number | null }>
   userGrowth: { daily: number; weekly: number; monthly: number }
-  systemMetrics: { cpuUsage: number; memoryUsage: number; diskUsage: number; apiCalls: number; errorRate: number }
+  systemMetrics: {
+    cpuUsage: number | null
+    memoryUsageMB: number
+    heapUsedMB: number
+    diskUsage: number | null
+    uptimeSeconds: number
+    apiCalls: number
+    errorRate: number | null
+  }
   topPerformers: Array<{ name: string; email: string; role: string; totalProblems: number; rating: number }>
 }
 
@@ -96,8 +104,8 @@ export function AdminDashboard() {
     setLoading(true)
     try {
       const res = await fetch("/api/admin/dashboard")
-      if (res.ok) { const r = await res.json(); setData(r.data) } else setData(getMockData())
-    } catch { setData(getMockData()) }
+      if (res.ok) { const r = await res.json(); setData(r.data) } else setData(null)
+    } catch { setData(null) }
     finally { setLoading(false) }
   }
 
@@ -290,8 +298,8 @@ export function AdminDashboard() {
                     </div>
                     <div className="flex items-center gap-3 text-xs text-muted-foreground">
                       <span className="hidden sm:inline">{p.connections} conns</span>
-                      <span className="hidden sm:inline">{p.responseTime}ms</span>
-                      <span>synced {p.lastSync}</span>
+                      {p.responseTime != null && <span className="hidden sm:inline">{p.responseTime}ms</span>}
+                      {p.lastSync && <span>synced {p.lastSync}</span>}
                       <StatusBadge status={p.status} />
                     </div>
                   </div>
@@ -711,30 +719,4 @@ export function AdminDashboard() {
       </div>
     </div>
   )
-}
-
-function getMockData(): AdminData {
-  return {
-    summary: { totalUsers: 1247, activeUsers: 89, totalStudents: 1050, totalColleges: 45, totalRecruiters: 152, platformConnections: 3421, totalProblems: 45678, jobApplications: 234 },
-    recentActivity: [
-      { type: "signup", user: "alex.chen@demo.com",     action: "signed up as student",        timestamp: "2 min ago" },
-      { type: "link",   user: "priya.sharma@demo.com",  action: "connected LeetCode",          timestamp: "5 min ago" },
-      { type: "login",  user: "placement@mit.edu",      action: "logged in",                   timestamp: "8 min ago" },
-      { type: "apply",  user: "john.doe@student.com",   action: "applied to Software Engineer", timestamp: "12 min ago" },
-      { type: "view",   user: "recruiter@google.com",   action: "viewed candidate search",     timestamp: "15 min ago" },
-    ],
-    platformHealth: [
-      { platform: "LeetCode",   status: "healthy",  connections: 856,  lastSync: "2 min ago",  responseTime: 245 },
-      { platform: "GitHub",     status: "healthy",  connections: 1203, lastSync: "1 min ago",  responseTime: 180 },
-      { platform: "Codeforces", status: "degraded", connections: 634,  lastSync: "10 min ago", responseTime: 890 },
-      { platform: "CodeChef",   status: "healthy",  connections: 428,  lastSync: "3 min ago",  responseTime: 320 },
-    ],
-    userGrowth: { daily: 12, weekly: 87, monthly: 342 },
-    systemMetrics: { cpuUsage: 34, memoryUsage: 52, diskUsage: 28, apiCalls: 4521, errorRate: 0.2 },
-    topPerformers: [
-      { name: "Alex Chen",    email: "alex@demo.com",   role: "student", totalProblems: 847, rating: 2100 },
-      { name: "Priya Sharma", email: "priya@demo.com",  role: "student", totalProblems: 723, rating: 1950 },
-      { name: "Rahul Kumar",  email: "rahul@demo.com",  role: "student", totalProblems: 681, rating: 1875 },
-    ],
-  }
 }
