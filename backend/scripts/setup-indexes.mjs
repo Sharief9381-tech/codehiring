@@ -1,43 +1,49 @@
+/**
+ * Creates recommended MongoDB indexes for performance and TTL cleanup.
+ * Safe and idempotent to re-run. Never modifies user data.
+ *
+ * Usage:
+ *   MONGODB_URI="mongodb://..." node backend/scripts/setup-indexes.mjs
+ */
 import { MongoClient } from "mongodb"
-import { readFileSync } from "fs"
-import { fileURLToPath } from "url"
-import { dirname, join } from "path"
 
-const __dirname = dirname(fileURLToPath(import.meta.url))
-function loadEnv(p) {
-  try {
-    for (const line of readFileSync(p, "utf8").split("\n")) {
-      const eq = line.indexOf("="); if (eq < 0 || line.trim().startsWith("#")) continue
-      const k = line.slice(0, eq).trim(), v = line.slice(eq + 1).trim()
-      if (k && !process.env[k]) process.env[k] = v
-    }
-  } catch {}
+const uri = process.env.MONGODB_URI?.trim()
+if (!uri) {
+  console.error("Error: MONGODB_URI environment variable is required.")
+  process.exit(1)
 }
-loadEnv(join(__dirname, "../.env"))
 
-const client = new MongoClient(process.env.MONGODB_URI)
-await client.connect()
-const db = client.db("codetrack")
+const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000 })
 
-// sessions: fast token lookup + auto-expiry
-await db.collection("sessions").createIndex({ token: 1 }, { unique: true, name: "token_unique" }).catch(() => {})
-await db.collection("sessions").createIndex({ expiresAt: 1 }, { name: "expires_ttl", expireAfterSeconds: 0 }).catch(() => {})
-console.log("sessions indexes OK")
+try {
+  await client.connect()
+  const db = client.db()
 
-// Delete expired sessions
-const del = await db.collection("sessions").deleteMany({ expiresAt: { $lt: new Date() } })
-console.log("Deleted expired sessions:", del.deletedCount)
+  const specs = [
+    ["users", { email: 1 }, { unique: true, name: "users_email_unique" }],
+    ["users", { role: 1, collegeCode: 1 }, { name: "users_role_college" }],
+    ["users", { resetTokenHash: 1 }, { sparse: true, name: "users_reset_token_hash" }],
+    ["users", { emailVerificationTokenHash: 1 }, { sparse: true, name: "users_verify_token_hash" }],
+    ["sessions", { token: 1 }, { unique: true, name: "sessions_token_unique" }],
+    ["sessions", { userId: 1 }, { name: "sessions_user_id" }],
+    ["sessions", { expiresAt: 1 }, { expireAfterSeconds: 0, name: "sessions_expires_ttl" }],
+    ["email_otps", { email: 1 }, { unique: true, name: "email_otps_email_unique" }],
+    ["email_otps", { otpExpires: 1 }, { expireAfterSeconds: 0, name: "email_otps_expires_ttl" }],
+    ["rate_limits", { expiresAt: 1 }, { expireAfterSeconds: 0, name: "rate_limits_expires_ttl" }],
+    ["drives", { recruiterId: 1, createdAt: -1 }, { name: "drives_recruiter_created" }],
+    ["drives", { status: 1, createdAt: -1 }, { name: "drives_status_created" }],
+    ["jobs", { recruiterId: 1, status: 1 }, { name: "jobs_recruiter_status" }],
+    ["jobs", { status: 1, createdAt: -1 }, { name: "jobs_status_created" }],
+    ["assessment_history", { userId: 1, completedAt: -1 }, { name: "assessment_history_user_date" }],
+    ["questions_cache", { createdAt: 1 }, { expireAfterSeconds: 86400, name: "questions_cache_ttl" }],
+  ]
 
-const count = await db.collection("sessions").countDocuments({ expiresAt: { $gt: new Date() } })
-console.log("Valid sessions remaining:", count)
+  for (const [col, keys, opts] of specs) {
+    await db.collection(col).createIndex(keys, opts)
+    console.log(`OK ${col}.${opts.name}`)
+  }
 
-// questions_cache: TTL for auto-expiry
-await db.collection("questions_cache").createIndex({ createdAt: 1 }, { name: "cache_ttl", expireAfterSeconds: 86400 }).catch(() => {})
-console.log("questions_cache TTL index OK")
-
-// users: email lookup
-await db.collection("users").createIndex({ email: 1 }, { unique: true, name: "email_unique" }).catch(() => {})
-console.log("users email index OK")
-
-await client.close()
-console.log("Done.")
+  console.log("All indexes verified.")
+} finally {
+  await client.close()
+}

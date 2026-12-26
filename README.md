@@ -1,176 +1,98 @@
 # CodeHiring — Campus Placement Preparation Platform
 
-> AI-powered placement prep platform for Indian engineering students. Practice aptitude, coding, and communication. Simulate real company assessments with live exam patterns.
-
-**Live:** [codehiring.vercel.app](https://codehiring.vercel.app)
-
----
-
-## What It Does
-
-CodeHiring helps students prepare for campus placement tests with:
-
-- **Company Assessments** — Simulate real exams for 189+ companies (TCS, Infosys, Amazon, Goldman Sachs, etc.) with accurate section counts, timings, and topics fetched via RAG from the web
-- **Static Question Banks** — 2,303 quantitative + 2,000 logical + 901 verbal + 985 coding problems, served instantly with no AI cost
-- **DSA Practice** — Full Monaco code editor with test cases, 10 languages, run/submit against a Docker executor
-- **Analytics Dashboard** — Monthly progress charts, topic strength from assessment scores, difficulty breakdown by platform, next milestones
-- **Semantic Search** — MongoDB Atlas Vector Search on company exam patterns; cosine similarity retrieval for section topics
-- **PYQ Pipeline** — Admin-approved Previous Year Questions seeded into vector store for RAG context
-- **AI Smart Resume** — Resume analysis and scoring
-- **Voice Coach** — AI-powered spoken English practice
-- **Leaderboard** — Global and college-level rankings by assessment score
+AI-powered placement preparation platform unifying coding performance, company assessments, college placement analytics, and recruiter hiring workflows.
 
 ---
 
 ## Tech Stack
-
 | Layer | Technology |
-|-------|-----------|
-| Framework | Next.js 14 (App Router) + TypeScript |
-| UI | Tailwind CSS + shadcn/ui + Radix UI |
-| Database | MongoDB Atlas |
-| Vector Search | MongoDB Atlas Vector Search (256-dim hash embeddings) |
-| AI / LLM | Groq `qwen/qwen3.8-27b` (free), OpenAI `gpt-4o-mini` (fallback) |
-| Code Execution | Custom Docker executor on Render.com |
-| Auth | Custom JWT sessions + Google OAuth + OTP via Gmail SMTP |
-| Deployment | Vercel (frontend + API) |
+|---|---|
+| Framework | Next.js 16 (App Router, Turbopack) + React 19 + TypeScript (strict) |
+| UI | Tailwind CSS v4 + shadcn/ui + Radix UI |
+| Database | MongoDB Atlas / MongoDB 7 |
+| Auth | bcrypt (`bcryptjs`) with transparent legacy SHA-256 upgrade, DB sessions, hashed single-use OTP/reset/verification tokens |
+| AI / LLM | Groq, OpenAI, Google Gemini (with explicit timeouts & safe retries) |
+| Rate Limiting | MongoDB-backed distributed rate limiter (`rate_limits` TTL collection) with `Retry-After` headers |
+| Code Execution | Isolated Docker container executor (`code-executor/`, no network, non-root, read-only FS, resource caps) |
+| Deployment | Vercel (Next.js app) + Docker-capable VM / Fly.io / E2B / Modal (`code-executor/`) |
 
 ---
 
 ## Project Structure
-
-```
-app/
-  api/
-    student/          — Assessment generation, analytics, code execution, etc.
-    admin/            — PYQ management, pattern seeding, blog generation
-    auth/             — Login, signup, OTP, Google OAuth
-  student/            — Dashboard, prep, analytics, problems, resume, AI chat
-  admin/              — Admin panel
-
-lib/
-  question-gen/       — CodeHiring QGen pipeline (retriever, prompt-builder, LLM, validator, cache)
-  rag/                — Vector store, embeddings, company pattern search, web context
-  all-coding-problems.ts  — Unified coding bank (985 problems, all companies)
-  quantitative-reasoning.ts  — 2,303 aptitude MCQs
-  logical-reasoning-bank.ts  — 2,000 logical reasoning MCQs
-  communication-bank.ts      — 901 verbal MCQs
-  companies-data.ts          — 189 company definitions
-  company-pattern.ts         — Accurate exam patterns for all companies
-
-components/
-  student/            — All student-facing UI components
-  dashboard/          — Sidebar, header, navigation
-
-scripts/
-  seed-pattern-embeddings.mjs  — Seed all company patterns into vector store
-  seed-pyq-embeddings.mjs      — Seed PYQs into vector store
-  setup-indexes.mjs            — Create MongoDB indexes
-  build-coding-bank.mjs        — Regenerate unified coding bank
+```text
+Codehiring/
+├── app/                   # Next.js App Router (pages, layouts, API routes, error boundaries)
+├── frontend/              # UI components, hooks, styles, client analytics
+├── backend/               # DB, auth, guards, HTTP utils, error monitor, AI/RAG, models, scripts
+├── shared/                # Pure shared modules (types, utils, canonical score)
+├── code-executor/         # Hardened Docker code-execution microservice
+├── tests/                 # Unit, integration, E2E Playwright, and live sandbox attack tests
+├── .github/workflows/     # GitHub Actions CI (install, typecheck, tests, build, executor image)
+├── public/                # Static assets
+├── instrumentation.ts     # Fail-fast production secret validation
+└── middleware.ts          # Edge route-protection hints
 ```
 
 ---
 
-## Assessment Generation — Zero AI for MCQs
-
-| Section | Source | Questions |
-|---------|--------|-----------|
-| Quantitative | Static bank | 2,303 |
-| Logical Reasoning | Static bank | 2,000 |
-| Verbal | Static bank | 901 |
-| Coding (Basic/Advanced) | Static coding bank | 985 |
-
-Questions are served instantly from pre-built banks — no API calls, no latency, no cost. Each company gets its exact section format (e.g. TCS NQT: 20Q Numerical + 30Q Reasoning + 3 Coding problems in 190 min).
-
----
-
-## Company Assessment System
-
-- **189 companies** with accurate exam patterns (sections, counts, times, topics, notes)
-- Live pattern fetch via Google Search + AI extraction, cached in MongoDB (7 days)
-- Semantic search on `pattern_embeddings` collection using cosine similarity
-- **85% threshold = Shortlisted** — company cards show green "Cleared" badge
-- Assessment history saved per student, leaderboard with percentile ranking
-
----
-
-## Local Development
-
+## Local Setup
 ```bash
-# Install
 npm install
-
-# Environment variables
-cp .env.example .env
-# Fill in: MONGODB_URI, GROQ_API_KEY, GMAIL_USER, GMAIL_APP_PASSWORD
-
-# Run
+npm run setup          # creates gitignored .env.local with random secrets
+# Fill in MONGODB_URI and provider keys in .env.local
+node --env-file=.env.local backend/scripts/setup-indexes.mjs
 npm run dev
-
-# Seed MongoDB indexes (first time)
-node scripts/setup-indexes.mjs
-
-# Seed company patterns into vector store
-node scripts/seed-pattern-embeddings.mjs
 ```
 
-**Required env vars:**
-```
-MONGODB_URI=mongodb+srv://...
-GROQ_API_KEY=gsk_...
-NEXTAUTH_SECRET=your-secret
-GMAIL_USER=your@gmail.com
-GMAIL_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx
-
-# Optional (for better embeddings and question generation):
-OPENAI_API_KEY=sk-...
-GOOGLE_API_KEY=AIza...
-GOOGLE_SEARCH_CX=your-cx-id
-EXECUTOR_URL=https://your-executor.onrender.com
-EXECUTOR_SECRET=your-secret
+Create an admin account safely (never hardcoded):
+```bash
+MONGODB_URI=... ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run create-admin
 ```
 
 ---
 
-## MongoDB Collections
-
-| Collection | Purpose |
-|------------|---------|
-| `users` | Student/college/recruiter profiles |
-| `sessions` | JWT sessions (7-day TTL, indexed on `token`) |
-| `assessment_history` | All assessment attempts with scores |
-| `company_patterns` | Cached exam patterns per company (7-day TTL) |
-| `pattern_embeddings` | 256-dim vector embeddings for semantic search |
-| `pyq_embeddings` | Previous Year Question embeddings |
-| `questions_cache` | Generated assessment questions (24h TTL) |
-| `drives` | College placement drives |
-| `blogs` | AI-generated blog posts |
-
----
-
-## Code Executor
-
-The coding sections use a self-hosted Docker executor at `code-executor/`:
+## Testing
+All unit and integration tests run against a **disposable in-memory database** and fake AI/email/executor services — they never touch production or send real messages.
 
 ```bash
-# Deploy to Render.com or run locally in WSL2
-# See code-executor/README.md
+npm run test:all       # typecheck (tsc --noEmit) + all unit & integration tests
+npm test               # unit & integration tests only
+npm run build          # Next.js production build
 ```
 
-Supports Python, JavaScript, TypeScript, Java, C++, C, C#, Go, Kotlin, Swift.
+Optional suites:
+- **Live Docker sandbox attack tests** (disposable Docker host only):
+  ```bash
+  RUN_SANDBOX_TESTS=1 node --test tests/code-executor-sandbox.live.test.mjs
+  ```
+- **End-to-end Playwright tests** (disposable local test DB):
+  ```powershell
+  npm install -D @playwright/test
+  npx playwright install chromium
+  Copy-Item tests/.env.test.example .env.test
+  npm run test:e2e
+  ```
 
 ---
 
-## Admin Panel
+## Health Check & Error Monitoring
+- `GET /api/health` — pings MongoDB with a 3s timeout, reports `uptimeSeconds`, `memoryMB`, and database connectivity (`200` healthy / `503` degraded).
+- `backend/lib/error-monitor.ts` — structured JSON error logging with automatic PII/secret redaction and optional `ERROR_WEBHOOK_URL` hook (no paid SDK required).
 
-Access at `/admin` with credentials set in the database. Admin can:
-- Approve/reject student-submitted PYQs
-- Scrape PYQs from placement sites
-- Seed company patterns and RAG data
-- View platform analytics
+---
+
+## Backup & Restore
+See [BACKUP_AND_RESTORE.md](BACKUP_AND_RESTORE.md) for daily backup targets, `mongodump`/`mongorestore` commands, and index restoration steps.
+
+---
+
+## Deployment Notes
+1. Configure required secrets on your host (`MONGODB_URI`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `CRON_SECRET`, `EXECUTOR_URL`, `EXECUTOR_SECRET` ≥ 32 chars). Startup fails fast in production if required secrets are missing.
+2. Host `code-executor/` on a Docker-capable host (standard Render Web Services without Docker-in-Docker cannot run per-submission container isolation — see `code-executor/README.md`).
+3. Run `backend/scripts/setup-indexes.mjs` against each new database.
+4. Optional: run `npx tsx backend/scripts/seed-question-banks.ts --dry-run` and seed MongoDB before removing static bank files.
 
 ---
 
 ## License
-
 Private — All rights reserved.

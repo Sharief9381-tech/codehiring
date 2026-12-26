@@ -185,7 +185,20 @@ export function AdminDashboard() {
     </div>
   )
 
-  if (!data) return null
+  if (!data) return (
+    <div role="alert" className="pt-14 flex items-center justify-center min-h-screen px-4">
+      <div className="text-center max-w-md space-y-3">
+        <AlertTriangle className="h-8 w-8 text-destructive mx-auto" />
+        <h1 className="text-lg font-semibold text-foreground">Unable to load admin dashboard</h1>
+        <p className="text-sm text-muted-foreground">
+          The server could not load dashboard metrics right now. Please try again.
+        </p>
+        <Button onClick={fetchAdminData} variant="outline" size="sm">
+          <RefreshCw className="h-4 w-4 mr-1.5" /> Retry
+        </Button>
+      </div>
+    </div>
+  )
 
   return (
     <div className="pt-14 min-h-screen bg-background">
