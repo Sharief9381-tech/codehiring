@@ -11,8 +11,8 @@ export default async function PlatformsPage() {
   const user = await getCurrentUser()
   if (!user || user.role !== "student") redirect("/login")
 
-  const student = await UserModel.findById(user._id as string)
-  if (!student) redirect("/login")
+  const dbStudent = await UserModel.findById(user._id as string)
+  const student = dbStudent ?? user
 
   return (
     <div className="flex flex-col">

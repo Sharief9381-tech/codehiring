@@ -211,8 +211,13 @@ export async function getCurrentUserWithReason(): Promise<CurrentUserResult> {
     const cookieStore = await cookies()
     const token = cookieStore.get("session_token")?.value
     if (!token) {
-      // TEMPORARY: return demo student when no session exists (restore return below to re-enable login)
-      const { DEMO_STUDENT } = await import("./demo-user")
+      // TEMPORARY: return matching demo user when no session exists (restore return below to re-enable login)
+      const { headers } = await import("next/headers")
+      const headerStore = await headers()
+      const demoRole = headerStore.get("x-demo-role")
+      const { DEMO_STUDENT, DEMO_COLLEGE, DEMO_RECRUITER } = await import("./demo-user")
+      if (demoRole === "college") return { user: DEMO_COLLEGE }
+      if (demoRole === "recruiter") return { user: DEMO_RECRUITER }
       return { user: DEMO_STUDENT }
     }
 

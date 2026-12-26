@@ -23,8 +23,8 @@ export default async function LearnPage() {
   const user = await getCurrentUser()
   if (!user || user.role !== "student") redirect("/login")
 
-  const doc = await UserModel.findById(user._id as string)
-  if (!doc) redirect("/login")
+  const dbDoc = await UserModel.findById(user._id as string)
+  const doc = dbDoc ?? user
 
   const gy = (doc as any).graduationYear
   const year = detectYear(gy)

@@ -10,8 +10,8 @@ export default async function AnalyticsPage() {
   const user = await getCurrentUser()
   if (!user || user.role !== "student") redirect("/login")
 
-  const student = await UserModel.findById(user._id as string)
-  if (!student) redirect("/login")
+  const dbStudent = await UserModel.findById(user._id as string)
+  const student = dbStudent ?? user
 
   return (
     <div className="flex-1 p-4 md:p-6 w-full overflow-y-auto">

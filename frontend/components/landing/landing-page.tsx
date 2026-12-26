@@ -319,7 +319,7 @@ export function LandingPage() {
               {/* CTAs */}
               <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.4 }}
                 className="flex flex-wrap gap-3">
-                <Link href="/signup?role=student">
+                <Link href="/student/dashboard">
                   <motion.div whileHover={{ scale: 1.04, y: -2 }} whileTap={{ scale: 0.96 }}>
                     <Button size="lg" className="gap-2 bg-[rgb(var(--sci))]/10 hover:bg-[rgb(var(--sci))]/20 text-[var(--sci-fg)] border border-[rgb(var(--sci))]/40 hover:border-[rgb(var(--sci))]/70 shadow-[0_0_20px_rgba(var(--sci),0.15)] hover:shadow-[0_0_30px_rgba(var(--sci),0.3)] font-semibold tracking-wide rounded-full text-sm transition-all">
                       <Sparkles className="h-4 w-4" /> Create my free profile
@@ -720,10 +720,10 @@ export function LandingPage() {
           <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={stagger}
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {[
-              { icon: GraduationCap, title: "I'm a Student",   href: "/signup?role=student",   spotlight: "rgba(167,139,250,0.15)", accent: "border-violet-500/30 hover:bg-violet-500/8",   iconBg: "bg-violet-500/15",  iconColor: "text-violet-400",  desc: "Build verified profile, get matched to jobs." },
-              { icon: Award,         title: "I'm a Graduate",  href: "/signup?role=graduate",  spotlight: "rgba(99,102,241,0.15)",  accent: "border-indigo-500/30 hover:bg-indigo-500/8",   iconBg: "bg-indigo-500/15",  iconColor: "text-indigo-400",  desc: "Showcase skills, get hired without college code." },
-              { icon: Building2,     title: "I'm from College",href: "/signup?role=college",   spotlight: "rgba(52,211,153,0.15)",  accent: "border-emerald-500/30 hover:bg-emerald-500/8", iconBg: "bg-emerald-500/15", iconColor: "text-emerald-400", desc: "Track placements, manage student performance." },
-              { icon: Briefcase,     title: "I'm a Recruiter", href: "/signup?role=recruiter", spotlight: "rgba(251,191,36,0.15)",  accent: "border-amber-500/30 hover:bg-amber-500/8",    iconBg: "bg-amber-500/15",   iconColor: "text-amber-400",   desc: "Find verified talent with AI-powered matching." },
+              { icon: GraduationCap, title: "I'm a Student",   href: "/student/dashboard",   spotlight: "rgba(167,139,250,0.15)", accent: "border-violet-500/30 hover:bg-violet-500/8",   iconBg: "bg-violet-500/15",  iconColor: "text-violet-400",  desc: "Build verified profile, get matched to jobs." },
+              { icon: Award,         title: "I'm a Graduate",  href: "/student/dashboard",   spotlight: "rgba(99,102,241,0.15)",  accent: "border-indigo-500/30 hover:bg-indigo-500/8",   iconBg: "bg-indigo-500/15",  iconColor: "text-indigo-400",  desc: "Showcase skills, get hired without college code." },
+              { icon: Building2,     title: "I'm from College",href: "/college/dashboard",   spotlight: "rgba(52,211,153,0.15)",  accent: "border-emerald-500/30 hover:bg-emerald-500/8", iconBg: "bg-emerald-500/15", iconColor: "text-emerald-400", desc: "Track placements, manage student performance." },
+              { icon: Briefcase,     title: "I'm a Recruiter", href: "/recruiter/dashboard", spotlight: "rgba(251,191,36,0.15)",  accent: "border-amber-500/30 hover:bg-amber-500/8",    iconBg: "bg-amber-500/15",   iconColor: "text-amber-400",   desc: "Find verified talent with AI-powered matching." },
             ].map((r) => (
               <motion.div key={r.title} variants={fadeUp}
                 whileHover={{ y: -6, scale: 1.02, transition: { type: "spring", stiffness: 300 } }}

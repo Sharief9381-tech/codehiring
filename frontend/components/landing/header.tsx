@@ -87,7 +87,7 @@ export function Header() {
               </motion.div>
             </Link>
           ) : (
-            <Link href="/signup">
+            <Link href="/student/dashboard">
               <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                 <Button size="sm" className="bg-violet-600 hover:bg-violet-500 text-white border-0 shadow-lg shadow-violet-500/25">
                   Get Started
@@ -139,7 +139,7 @@ export function Header() {
                   </Button>
                 </Link>
               ) : (
-                <Link href="/signup" className="flex-1">
+                <Link href="/student/dashboard" className="flex-1">
                   <Button className="w-full bg-violet-600 hover:bg-violet-500 text-white border-0">Get Started</Button>
                 </Link>
               )}

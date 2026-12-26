@@ -59,9 +59,19 @@ function hasSession(request: NextRequest): boolean {
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  // TEMPORARY: allow student routes without login (remove this block to re-enable login)
+  // TEMPORARY: allow student, college, and recruiter routes without login (remove to re-enable login)
+  const requestHeaders = new Headers(request.headers)
+  if (pathname.startsWith("/college") || pathname.startsWith("/api/college/")) {
+    requestHeaders.set("x-demo-role", "college")
+    return NextResponse.next({ request: { headers: requestHeaders } })
+  }
+  if (pathname.startsWith("/recruiter") || pathname.startsWith("/api/recruiter/")) {
+    requestHeaders.set("x-demo-role", "recruiter")
+    return NextResponse.next({ request: { headers: requestHeaders } })
+  }
   if (pathname.startsWith("/student") || pathname.startsWith("/api/student/")) {
-    return NextResponse.next()
+    requestHeaders.set("x-demo-role", "student")
+    return NextResponse.next({ request: { headers: requestHeaders } })
   }
 
   // ── Page route protection ──────────────────────────────────────────────────

@@ -86,7 +86,7 @@ export function Hero() {
 
         {/* CTAs */}
         <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3">
-          <Link href="/signup">
+          <Link href="/student/dashboard">
             <Button size="lg" className="gap-2 px-8 text-base">
               Get Started Free
               <ArrowRight className="h-4 w-4" />

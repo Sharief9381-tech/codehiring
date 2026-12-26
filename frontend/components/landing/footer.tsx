@@ -18,10 +18,10 @@ const links = {
     { label: "Contact", href: "/contact" },
   ],
   For: [
-    { label: "Students", href: "/signup?role=student" },
-    { label: "Graduates", href: "/signup?role=graduate" },
-    { label: "Colleges", href: "/signup?role=college" },
-    { label: "Recruiters", href: "/signup?role=recruiter" },
+    { label: "Students", href: "/student/dashboard" },
+    { label: "Graduates", href: "/student/dashboard" },
+    { label: "Colleges", href: "/college/dashboard" },
+    { label: "Recruiters", href: "/recruiter/dashboard" },
   ],
   Legal: [
     { label: "Privacy Policy", href: "/privacy" },
