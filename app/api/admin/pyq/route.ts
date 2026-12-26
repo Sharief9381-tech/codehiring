@@ -6,18 +6,14 @@
  * DELETE /api/admin/pyq?id=xxx — delete a PYQ
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireAdmin } from "@/backend/lib/auth-guards"
 import { getPYQCollection, type PYQDoc } from "@/backend/lib/models/pyq"
 import { ObjectId } from "mongodb"
 
-function isAdmin(user: any) {
-  return user?.role === "admin"
-}
-
 // ── GET — list PYQs with filters ──────────────────────────────────────────────
 export async function GET(req: Request) {
-  const user = await getCurrentUser()
-  if (!isAdmin(user)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const { response } = await requireAdmin()
+  if (response) return response
 
   const url = new URL(req.url)
   const status  = url.searchParams.get("status") ?? "pending"
@@ -53,8 +49,8 @@ export async function GET(req: Request) {
 
 // ── POST — add PYQ manually ───────────────────────────────────────────────────
 export async function POST(req: Request) {
-  const user = await getCurrentUser()
-  if (!isAdmin(user)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const { user, response } = await requireAdmin()
+  if (response) return response
 
   const body = await req.json()
   const { company, section, topic, difficulty, year, question, options, correct, explanation, companyName } = body
@@ -99,8 +95,8 @@ export async function POST(req: Request) {
 
 // ── PUT — update / approve / reject ───────────────────────────────────────────
 export async function PUT(req: Request) {
-  const user = await getCurrentUser()
-  if (!isAdmin(user)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const { user, response } = await requireAdmin()
+  if (response) return response
 
   const body = await req.json()
   const { id, action, ...updates } = body
@@ -146,8 +142,8 @@ export async function PUT(req: Request) {
 
 // ── DELETE ────────────────────────────────────────────────────────────────────
 export async function DELETE(req: Request) {
-  const user = await getCurrentUser()
-  if (!isAdmin(user)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const { response } = await requireAdmin()
+  if (response) return response
 
   const url = new URL(req.url)
   const id = url.searchParams.get("id")
