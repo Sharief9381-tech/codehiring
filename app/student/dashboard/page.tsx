@@ -11,8 +11,9 @@ export default async function StudentDashboard() {
   const user = await getCurrentUser()
   if (!user || user.role !== "student") redirect("/login")
 
-  // Fetch fresh student data from DB (includes linkedPlatforms, stats, etc.)
-  const student = await UserModel.findById(user._id as string)
+  // Fetch fresh student data from DB (fall back to demo user when DISABLE_AUTH=true)
+  const dbStudent = await UserModel.findById(user._id as string)
+  const student = dbStudent ?? (process.env.DISABLE_AUTH === "true" ? user : null)
   if (!student) redirect("/login")
 
   return (

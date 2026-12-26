@@ -51,6 +51,7 @@ export class UserModel {
   }
 
   static async findById(id: string): Promise<UserDocument | null> {
+    if (!id || !ObjectId.isValid(id)) return null
     const db = await getDatabase()
     return await db.collection(this.collection).findOne({ _id: new ObjectId(id) }) as UserDocument | null
   }
