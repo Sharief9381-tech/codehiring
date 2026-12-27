@@ -14,7 +14,7 @@ export default async function AnalyticsPage() {
   const student = dbStudent ?? user
 
   return (
-    <div className="flex-1 p-4 md:p-6 w-full overflow-y-auto">
+    <div className="flex-1 min-h-screen bg-zinc-50/70 dark:bg-[#0B0B10] p-4 md:p-6 lg:p-8 w-full overflow-y-auto">
       <AnalyticsDashboard student={serializeUser(student) as any} />
     </div>
   )

@@ -35,9 +35,26 @@ function addDays(base: Date, delta: number): Date {
 
 export interface PlatformDatedData {
   allDaily: Map<string, number>
+  dailyBySource: Map<string, Record<string, number>>
   githubDaily: Map<string, number>
   bySource: Map<string, number>
   sources: string[]
+}
+
+export function formatSourceUnit(source: string, count: number): string {
+  if (source === "GitHub") return count === 1 ? "contribution" : "contributions"
+  if (source === "LeetCode") return count === 1 ? "submission" : "submissions"
+  if (source === "Codeforces" || source === "AtCoder") return "accepted"
+  if (source === "CodeHiring") return "practice"
+  return "activity"
+}
+
+export function formatSourceBreakdownText(sources: Record<string, number>): string {
+  return Object.entries(sources)
+    .filter(([, cnt]) => cnt > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([src, cnt]) => `${cnt.toLocaleString("en-US")} ${src} ${formatSourceUnit(src, cnt)}`)
+    .join(" · ")
 }
 
 export function extractDatedData(
@@ -45,6 +62,7 @@ export function extractDatedData(
   internalDaily: Record<string, number>,
 ): PlatformDatedData {
   const allDaily = new Map<string, number>()
+  const dailyBySource = new Map<string, Record<string, number>>()
   const githubDaily = new Map<string, number>()
   const bySource = new Map<string, number>()
 
@@ -52,6 +70,9 @@ export function extractDatedData(
     if (!key || !Number.isFinite(count) || count <= 0) return
     const k = key.slice(0, 10)
     allDaily.set(k, (allDaily.get(k) ?? 0) + count)
+    const srcMap = dailyBySource.get(k) ?? {}
+    srcMap[source] = (srcMap[source] ?? 0) + count
+    dailyBySource.set(k, srcMap)
     bySource.set(source, (bySource.get(source) ?? 0) + count)
     if (isGithub) githubDaily.set(k, (githubDaily.get(k) ?? 0) + count)
   }
@@ -106,7 +127,7 @@ export function extractDatedData(
     if (Number(cnt) > 0) add(date, Number(cnt), "CodeHiring")
   }
 
-  return { allDaily, githubDaily, bySource, sources: Array.from(bySource.keys()) }
+  return { allDaily, dailyBySource, githubDaily, bySource, sources: Array.from(bySource.keys()) }
 }
 
 export interface PeriodMetrics {
@@ -238,6 +259,80 @@ export function buildActivitySeries(
         ? d.toLocaleDateString("en-US", { weekday: "short" })
         : d.toLocaleDateString("en-US", { month: "short", day: "numeric" })
     return { label, count: daily.get(key) ?? 0 }
+  })
+}
+
+export interface ActivityBreakdownPoint {
+  label: string
+  count: number
+  breakdown: Record<string, number>
+}
+
+export function buildActivityBreakdownSeries(
+  daily: Map<string, number>,
+  dailyBySource: Map<string, Record<string, number>>,
+  range: DateRangeKey,
+  granularity: ActivityGranularity,
+): ActivityBreakdownPoint[] {
+  const days = DATE_RANGE_DAYS[range]
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+
+  const mergeInto = (target: Record<string, number>, sourceMap: Record<string, number> | undefined) => {
+    if (!sourceMap) return
+    for (const [src, cnt] of Object.entries(sourceMap)) {
+      if (cnt > 0) target[src] = (target[src] ?? 0) + cnt
+    }
+  }
+
+  if (granularity === "monthly") {
+    const monthCount = range === "1y" ? 12 : range === "6m" ? 6 : range === "3m" ? 3 : 2
+    return Array.from({ length: monthCount }, (_, idx) => {
+      const d = new Date(today.getFullYear(), today.getMonth() - (monthCount - 1) + idx, 1)
+      const prefix = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+      let count = 0
+      const breakdown: Record<string, number> = {}
+      for (const [k, v] of daily.entries()) {
+        if (k.startsWith(prefix)) {
+          count += v
+          mergeInto(breakdown, dailyBySource.get(k))
+        }
+      }
+      return {
+        label: `${MONTHS_SHORT[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`,
+        count,
+        breakdown,
+      }
+    })
+  }
+
+  if (granularity === "weekly") {
+    const weeks = Math.max(1, Math.ceil(days / 7))
+    return Array.from({ length: weeks }, (_, w) => {
+      const endOffset = (weeks - 1 - w) * 7
+      let sum = 0
+      const breakdown: Record<string, number> = {}
+      for (let dIdx = 0; dIdx < 7; dIdx++) {
+        const key = toDateKey(addDays(today, -(endOffset + dIdx)))
+        sum += daily.get(key) ?? 0
+        mergeInto(breakdown, dailyBySource.get(key))
+      }
+      const startDate = addDays(today, -(endOffset + 6))
+      const label = startDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+      return { label, count: sum, breakdown }
+    })
+  }
+
+  return Array.from({ length: days }, (_, idx) => {
+    const d = addDays(today, -(days - 1 - idx))
+    const key = toDateKey(d)
+    const label =
+      days <= 7
+        ? d.toLocaleDateString("en-US", { weekday: "short" })
+        : d.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+    const breakdown: Record<string, number> = {}
+    mergeInto(breakdown, dailyBySource.get(key))
+    return { label, count: daily.get(key) ?? 0, breakdown }
   })
 }
 

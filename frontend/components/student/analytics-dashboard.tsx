@@ -1,12 +1,19 @@
 "use client"
 
-import { useEffect, useState, useCallback, useMemo } from "react"
+import { useEffect, useState, useCallback, useMemo, useRef } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 import {
   ResponsiveContainer,
+  AreaChart,
+  Area,
   BarChart,
   Bar,
+  LineChart,
+  Line,
+  PieChart,
+  Pie,
+  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -14,59 +21,186 @@ import {
 } from "recharts"
 import {
   RefreshCw,
+  Check,
   Code2,
-  Activity,
-  CheckCircle2,
-  TrendingUp,
-  Trophy,
-  Award,
   Flame,
   CalendarDays,
-  ExternalLink,
+  Trophy,
+  Zap,
+  TrendingUp,
+  TrendingDown,
+  Award,
   AlertCircle,
-  FileCode2,
-  Info,
+  Target,
+  BarChart3,
+  Eye,
+  X,
 } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
-import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
 import { PlatformLogo } from "@/frontend/components/student/platform-logo"
 import {
   extractDashboardMetrics,
   formatDateTime,
 } from "@/frontend/components/student/dashboard/helpers"
 import {
+  DATE_RANGE_DAYS,
   DATE_RANGE_LABELS,
-  buildActivitySeries,
+  buildActivityBreakdownSeries,
   computeDsaTopics,
   computeOverallKpis,
   computePeriodMetrics,
   extractDatedData,
+  formatSourceBreakdownText,
+  formatSourceUnit,
+  type ActivityBreakdownPoint,
+  type ActivityGranularity,
   type DateRangeKey,
 } from "@/frontend/components/student/analytics/helpers"
-import { RATING_BENCHMARKS } from "@/shared/score"
+import { createSampleAnalyticsStudent } from "@/frontend/components/student/analytics/sample-data"
+import { AnalyticsEmptyState } from "@/frontend/components/student/analytics/analytics-empty-state"
+import { AnalyticsSkeleton } from "@/frontend/components/student/analytics/analytics-skeleton"
+import { InsightsPanel } from "@/frontend/components/student/analytics/insights-panel"
+import { RATING_BENCHMARKS, getCodeHiringScoreBreakdown } from "@/shared/score"
 import type { StudentProfile } from "@/shared/types"
 
 const GUEST_PLATFORMS_KEY = "codehiring-guest-platforms"
 const GUEST_PROFILE_KEY = "codehiring-guest-profile"
 const MONGO_ID_RE = /^[a-f0-9]{24}$/i
 
-const PLATFORM_LEFT_ACCENT: Record<string, string> = {
-  leetcode: "border-l-[4px] border-l-orange-500",
-  hackerrank: "border-l-[4px] border-l-emerald-500",
-  geeksforgeeks: "border-l-[4px] border-l-lime-600",
-  codechef: "border-l-[4px] border-l-amber-800 dark:border-l-amber-600",
-  codeforces: "border-l-[4px] border-l-rose-500",
-  atcoder: "border-l-[4px] border-l-violet-500",
-  hackerearth: "border-l-[4px] border-l-fuchsia-500",
-  github: "border-l-[4px] border-l-zinc-700 dark:border-l-zinc-300",
+const RANGE_OPTIONS: Array<{ key: DateRangeKey; label: string }> = [
+  { key: "7d", label: "7D" },
+  { key: "30d", label: "30D" },
+  { key: "3m", label: "3M" },
+  { key: "6m", label: "6M" },
+  { key: "1y", label: "1Y" },
+]
+
+const PLATFORM_BAR_HEX: Record<string, string> = {
+  leetcode: "#f97316",
+  codechef: "#b45309",
+  geeksforgeeks: "#65a30d",
+  hackerrank: "#10b981",
+  hackerearth: "#d946ef",
+  codeforces: "#f43f5e",
+  atcoder: "#eab308",
 }
 
 const TOOLTIP_STYLE = {
   backgroundColor: "var(--card)",
   border: "1px solid var(--border)",
-  borderRadius: "10px",
+  borderRadius: "12px",
   fontSize: "12px",
   color: "var(--foreground)",
+  boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.25)",
+}
+
+const SOURCE_DOT_HEX: Record<string, string> = {
+  GitHub: "#22C55E",
+  LeetCode: "#F97316",
+  CodeChef: "#B45309",
+  Codeforces: "#EF4444",
+  AtCoder: "#EAB308",
+  CodeHiring: "#8B5CF6",
+}
+
+function ActivityBreakdownTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean
+  payload?: Array<{ payload?: ActivityBreakdownPoint }>
+  label?: string
+}) {
+  if (!active || !payload?.length) return null
+  const point = payload[0]?.payload
+  if (!point) return null
+  const entries = Object.entries(point.breakdown || {})
+    .filter(([, cnt]) => cnt > 0)
+    .sort((a, b) => b[1] - a[1])
+
+  return (
+    <div style={TOOLTIP_STYLE} className="px-3.5 py-2.5 min-w-[190px] space-y-1.5">
+      <p className="text-xs font-semibold text-muted-foreground">{label}</p>
+      {entries.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No recorded activity</p>
+      ) : (
+        <div className="space-y-1">
+          {entries.map(([src, cnt]) => (
+            <div key={src} className="flex items-center justify-between gap-4 text-xs">
+              <span className="inline-flex items-center gap-1.5 text-foreground">
+                <span
+                  className="h-2 w-2 rounded-full shrink-0"
+                  style={{ backgroundColor: SOURCE_DOT_HEX[src] ?? "#8B5CF6" }}
+                  aria-hidden="true"
+                />
+                {src}
+              </span>
+              <span className="font-semibold tabular-nums text-foreground">
+                {cnt.toLocaleString("en-US")}{" "}
+                <span className="font-normal text-muted-foreground">{formatSourceUnit(src, cnt)}</span>
+              </span>
+            </div>
+          ))}
+          {entries.length > 1 && (
+            <div className="pt-1 mt-1 border-t border-zinc-200 dark:border-white/[0.08] flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">Total</span>
+              <span className="font-bold tabular-nums text-foreground">
+                {point.count.toLocaleString("en-US")}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const CARD_CLASS =
+  "rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#18181F] shadow-xs transition-colors motion-reduce:transition-none"
+
+const RATED_PLATFORM_IDS = new Set(["leetcode", "codechef", "codeforces", "atcoder", "hackerearth"])
+
+interface ContestHistoryPoint {
+  label: string
+  name: string
+  rating: number
+  change: number
+  rank: number
+}
+
+interface RatedPlatformEntry {
+  id: string
+  name: string
+  color: string
+  currentRating: number | null
+  maxRating: number | null
+  contestsCount: number | null
+  rankLabel: string | null
+  starsLabel: string | null
+  benchmark: number | null
+  history: ContestHistoryPoint[]
+}
+
+function DeltaPill({ deltaPct, label }: { deltaPct: number | null; label: string }) {
+  if (deltaPct === null) {
+    return <span className="text-xs text-muted-foreground">{label}</span>
+  }
+  const positive = deltaPct >= 0
+  const Icon = positive ? TrendingUp : TrendingDown
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
+        positive
+          ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
+          : "bg-red-500/12 text-red-700 dark:text-red-400"
+      }`}
+    >
+      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+      {positive ? "+" : ""}
+      {deltaPct}% {label}
+    </span>
+  )
 }
 
 export function AnalyticsDashboard({ student: initialStudent }: { student: StudentProfile }) {
@@ -76,8 +210,19 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const [syncedRecently, setSyncedRecently] = useState(false)
   const [range, setRange] = useState<DateRangeKey>("30d")
-  const [granularity, setGranularity] = useState<"daily" | "monthly">("daily")
+  const [activityGranularity, setActivityGranularity] = useState<ActivityGranularity>("daily")
+  const [progressGranularity, setProgressGranularity] = useState<"weekly" | "monthly">("weekly")
+  const [selectedContestPlatform, setSelectedContestPlatform] = useState<string>("")
+  const [demoMode, setDemoMode] = useState(false)
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
+    }
+  }, [])
 
   // Hydrate guest-connected platforms & profile edits so Analytics stays in sync with Dashboard & Profile
   useEffect(() => {
@@ -88,7 +233,10 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
       const rawPlatforms = window.localStorage.getItem(GUEST_PLATFORMS_KEY)
       const guestPlatforms = rawPlatforms ? JSON.parse(rawPlatforms) : null
 
-      if ((guestProfile && typeof guestProfile === "object") || (guestPlatforms && typeof guestPlatforms === "object")) {
+      if (
+        (guestProfile && typeof guestProfile === "object") ||
+        (guestPlatforms && typeof guestPlatforms === "object")
+      ) {
         setStudent((prev: any) => ({
           ...prev,
           ...(guestProfile && typeof guestProfile === "object" ? guestProfile : {}),
@@ -128,12 +276,14 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
   }, [loadData])
 
   const handleSync = async () => {
+    if (demoMode) return
     const entries = Object.entries(student?.linkedPlatforms || {}).filter(
       ([, data]) => data && typeof data === "object" && (data as any).username,
     )
     if (entries.length === 0) return
 
     setSyncing(true)
+    setSyncedRecently(false)
     setError(null)
     try {
       if (isGuestMode) {
@@ -170,9 +320,12 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
         }
         setStudent((prev: any) => ({ ...prev, linkedPlatforms: updated }))
         if (okCount > 0) {
+          setSyncedRecently(true)
+          if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
+          syncTimerRef.current = setTimeout(() => setSyncedRecently(false), 3000)
           toast.success(`Synced ${okCount}/${entries.length} platform${entries.length === 1 ? "" : "s"}.`)
         } else {
-          setError("Could not refresh platform stats right now.")
+          setError("Could not refresh platform stats right now. Please try again.")
         }
       } else {
         const res = await fetch("/api/platforms/sync", { method: "POST" })
@@ -181,6 +334,9 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
         const fresh = await freshRes.json().catch(() => null)
         if (fresh?.user) setStudent(fresh.user)
         await loadData()
+        setSyncedRecently(true)
+        if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
+        syncTimerRef.current = setTimeout(() => setSyncedRecently(false), 3000)
         toast.success("Platform stats synced!")
       }
     } catch {
@@ -190,19 +346,55 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
     }
   }
 
-  const lp = (student?.linkedPlatforms || {}) as Record<string, any>
-  const metrics = useMemo(() => extractDashboardMetrics(student), [student])
-  const kpis = useMemo(() => computeOverallKpis(lp), [lp])
-  const dated = useMemo(() => extractDatedData(lp, dailyActivity), [lp, dailyActivity])
-  const period = useMemo(() => computePeriodMetrics(dated.allDaily, range), [dated.allDaily, range])
-  const activitySeries = useMemo(
-    () => buildActivitySeries(dated.allDaily, range, granularity),
-    [dated.allDaily, range, granularity],
-  )
-  const dsaTopics = useMemo(() => computeDsaTopics(lp), [lp])
-  const lastSyncLabel = formatDateTime(metrics.lastSyncedAt)
+  // Real student vs explicitly-requested sample preview (never mixed)
+  const sampleStudent = useMemo(() => (demoMode ? createSampleAnalyticsStudent() : null), [demoMode])
+  const realMetrics = useMemo(() => extractDashboardMetrics(student), [student])
+  const isRealEmpty = realMetrics.platformCount === 0
+  const showEmptyState = isRealEmpty && !demoMode
 
-  // Real Easy / Medium / Hard statistics (LeetCode)
+  const activeStudent = demoMode && sampleStudent ? sampleStudent : student
+  const activeDailyActivity = demoMode ? {} : dailyActivity
+  const lp = (activeStudent?.linkedPlatforms || {}) as Record<string, any>
+
+  const metrics = useMemo(() => extractDashboardMetrics(activeStudent), [activeStudent])
+  const scoreBreakdown = useMemo(() => getCodeHiringScoreBreakdown(activeStudent), [activeStudent])
+  const kpis = useMemo(() => computeOverallKpis(lp), [lp])
+  const dated = useMemo(() => extractDatedData(lp, activeDailyActivity), [lp, activeDailyActivity])
+  const period = useMemo(() => computePeriodMetrics(dated.allDaily, range), [dated.allDaily, range])
+  const monthlyPeriod = useMemo(() => computePeriodMetrics(dated.allDaily, "30d"), [dated.allDaily])
+
+  const activitySeries = useMemo(
+    () => buildActivityBreakdownSeries(dated.allDaily, dated.dailyBySource, range, activityGranularity),
+    [dated.allDaily, dated.dailyBySource, range, activityGranularity],
+  )
+  const progressRange: DateRangeKey =
+    progressGranularity === "monthly" && (range === "7d" || range === "30d") ? "6m" : range
+  const progressSeries = useMemo(
+    () => buildActivityBreakdownSeries(dated.allDaily, dated.dailyBySource, progressRange, progressGranularity),
+    [dated.allDaily, dated.dailyBySource, progressRange, progressGranularity],
+  )
+  const windowSourceSummary = useMemo(() => {
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const days = DATE_RANGE_DAYS[range]
+    const start = new Date(today)
+    start.setDate(start.getDate() - (days - 1))
+    const startKey = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`
+    const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
+    const totals: Record<string, number> = {}
+    for (const [k, srcMap] of dated.dailyBySource.entries()) {
+      if (k < startKey || k > todayKey) continue
+      for (const [src, cnt] of Object.entries(srcMap)) {
+        if (cnt > 0) totals[src] = (totals[src] ?? 0) + cnt
+      }
+    }
+    return formatSourceBreakdownText(totals)
+  }, [dated.dailyBySource, range])
+
+  const dsaTopics = useMemo(() => computeDsaTopics(lp), [lp])
+  const lastSyncLabel = demoMode ? "Sample dataset" : formatDateTime(metrics.lastSyncedAt)
+
+  // Real Easy / Medium / Hard difficulty breakdown (LeetCode)
   const difficulty = useMemo(() => {
     const lc = lp.leetcode?.stats
     if (!lc) return null
@@ -213,23 +405,26 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
     if (total === 0) return null
     return {
       total,
+      easy,
+      medium,
+      hard,
       items: [
-        { label: "Easy", count: easy, pct: Math.round((easy / total) * 100), bar: "bg-emerald-500" },
-        { label: "Medium", count: medium, pct: Math.round((medium / total) * 100), bar: "bg-violet-400" },
-        { label: "Hard", count: hard, pct: Math.round((hard / total) * 100), bar: "bg-violet-600" },
+        { label: "Easy", count: easy, pct: Math.round((easy / total) * 100), hex: "#22C55E" },
+        { label: "Medium", count: medium, pct: Math.round((medium / total) * 100), hex: "#F59E0B" },
+        { label: "Hard", count: hard, pct: Math.round((hard / total) * 100), hex: "#EF4444" },
       ],
     }
   }, [lp])
 
-  // Topics that actually have verified solved/attempted data
+  // Verified topic analysis
   const activeTopics = useMemo(
-    () => dsaTopics.filter((t) => t.solved !== null && t.attempted !== null),
+    () =>
+      dsaTopics
+        .filter((t) => t.solved !== null && t.attempted !== null)
+        .sort((a, b) => (b.solved ?? 0) - (a.solved ?? 0)),
     [dsaTopics],
   )
-  const strongestTopics = useMemo(
-    () => [...activeTopics].sort((a, b) => (b.solved ?? 0) - (a.solved ?? 0)).slice(0, 3),
-    [activeTopics],
-  )
+  const strongestTopics = useMemo(() => activeTopics.slice(0, 3), [activeTopics])
   const weakestTopics = useMemo(
     () =>
       [...activeTopics]
@@ -238,82 +433,354 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
     [activeTopics],
   )
 
-  // Coding platforms only (GitHub gets its own dedicated section 5 below)
+  // Competitive coding platforms (GitHub gets its own card below)
   const codingPlatforms = useMemo(
     () => metrics.platforms.filter((p) => p.id !== "github"),
     [metrics.platforms],
   )
 
-  // Real GitHub statistics
-  const githubStats = useMemo(() => {
-    const s = lp.github?.stats
-    if (!s) return null
-    const langs =
-      s.languages && typeof s.languages === "object"
-        ? Object.entries(s.languages)
-          .map(([name, count]) => ({ name, count: Number(count) }))
-          .filter((x) => x.count > 0)
-          .sort((a, b) => b.count - a.count)
-        : []
-    const totalLangRepos = langs.reduce((sum, l) => sum + l.count, 0)
-    // Only report commits separately if explicitly present; never pass contributions off as commits
-    const commitsCount = typeof s.totalCommits === "number" ? s.totalCommits : null
-    return {
-      username: metrics.platforms.find((p) => p.id === "github")?.username ?? s.username ?? "",
-      profileUrl: metrics.platforms.find((p) => p.id === "github")?.profileUrl ?? null,
-      publicRepos: typeof s.publicRepos === "number" ? s.publicRepos : null,
-      totalContributions: typeof s.totalContributions === "number" ? s.totalContributions : null,
-      commitsCount,
-      followers: typeof s.followers === "number" ? s.followers : null,
-      langs,
-      totalLangRepos,
-    }
-  }, [lp, metrics.platforms])
+  // Platform Comparison Rows data (preserved user-preferred design)
+  const platformRows = useMemo(() => {
+    const rows = codingPlatforms.map((platform) => {
+      const s = lp[platform.id]?.stats ?? {}
+      const badgeSolved =
+        platform.id === "hackerrank" && Array.isArray(s.badges)
+          ? s.badges.reduce((sum: number, b: any) => sum + (Number(b?.solved) || 0), 0)
+          : 0
+      const solved = Number(s.totalSolved ?? s.problemsSolved ?? 0) || badgeSolved || 0
+      const contestsCount =
+        Array.isArray(s.contests) && s.contests.length > 0
+          ? s.contests.length
+          : typeof s.contestsParticipated === "number"
+            ? s.contestsParticipated
+            : typeof s.attendedContestsCount === "number"
+              ? s.attendedContestsCount
+              : null
+      const ratingRaw =
+        platform.id === "leetcode"
+          ? Number(s.contestRating ?? 0) || 0
+          : platform.id === "geeksforgeeks" || platform.id === "hackerrank"
+            ? 0
+            : Math.max(Number(s.currentRating ?? 0), Number(s.rating ?? 0))
 
-  if (loading && metrics.platformCount === 0) {
+      const scoreLabel =
+        ratingRaw > 0
+          ? `${Math.round(ratingRaw).toLocaleString("en-US")} rating`
+          : platform.id === "geeksforgeeks" && Number(s.codingScore) > 0
+            ? `${Number(s.codingScore).toLocaleString("en-US")} score`
+            : platform.id === "hackerrank" && Number(s.totalScore) > 0
+              ? `${Number(s.totalScore).toLocaleString("en-US")} pts`
+              : platform.id === "hackerearth" && Number(s.points ?? s.totalScore) > 0
+                ? `${Number(s.points ?? s.totalScore).toLocaleString("en-US")} pts`
+                : ""
+
+      const efficiency =
+        platform.id === "leetcode" && typeof s.acceptanceRate === "number"
+          ? `${s.acceptanceRate}% accepted`
+          : platform.id === "codechef"
+            ? [
+                s.stars ? String(s.stars) : "",
+                Number(s.highestRating) > 0 ? `Max ${Number(s.highestRating).toLocaleString("en-US")}` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : platform.id === "geeksforgeeks"
+              ? Number(s.longestStreak) > 0
+                ? `${s.longestStreak}d best streak`
+                : Number(s.potdsSolved) > 0
+                  ? `${s.potdsSolved} POTDs`
+                  : Number(s.articlesPublished) > 0
+                    ? `${s.articlesPublished} articles`
+                    : ""
+              : platform.id === "hackerearth" && Number(s.solutionsSubmitted) > 0
+                ? `${Math.round((solved / Number(s.solutionsSubmitted)) * 100)}% (${solved}/${s.solutionsSubmitted})`
+                : platform.id === "hackerrank" && Array.isArray(s.badges) && s.badges.length > 0
+                  ? `${s.badges.length} badge${s.badges.length === 1 ? "" : "s"}`
+                  : ""
+
+      const rank =
+        Number(s.ranking) > 0
+          ? `#${Number(s.ranking).toLocaleString("en-US")}`
+          : Number(s.globalRank) > 0
+            ? `#${Number(s.globalRank).toLocaleString("en-US")}`
+            : s.instituteRank
+              ? String(s.instituteRank)
+              : ""
+
+      const pills = [
+        scoreLabel,
+        efficiency,
+        contestsCount !== null && contestsCount > 0
+          ? `${contestsCount} contest${contestsCount === 1 ? "" : "s"}`
+          : "",
+        rank,
+      ].filter(Boolean)
+
+      return {
+        platform,
+        solved,
+        pills,
+        color: PLATFORM_BAR_HEX[platform.id] ?? "#8B5CF6",
+      }
+    })
+
+    const maxSolved = rows.reduce((m, r) => Math.max(m, r.solved), 0)
+    const sorted = [...rows].sort((a, b) => b.solved - a.solved)
+    return { rows: sorted, maxSolved }
+  }, [codingPlatforms, lp])
+
+  // Separate contest rating entries — NEVER mix incompatible rating scales
+  const ratedPlatforms = useMemo<RatedPlatformEntry[]>(() => {
+    const list: RatedPlatformEntry[] = []
+    for (const platform of codingPlatforms) {
+      if (!RATED_PLATFORM_IDS.has(platform.id)) continue
+      const s = lp[platform.id]?.stats ?? {}
+      const rawHistory: any[] = Array.isArray(s.contests) ? s.contests : []
+      const history: ContestHistoryPoint[] = rawHistory
+        .map((c, idx) => ({
+          label: `#${idx + 1}`,
+          name: String(c?.contestName ?? c?.name ?? `Contest ${idx + 1}`),
+          rating: Number(c?.newRating ?? c?.rating ?? 0),
+          change: Number(c?.ratingChange ?? 0),
+          rank: Number(c?.rank ?? 0),
+        }))
+        .filter((h) => h.rating > 0)
+        .slice(-20)
+
+      const currentRatingVal =
+        platform.id === "leetcode"
+          ? Number(s.contestRating ?? 0)
+          : Math.max(Number(s.currentRating ?? 0), Number(s.rating ?? 0))
+      const maxRatingVal = Math.max(
+        Number(s.highestRating ?? 0),
+        Number(s.maxRating ?? 0),
+        history.length > 0 ? Math.max(...history.map((h) => h.rating)) : 0,
+        currentRatingVal,
+      )
+      const contestsCount =
+        rawHistory.length > 0
+          ? rawHistory.length
+          : typeof s.contestsParticipated === "number"
+            ? s.contestsParticipated
+            : typeof s.attendedContestsCount === "number"
+              ? s.attendedContestsCount
+              : null
+
+      if (currentRatingVal <= 0 && history.length === 0) continue
+
+      const rankNum = Number(s.ranking ?? s.globalRank ?? 0)
+      list.push({
+        id: platform.id,
+        name: platform.name,
+        color: PLATFORM_BAR_HEX[platform.id] ?? "#8B5CF6",
+        currentRating: currentRatingVal > 0 ? Math.round(currentRatingVal) : null,
+        maxRating: maxRatingVal > 0 ? Math.round(maxRatingVal) : null,
+        contestsCount,
+        rankLabel: rankNum > 0 ? `#${rankNum.toLocaleString("en-US")}` : null,
+        starsLabel: s.stars ? String(s.stars) : s.rank ? String(s.rank) : null,
+        benchmark: RATING_BENCHMARKS[platform.id]?.benchmark ?? null,
+        history,
+      })
+    }
+    // Prefer a platform with real chartable history first
+    return list.sort((a, b) => Number(b.history.length > 0) - Number(a.history.length > 0))
+  }, [codingPlatforms, lp])
+
+  const activeContestPlatform = useMemo(() => {
+    if (ratedPlatforms.length === 0) return null
+    return ratedPlatforms.find((p) => p.id === selectedContestPlatform) ?? ratedPlatforms[0]
+  }, [ratedPlatforms, selectedContestPlatform])
+
+  const githubContribs =
+    typeof lp.github?.stats?.totalContributions === "number"
+      ? lp.github.stats.totalContributions
+      : null
+
+  if (loading && isRealEmpty && !demoMode) {
     return (
-      <div className="max-w-screen-2xl mx-auto w-full space-y-4">
-        <div className="h-12 w-64 rounded-xl bg-muted/60 animate-pulse" />
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="h-24 rounded-xl bg-muted/60 animate-pulse" />
-          ))}
-        </div>
-        <div className="h-64 rounded-2xl bg-muted/60 animate-pulse" />
+      <div className="max-w-screen-2xl mx-auto w-full">
+        <AnalyticsSkeleton />
       </div>
     )
   }
 
+  const controlsDisabled = showEmptyState
+
+  const kpiCards = [
+    {
+      label: "Total Solved",
+      value: kpis.totalProblemsSolved !== null ? kpis.totalProblemsSolved.toLocaleString("en-US") : "—",
+      icon: Code2,
+      iconBg: "bg-violet-500/12 text-violet-600 dark:text-violet-400",
+      accentHex: "#8B5CF6",
+      hoverCls: "hover:border-violet-500/45 hover:bg-violet-500/[0.06] dark:hover:bg-violet-500/[0.08]",
+      footer: (
+        <span className="text-xs text-muted-foreground">
+          {kpis.totalProblemsSolved !== null
+            ? `${codingPlatforms.length} platform${codingPlatforms.length === 1 ? "" : "s"} · overlap possible`
+            : "No solved data yet"}
+        </span>
+      ),
+    },
+    {
+      label: "Current Streak",
+      value: period.hasDataInWindow ? `${period.currentStreak}d` : "—",
+      icon: Flame,
+      iconBg: "bg-orange-500/12 text-orange-600 dark:text-orange-400",
+      accentHex: "#F97316",
+      hoverCls: "hover:border-orange-500/45 hover:bg-orange-500/[0.06] dark:hover:bg-orange-500/[0.08]",
+      footer: (
+        <span className="text-xs text-muted-foreground">
+          {period.hasDataInWindow
+            ? period.currentStreak > 0
+              ? "Consecutive active days"
+              : "Log today to restart"
+            : "Needs dated history"}
+        </span>
+      ),
+    },
+    {
+      label: `Active Days (${range.toUpperCase()})`,
+      value: period.hasDataInWindow ? period.activeDays.toLocaleString("en-US") : "—",
+      icon: CalendarDays,
+      iconBg: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+      accentHex: "#22C55E",
+      hoverCls: "hover:border-emerald-500/45 hover:bg-emerald-500/[0.06] dark:hover:bg-emerald-500/[0.08]",
+      footer: (
+        <span className="text-xs text-muted-foreground">
+          {period.hasDataInWindow
+            ? `Avg ${period.avgPerActiveDay}/day · of ${DATE_RANGE_DAYS[range]}d`
+            : "Needs dated history"}
+        </span>
+      ),
+    },
+    {
+      label: "Contests Attended",
+      value: kpis.totalContests !== null ? kpis.totalContests.toLocaleString("en-US") : "—",
+      icon: Trophy,
+      iconBg: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
+      accentHex: "#F59E0B",
+      hoverCls: "hover:border-amber-500/45 hover:bg-amber-500/[0.06] dark:hover:bg-amber-500/[0.08]",
+      footer: (
+        <span className="text-xs text-muted-foreground truncate">
+          {kpis.contestSources.length > 0 ? kpis.contestSources.join(", ") : "No rated contests"}
+        </span>
+      ),
+    },
+    {
+      label: `Longest Streak`,
+      value: period.hasDataInWindow ? `${period.longestStreak}d` : "—",
+      icon: Zap,
+      iconBg: "bg-fuchsia-500/12 text-fuchsia-600 dark:text-fuchsia-400",
+      accentHex: "#D946EF",
+      hoverCls: "hover:border-fuchsia-500/45 hover:bg-fuchsia-500/[0.06] dark:hover:bg-fuchsia-500/[0.08]",
+      footer: (
+        <span className="text-xs text-muted-foreground">
+          {period.hasDataInWindow ? `Peak run in ${DATE_RANGE_LABELS[range]}` : "Needs dated history"}
+        </span>
+      ),
+    },
+    {
+      label: "Monthly Progress",
+      value: monthlyPeriod.hasDataInWindow ? monthlyPeriod.currentTotal.toLocaleString("en-US") : "—",
+      icon: TrendingUp,
+      iconBg: "bg-teal-500/12 text-teal-600 dark:text-teal-400",
+      accentHex: "#14B8A6",
+      hoverCls: "hover:border-teal-500/45 hover:bg-teal-500/[0.06] dark:hover:bg-teal-500/[0.08]",
+      footer: monthlyPeriod.hasDataInWindow ? (
+        <DeltaPill deltaPct={monthlyPeriod.deltaPct} label={monthlyPeriod.deltaPct !== null ? "vs prior 30d" : "last 30d"} />
+      ) : (
+        <span className="text-xs text-muted-foreground">Needs dated history</span>
+      ),
+    },
+  ]
+
   return (
-    <div className="max-w-screen-2xl mx-auto w-full space-y-5 pb-8">
-      {/* ══ HEADER + DATE RANGE FILTER ══════════════════════════════ */}
-      <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between px-1">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            {student?.name ?? "Student"}
-            {lastSyncLabel ? ` · Last synced ${lastSyncLabel}` : " · Not synced yet"}
-          </p>
+    <div className="max-w-screen-2xl mx-auto w-full space-y-6 pb-10">
+      {/* ══ DEMO MODE BANNER (only when explicitly toggled) ════════ */}
+      {demoMode && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-sm"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Eye className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+            <p className="text-xs sm:text-sm text-foreground">
+              <strong>Sample Demo Preview:</strong> Showing illustrative placeholder metrics only. None of this is saved to your account.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              asChild
+              size="sm"
+              className="h-8 rounded-lg bg-violet-600 hover:bg-violet-700 text-[#ffffff] border-0 text-xs"
+            >
+              <Link href="/student/platforms">Connect Platforms</Link>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setDemoMode(false)}
+              className="h-8 gap-1 rounded-lg border-amber-500/40 bg-transparent hover:bg-amber-500/15 text-foreground text-xs"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              Exit Demo
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* ══ HEADER ═════════════════════════════════════════════════ */}
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0 space-y-1.5">
+          <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-foreground leading-tight">
+            Coding Analytics
+          </h1>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  demoMode
+                    ? "bg-amber-500"
+                    : metrics.platformCount > 0
+                      ? "bg-emerald-500"
+                      : "bg-zinc-400"
+                }`}
+                aria-hidden="true"
+              />
+              {lastSyncLabel ? `Synced ${lastSyncLabel}` : "Not synced yet"}
+            </span>
+            <span className="text-zinc-300 dark:text-white/15" aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-[#18181F] px-2.5 py-0.5 text-xs font-medium text-foreground">
+              {metrics.platformCount} platform{metrics.platformCount === 1 ? "" : "s"} connected
+            </span>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <div
-            className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5 gap-0.5"
+            className={`inline-flex rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#18181F] p-1 gap-0.5 ${
+              controlsDisabled ? "opacity-50" : ""
+            }`}
             role="group"
             aria-label="Date range"
+            title={controlsDisabled ? "Connect a platform to filter date ranges" : undefined}
           >
-            {(["7d", "30d", "3m", "6m", "1y"] as DateRangeKey[]).map((key) => (
+            {RANGE_OPTIONS.map((opt) => (
               <button
-                key={key}
+                key={opt.key}
                 type="button"
-                onClick={() => setRange(key)}
-                aria-pressed={range === key}
-                className={`h-8 px-2.5 rounded-lg text-xs font-semibold transition-all duration-200 ${range === key
-                  ? "bg-zinc-900 text-[#ffffff] dark:bg-zinc-100 dark:text-zinc-950 shadow-xs"
-                  : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                  }`}
+                disabled={controlsDisabled}
+                onClick={() => setRange(opt.key)}
+                aria-pressed={range === opt.key}
+                className={`h-8 px-3 rounded-lg text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:cursor-not-allowed motion-reduce:transition-none ${
+                  range === opt.key && !controlsDisabled
+                    ? "bg-violet-600 text-[#ffffff] shadow-xs"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                }`}
               >
-                {key}
+                {opt.label}
               </button>
             ))}
           </div>
@@ -322,614 +789,715 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
             type="button"
             size="sm"
             onClick={handleSync}
-            disabled={syncing || metrics.platformCount === 0}
-            className="gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-[#ffffff] border-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-emerald-500/25 disabled:opacity-60 disabled:hover:translate-y-0"
+            disabled={syncing || controlsDisabled || demoMode}
+            title={
+              demoMode
+                ? "Disabled during demo preview"
+                : controlsDisabled
+                  ? "Connect at least one platform to sync stats"
+                  : "Refresh stats from connected platforms"
+            }
+            className={`h-10 gap-1.5 rounded-xl px-4 text-xs font-semibold border-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-55 motion-reduce:transition-none ${
+              syncedRecently
+                ? "bg-emerald-600 hover:bg-emerald-700 text-[#ffffff]"
+                : "bg-zinc-900 hover:bg-zinc-800 dark:bg-violet-600 dark:hover:bg-violet-500 text-[#ffffff]"
+            }`}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} aria-hidden="true" />
-            {syncing ? "Syncing..." : "Sync Stats"}
+            {syncedRecently ? (
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} aria-hidden="true" />
+            )}
+            {syncing ? "Syncing..." : syncedRecently ? "Synced" : "Sync Stats"}
           </Button>
         </div>
       </header>
 
-      {/* Error banner (non-blocking) */}
+      {/* ══ ERROR BANNER (non-blocking) ════════════════════════════ */}
       {error && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-xs text-foreground">
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs sm:text-sm text-foreground"
+        >
           <span className="inline-flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 text-destructive shrink-0" aria-hidden="true" />
+            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" aria-hidden="true" />
             {error}
           </span>
-          <Button size="sm" variant="outline" onClick={() => void loadData()} className="h-7 text-xs shrink-0">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void loadData()}
+            className="h-8 text-xs shrink-0 border-red-500/30 bg-transparent hover:bg-red-500/10"
+          >
             Retry
           </Button>
         </div>
       )}
 
-      {/* Empty state when zero platforms linked */}
-      {metrics.platformCount === 0 ? (
-        <section className="rounded-2xl border border-dashed border-border bg-card p-10 text-center space-y-3">
-          <Code2 className="h-8 w-8 text-violet-600 dark:text-violet-400 mx-auto" aria-hidden="true" />
-          <div>
-            <h2 className="text-base font-bold text-foreground">No coding platforms connected yet</h2>
-            <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
-              Connect LeetCode, HackerRank, CodeChef, GeeksforGeeks, or GitHub to populate your analytics with real data.
-            </p>
-          </div>
-          <Button
-            asChild
-            size="sm"
-            className="rounded-xl bg-zinc-900 hover:bg-zinc-800 text-[#ffffff] dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 border-0"
-          >
-            <Link href="/student/platforms">Connect Platforms</Link>
-          </Button>
-        </section>
+      {/* ══ EMPTY STATE OR FULL DASHBOARD ══════════════════════════ */}
+      {showEmptyState ? (
+        <AnalyticsEmptyState onPreviewDemo={() => setDemoMode(true)} />
       ) : (
         <>
-          {/* ══ 1. PERFORMANCE SUMMARY ════════════════════════════════ */}
-          <section className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-              <h2 className="text-base font-bold text-foreground">Performance Summary</h2>
-              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Info className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" aria-hidden="true" />
-                Cross-platform totals may overlap; missing API data shows Unavailable.
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-              {[
-                {
-                  label: "Total Solved",
-                  value: kpis.totalProblemsSolved !== null ? kpis.totalProblemsSolved.toLocaleString("en-US") : "Unavailable",
-                  sub: `${codingPlatforms.length} coding platform${codingPlatforms.length === 1 ? "" : "s"}`,
-                  icon: Code2,
-                  iconColor: "text-violet-600 dark:text-violet-400",
-                  hoverCls: "hover:border-violet-500/45 hover:bg-violet-500/[0.06]",
-                  leftAccent: "border-l-[4px] border-l-violet-500",
-                },
-                {
-                  label: "Submissions",
-                  value: kpis.totalSubmissions !== null ? kpis.totalSubmissions.toLocaleString("en-US") : "Unavailable",
-                  sub: kpis.totalSubmissions !== null ? "Codeforces feed" : "Not provided",
-                  icon: Activity,
-                  iconColor: "text-amber-600 dark:text-amber-400",
-                  hoverCls: "hover:border-amber-500/45 hover:bg-amber-500/[0.06]",
-                  leftAccent: "border-l-[4px] border-l-amber-500",
-                },
-                {
-                  label: "Successful",
-                  value: kpis.successfulSubmissions !== null ? kpis.successfulSubmissions.toLocaleString("en-US") : "Unavailable",
-                  sub: kpis.successfulSubmissions !== null ? "Verdict OK" : "Not provided",
-                  icon: CheckCircle2,
-                  iconColor: "text-emerald-600 dark:text-emerald-400",
-                  hoverCls: "hover:border-emerald-500/45 hover:bg-emerald-500/[0.06]",
-                  leftAccent: "border-l-[4px] border-l-emerald-500",
-                },
-                {
-                  label: "Success Rate",
-                  value: kpis.successRatePct !== null ? `${kpis.successRatePct}%` : "Unavailable",
-                  sub: kpis.successRatePct !== null ? "OK / total" : "Needs attempts",
-                  icon: TrendingUp,
-                  iconColor: "text-teal-600 dark:text-teal-400",
-                  hoverCls: "hover:border-teal-600/45 hover:bg-teal-500/[0.06]",
-                  leftAccent: "border-l-[4px] border-l-teal-600",
-                },
-                {
-                  label: "Coding Rating",
-                  value: kpis.peakRating !== null ? kpis.peakRating.toLocaleString("en-US") : "Unavailable",
-                  sub: kpis.peakRatingPlatform ?? "No rated account",
-                  icon: Award,
-                  iconColor: "text-rose-600 dark:text-rose-400",
-                  hoverCls: "hover:border-rose-500/45 hover:bg-rose-500/[0.06]",
-                  leftAccent: "border-l-[4px] border-l-rose-500",
-                },
-                {
-                  label: "Contests",
-                  value: kpis.totalContests !== null ? kpis.totalContests.toLocaleString("en-US") : "Unavailable",
-                  sub: kpis.contestSources.length > 0 ? kpis.contestSources.join(", ") : "Not provided",
-                  icon: Trophy,
-                  iconColor: "text-fuchsia-600 dark:text-fuchsia-400",
-                  hoverCls: "hover:border-fuchsia-500/45 hover:bg-fuchsia-500/[0.06]",
-                  leftAccent: "border-l-[4px] border-l-fuchsia-500",
-                },
-              ].map((tile) => {
-                const Icon = tile.icon
-                const isUnavailable = tile.value === "Unavailable"
-                return (
-                  <div
-                    key={tile.label}
-                    className={`rounded-xl border border-border ${tile.leftAccent} bg-card p-3.5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm ${tile.hoverCls}`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-muted-foreground truncate">{tile.label}</span>
-                      <Icon
-                        className={`h-3.5 w-3.5 shrink-0 ${tile.iconColor}`}
-                        aria-hidden="true"
-                      />
-                    </div>
-                    <p
-                      className={`mt-2 tabular-nums leading-tight ${isUnavailable ? "text-sm font-semibold text-muted-foreground" : "text-xl font-extrabold text-foreground"
-                        }`}
-                    >
-                      {tile.value}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate mt-0.5">{tile.sub}</p>
+          {/* ── 6 KPI CARDS ─────────────────────────────────────────── */}
+          <section aria-label="Key metrics" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+            {kpiCards.map((card) => {
+              const Icon = card.icon
+              const isUnavailable = card.value === "—"
+              return (
+                <div
+                  key={card.label}
+                  style={{ borderLeftWidth: 4, borderLeftColor: card.accentHex }}
+                  className={`${CARD_CLASS} p-5 flex flex-col justify-between gap-3 transition-all hover:-translate-y-0.5 hover:shadow-sm motion-reduce:transition-none ${card.hoverCls}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted-foreground leading-snug">
+                      {card.label}
+                    </span>
+                    <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${card.iconBg}`}>
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </span>
                   </div>
-                )
-              })}
-            </div>
-          </section>
-
-          {/* ══ 2. CODING ACTIVITY ════════════════════════════════════ */}
-          <section className="rounded-2xl border border-border bg-card p-4 md:p-5 shadow-xs transition-all duration-200 hover:border-violet-500/45 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-foreground">Coding Activity</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {dated.sources.length > 0
-                    ? `Real dated activity from ${dated.sources.join(", ")} (${DATE_RANGE_LABELS[range]}).`
-                    : "Sync platforms with dated history to view daily and monthly activity."}
-                </p>
-              </div>
-              <div
-                className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5 gap-0.5"
-                role="group"
-                aria-label="Activity granularity"
-              >
-                {(["daily", "monthly"] as const).map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => setGranularity(g)}
-                    aria-pressed={granularity === g}
-                    className={`h-7 px-3 rounded-lg text-xs font-semibold capitalize transition-all duration-200 ${granularity === g
-                      ? "bg-zinc-900 text-[#ffffff] dark:bg-zinc-100 dark:text-zinc-950 shadow-xs"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                      }`}
+                  <p
+                    className={`tabular-nums tracking-tight leading-none ${
+                      isUnavailable
+                        ? "text-[30px] font-semibold text-muted-foreground"
+                        : "text-[30px] sm:text-[32px] font-bold text-foreground"
+                    }`}
                   >
-                    {g}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="rounded-xl border border-border/80 border-l-[3px] border-l-orange-500 bg-muted/20 px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all duration-200 hover:bg-orange-500/[0.06]">
-                <div>
-                  <p className="text-xs text-muted-foreground">Current Streak</p>
-                  <p className="text-lg font-extrabold tabular-nums text-foreground">
-                    {period.hasDataInWindow ? `${period.currentStreak} days` : "Unavailable"}
+                    {card.value}
                   </p>
+                  <div className="min-h-[20px] flex items-center">{card.footer}</div>
                 </div>
-                <Flame className="h-4 w-4 text-orange-500 shrink-0" aria-hidden="true" />
-              </div>
-              <div className="rounded-xl border border-border/80 border-l-[3px] border-l-lime-600 bg-muted/20 px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all duration-200 hover:bg-lime-500/[0.06]">
-                <div>
-                  <p className="text-xs text-muted-foreground">Active Days ({range})</p>
-                  <p className="text-lg font-extrabold tabular-nums text-foreground">
-                    {period.hasDataInWindow ? period.activeDays : "Unavailable"}
-                  </p>
-                </div>
-                <CalendarDays className="h-4 w-4 text-lime-600 dark:text-lime-400 shrink-0" aria-hidden="true" />
-              </div>
-              <div className="rounded-xl border border-border/80 border-l-[3px] border-l-purple-500 bg-muted/20 px-3.5 py-2.5 transition-all duration-200 hover:bg-purple-500/[0.06]">
-                <p className="text-xs text-muted-foreground">Total in {DATE_RANGE_LABELS[range]}</p>
-                <p className="text-lg font-extrabold tabular-nums text-foreground">
-                  {period.hasDataInWindow ? period.currentTotal.toLocaleString("en-US") : "Unavailable"}
-                </p>
-              </div>
-              <div className="rounded-xl border border-border/80 border-l-[3px] border-l-pink-500 bg-muted/20 px-3.5 py-2.5 transition-all duration-200 hover:bg-pink-500/[0.06]">
-                <p className="text-xs text-muted-foreground">vs Previous {range}</p>
-                <p className="text-lg font-extrabold tabular-nums text-foreground">
-                  {period.deltaPct !== null
-                    ? `${period.deltaPct >= 0 ? "+" : ""}${period.deltaPct}%`
-                    : "Unavailable"}
-                </p>
-              </div>
-            </div>
-
-            {period.hasDataInWindow ? (
-              <div className="relative h-56 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={activitySeries} margin={{ top: 10, right: 8, left: -16, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
-                    <XAxis
-                      dataKey="label"
-                      axisLine={false}
-                      tickLine={false}
-                      interval={granularity === "daily" && activitySeries.length > 30 ? Math.floor(activitySeries.length / 8) : 0}
-                      tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
-                    />
-                    <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
-                    <Tooltip
-                      wrapperStyle={{ zIndex: 30 }}
-                      cursor={{ fill: "rgba(124, 58, 237, 0.08)" }}
-                      contentStyle={TOOLTIP_STYLE}
-                      itemStyle={{ color: "var(--foreground)", fontWeight: 600 }}
-                      labelStyle={{ color: "var(--muted-foreground)", fontWeight: 600 }}
-                    />
-                    <Bar dataKey="count" name="Activity" fill="#7c3aed" radius={[5, 5, 0, 0]} maxBarSize={42} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center text-xs text-muted-foreground">
-                No dated activity synced yet. Click Sync Stats above to pull GitHub, LeetCode, CodeChef, or Codeforces history.
-              </div>
-            )}
+              )
+            })}
           </section>
 
-          {/* ══ 3. PROBLEM ANALYSIS ═══════════════════════════════════ */}
-          <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            {/* Easy / Medium / Hard */}
-            <div className="lg:col-span-5 rounded-2xl border border-border bg-card p-4 md:p-5 shadow-xs transition-all duration-200 hover:border-violet-500/45 space-y-4">
-              <div>
-                <h2 className="text-base font-bold text-foreground">Problem Difficulty</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {difficulty ? `Easy, Medium, and Hard counts from LeetCode (${difficulty.total} solved).` : "Link LeetCode to view difficulty counts."}
-                </p>
-              </div>
+          {/* ── ROW A: ACTIVITY TREND + DIFFICULTY DONUT ────────────── */}
+          <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <div className={`lg:col-span-8 ${CARD_CLASS} p-5 md:p-6 flex flex-col gap-5`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <h2 className="text-base font-semibold text-foreground">Coding Activity Trend</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {windowSourceSummary
+                      ? `${windowSourceSummary} · ${DATE_RANGE_LABELS[range]}`
+                      : "Sync platforms with dated calendars to view activity trends."}
+                  </p>
+                </div>
 
-              {difficulty ? (
-                <div className="space-y-3">
-                  {difficulty.items.map((item) => (
-                    <div
-                      key={item.label}
-                      className={`rounded-xl border border-border/80 border-l-[4px] ${item.label === "Easy"
-                        ? "border-l-emerald-500"
-                        : item.label === "Medium"
-                          ? "border-l-amber-500"
-                          : "border-l-rose-500"
-                        } bg-muted/20 p-3 space-y-1.5 transition-all duration-200 hover:bg-violet-500/[0.06]`}
+                <div
+                  className="inline-flex rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#0B0B10] p-0.5 gap-0.5"
+                  role="group"
+                  aria-label="Activity granularity"
+                >
+                  {(["daily", "weekly", "monthly"] as ActivityGranularity[]).map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => setActivityGranularity(g)}
+                      aria-pressed={activityGranularity === g}
+                      className={`h-7 px-2.5 rounded-lg text-xs font-semibold capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                        activityGranularity === g
+                          ? "bg-white dark:bg-[#18181F] text-foreground shadow-xs border border-zinc-200/80 dark:border-white/[0.08]"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
                     >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-foreground">{item.label}</span>
-                        <span className="font-bold tabular-nums text-foreground">
-                          {item.count}{" "}
-                          <span className="font-normal text-muted-foreground">({item.pct}%)</span>
-                        </span>
-                      </div>
-                      <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                        <div className={`h-full rounded-full ${item.bar}`} style={{ width: `${item.pct}%` }} />
-                      </div>
-                    </div>
+                      {g}
+                    </button>
                   ))}
                 </div>
+              </div>
+
+              {period.hasDataInWindow ? (
+                <>
+                  <div className="relative h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={activitySeries} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="analyticsActivityGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.32} />
+                            <stop offset="100%" stopColor="#8B5CF6" stopOpacity={0.02} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" strokeOpacity={0.6} />
+                        <XAxis
+                          dataKey="label"
+                          axisLine={false}
+                          tickLine={false}
+                          interval={
+                            activityGranularity === "daily" && activitySeries.length > 20
+                              ? Math.floor(activitySeries.length / 7)
+                              : 0
+                          }
+                          tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+                        />
+                        <YAxis
+                          allowDecimals={false}
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+                        />
+                        <Tooltip
+                          wrapperStyle={{ zIndex: 30 }}
+                          cursor={{ stroke: "#8B5CF6", strokeOpacity: 0.35, strokeWidth: 1.5 }}
+                          content={<ActivityBreakdownTooltip />}
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="count"
+                          name="Activity"
+                          stroke="#8B5CF6"
+                          strokeWidth={2.25}
+                          fill="url(#analyticsActivityGrad)"
+                          activeDot={{ r: 5, fill: "#8B5CF6", stroke: "#ffffff", strokeWidth: 2 }}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-zinc-200 dark:border-white/[0.08] text-xs text-muted-foreground">
+                    <span>
+                      {period.peakDay
+                        ? (() => {
+                            const peakSources = dated.dailyBySource.get(period.peakDay.date)
+                            const peakDetail = peakSources ? formatSourceBreakdownText(peakSources) : ""
+                            return `Peak day: ${period.peakDay.date}${peakDetail ? ` (${peakDetail})` : ""}`
+                          })()
+                        : "No peak day recorded in this window"}
+                    </span>
+                    <DeltaPill
+                      deltaPct={period.deltaPct}
+                      label={period.deltaPct !== null ? `vs previous ${DATE_RANGE_LABELS[range]}` : "no prior baseline"}
+                    />
+                  </div>
+                </>
               ) : (
-                <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center text-xs text-muted-foreground">
-                  Unavailable — LeetCode difficulty breakdown not synced.
+                <div className="flex-1 min-h-[240px] flex items-center justify-center rounded-xl border border-dashed border-zinc-200 dark:border-white/[0.1] bg-zinc-50/50 dark:bg-[#0B0B10]/50 p-6 text-center text-xs text-muted-foreground">
+                  No dated activity available yet. Connect GitHub, LeetCode, CodeChef, or Codeforces and click Sync Stats.
                 </div>
               )}
             </div>
 
-            {/* Topic-wise + Strongest & Weakest */}
-            <div className="lg:col-span-7 rounded-2xl border border-border bg-card p-4 md:p-5 shadow-xs transition-all duration-200 hover:border-violet-500/45 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-bold text-foreground">Topic Analysis</h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {activeTopics.length > 0
-                      ? "Topic-wise solved counts, strongest, and weakest topics (from Codeforces tags)."
-                      : "Requires tagged submission history (e.g. Codeforces). No topics are invented."}
+            {/* Difficulty Breakdown Donut */}
+            <div className={`lg:col-span-4 ${CARD_CLASS} p-5 md:p-6 flex flex-col justify-between gap-5`}>
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-foreground">Difficulty Breakdown</h2>
+                <p className="text-xs text-muted-foreground">
+                  {difficulty
+                    ? `LeetCode solved problems by difficulty`
+                    : "Connect LeetCode for difficulty splits"}
+                </p>
+              </div>
+
+              {difficulty ? (
+                <>
+                  <div className="relative h-52 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={difficulty.items}
+                          dataKey="count"
+                          nameKey="label"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={62}
+                          outerRadius={86}
+                          paddingAngle={3}
+                          strokeWidth={0}
+                        >
+                          {difficulty.items.map((item) => (
+                            <Cell key={item.label} fill={item.hex} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          wrapperStyle={{ zIndex: 30 }}
+                          contentStyle={TOOLTIP_STYLE}
+                          itemStyle={{ color: "var(--foreground)", fontWeight: 600 }}
+                          formatter={(val: any, name: any) => [`${val} solved`, name]}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="text-[30px] font-bold tabular-nums text-foreground leading-none">
+                        {difficulty.total}
+                      </span>
+                      <span className="text-xs text-muted-foreground mt-1">LeetCode</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    {difficulty.items.map((item) => (
+                      <div key={item.label} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="inline-flex items-center gap-2 font-medium text-foreground">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: item.hex }}
+                              aria-hidden="true"
+                            />
+                            {item.label}
+                          </span>
+                          <span className="tabular-nums font-semibold text-foreground">
+                            {item.count}{" "}
+                            <span className="font-normal text-muted-foreground">({item.pct}%)</span>
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-300 motion-reduce:transition-none"
+                            style={{ width: `${item.pct}%`, backgroundColor: item.hex }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="flex-1 min-h-[240px] flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-200 dark:border-white/[0.1] bg-zinc-50/50 dark:bg-[#0B0B10]/50 p-6 text-center">
+                  <Target className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+                  <p className="text-sm font-medium text-foreground">Difficulty data unavailable</p>
+                  <p className="text-xs text-muted-foreground max-w-[220px]">
+                    Link your LeetCode profile to break down Easy, Medium, and Hard problems.
                   </p>
                 </div>
+              )}
+            </div>
+          </section>
+
+          {/* ── ROW C: PLATFORM COMPARISON + CONTEST RATING HISTORY ─── */}
+          <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* Preserved sleek ranked Platform Comparison Rows */}
+            <div className={`lg:col-span-7 ${CARD_CLASS} p-5 md:p-6 space-y-4`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">
+                    Platform Comparison ({codingPlatforms.length})
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Ranked by problems solved. Only verified populated metrics are shown.
+                  </p>
+                </div>
+                <Link
+                  href="/student/platforms"
+                  className="text-xs font-semibold text-violet-600 dark:text-violet-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded"
+                >
+                  Manage platforms →
+                </Link>
+              </div>
+
+              {platformRows.rows.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-200 dark:border-white/[0.1] bg-zinc-50/50 dark:bg-[#0B0B10]/50 p-8 text-center text-xs text-muted-foreground">
+                  No competitive coding platforms connected yet.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {platformRows.rows.map((r) => {
+                    const widthPct =
+                      platformRows.maxSolved > 0 && r.solved > 0
+                        ? Math.max(4, Math.round((r.solved / platformRows.maxSolved) * 100))
+                        : 0
+                    return (
+                      <div
+                        key={r.platform.id}
+                        style={{ borderLeftWidth: 4, borderLeftColor: r.color }}
+                        className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/55 px-4 py-3 space-y-2.5 transition-colors hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] motion-reduce:transition-none"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <PlatformLogo platformId={r.platform.id} size="sm" />
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-foreground truncate">{r.platform.name}</p>
+                              <p className="text-xs text-muted-foreground truncate">@{r.platform.username}</p>
+                            </div>
+                          </div>
+
+                          <span className="text-sm font-bold tabular-nums text-foreground">
+                            {r.solved > 0 ? r.solved.toLocaleString("en-US") : "—"}{" "}
+                            {r.solved > 0 && (
+                              <span className="text-xs font-normal text-muted-foreground">
+                                {r.platform.id === "hackerrank" ? "track solved" : "solved"}
+                              </span>
+                            )}
+                          </span>
+                        </div>
+
+                        <div className="h-2 w-full rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-300 motion-reduce:transition-none"
+                            style={{ width: `${widthPct}%`, backgroundColor: r.color }}
+                          />
+                        </div>
+
+                        {r.pills.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {r.pills.map((pill) => (
+                              <span
+                                key={pill}
+                                className="rounded-full border border-zinc-200 dark:border-white/[0.09] bg-white dark:bg-[#18181F] px-2.5 py-0.5 text-xs font-medium text-foreground tabular-nums"
+                              >
+                                {pill}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Platform-Specific Contest Rating History (never mixes scales!) */}
+            <div className={`lg:col-span-5 ${CARD_CLASS} p-5 md:p-6 flex flex-col gap-4`}>
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
+                  <Award className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                  Contest Rating History
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Each platform uses its own scale — view one rating system at a time.
+                </p>
+              </div>
+
+              {ratedPlatforms.length === 0 ? (
+                <div className="flex-1 min-h-[240px] flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-200 dark:border-white/[0.1] bg-zinc-50/50 dark:bg-[#0B0B10]/50 p-6 text-center">
+                  <Trophy className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+                  <p className="text-sm font-medium text-foreground">No rated contests yet</p>
+                  <p className="text-xs text-muted-foreground max-w-[240px]">
+                    Participate in a rated contest on LeetCode, CodeChef, Codeforces, or AtCoder to track rating progress.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* Selector pills per rated platform */}
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Select rated platform">
+                    {ratedPlatforms.map((p) => {
+                      const active = activeContestPlatform?.id === p.id
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setSelectedContestPlatform(p.id)}
+                          aria-pressed={active}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                            active
+                              ? "border-violet-500/60 bg-violet-500/12 text-foreground"
+                              : "border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#0B0B10]/50 text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <span
+                            className="h-2 w-2 rounded-full shrink-0"
+                            style={{ backgroundColor: p.color }}
+                            aria-hidden="true"
+                          />
+                          {p.name}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {activeContestPlatform && activeContestPlatform.history.length >= 2 ? (
+                    <>
+                      <div className="grid grid-cols-3 gap-2.5">
+                        <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/60 p-3">
+                          <p className="text-xs text-muted-foreground">Current</p>
+                          <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">
+                            {activeContestPlatform.currentRating?.toLocaleString("en-US") ?? "—"}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/60 p-3">
+                          <p className="text-xs text-muted-foreground">Peak</p>
+                          <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">
+                            {activeContestPlatform.maxRating?.toLocaleString("en-US") ?? "—"}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/60 p-3">
+                          <p className="text-xs text-muted-foreground">Contests</p>
+                          <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">
+                            {activeContestPlatform.contestsCount ?? activeContestPlatform.history.length}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="relative h-52 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart data={activeContestPlatform.history} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" strokeOpacity={0.6} />
+                            <XAxis
+                              dataKey="label"
+                              axisLine={false}
+                              tickLine={false}
+                              tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+                            />
+                            <YAxis
+                              domain={["auto", "auto"]}
+                              axisLine={false}
+                              tickLine={false}
+                              tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+                            />
+                            <Tooltip
+                              wrapperStyle={{ zIndex: 30 }}
+                              contentStyle={TOOLTIP_STYLE}
+                              itemStyle={{ color: "var(--foreground)", fontWeight: 600 }}
+                              labelStyle={{ color: "var(--muted-foreground)", fontWeight: 600 }}
+                              formatter={(val: any) => [`${val}`, `${activeContestPlatform.name} Rating`]}
+                            />
+                            <Line
+                              type="monotone"
+                              dataKey="rating"
+                              stroke={activeContestPlatform.color}
+                              strokeWidth={2.5}
+                              dot={{ r: 3.5, fill: activeContestPlatform.color, strokeWidth: 0 }}
+                              activeDot={{ r: 5.5, fill: activeContestPlatform.color, stroke: "#ffffff", strokeWidth: 2 }}
+                            />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </>
+                  ) : activeContestPlatform ? (
+                    <div className="flex-1 flex flex-col justify-between gap-4 rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/55 p-4">
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <PlatformLogo platformId={activeContestPlatform.id} size="sm" />
+                            <div>
+                              <p className="text-sm font-semibold text-foreground">{activeContestPlatform.name}</p>
+                              {activeContestPlatform.starsLabel && (
+                                <p className="text-xs text-muted-foreground">{activeContestPlatform.starsLabel}</p>
+                              )}
+                            </div>
+                          </div>
+                          <span className="text-[30px] font-bold tabular-nums text-foreground leading-none">
+                            {activeContestPlatform.currentRating?.toLocaleString("en-US") ?? "—"}
+                          </span>
+                        </div>
+
+                        {activeContestPlatform.currentRating && activeContestPlatform.benchmark && (
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs text-muted-foreground">
+                              <span>Progress vs {activeContestPlatform.name} benchmark</span>
+                              <span className="font-semibold text-foreground tabular-nums">
+                                {activeContestPlatform.currentRating.toLocaleString("en-US")} /{" "}
+                                {activeContestPlatform.benchmark.toLocaleString("en-US")}
+                              </span>
+                            </div>
+                            <div className="h-2 w-full rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">
+                              <div
+                                className="h-full rounded-full transition-all duration-300 motion-reduce:transition-none"
+                                style={{
+                                  width: `${Math.min(
+                                    100,
+                                    Math.round((activeContestPlatform.currentRating / activeContestPlatform.benchmark) * 100),
+                                  )}%`,
+                                  backgroundColor: activeContestPlatform.color,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#18181F] p-3">
+                            <p className="text-xs text-muted-foreground">Highest Rating</p>
+                            <p className="text-base font-bold tabular-nums text-foreground mt-0.5">
+                              {activeContestPlatform.maxRating?.toLocaleString("en-US") ?? "—"}
+                            </p>
+                          </div>
+                          <div className="rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#18181F] p-3">
+                            <p className="text-xs text-muted-foreground">Contests</p>
+                            <p className="text-base font-bold tabular-nums text-foreground mt-0.5">
+                              {activeContestPlatform.contestsCount !== null ? activeContestPlatform.contestsCount : "—"}
+                            </p>
+                          </div>
+                          {activeContestPlatform.rankLabel && (
+                            <div className="col-span-2 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#18181F] p-3 flex items-center justify-between">
+                              <span className="text-xs text-muted-foreground">Global Ranking</span>
+                              <span className="text-sm font-bold tabular-nums text-foreground">
+                                {activeContestPlatform.rankLabel}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        {activeContestPlatform.name}&apos;s public feed exposes your current summary rating only (not round-by-round history). Connect Codeforces or AtCoder for multi-contest trend charts.
+                      </p>
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+          </section>
+
+          {/* ── ROW D: TOPICS + WEEKLY/MONTHLY PROGRESS ─────────────── */}
+          <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* Topic-wise Strengths & Weaknesses */}
+            <div className={`lg:col-span-7 ${CARD_CLASS} p-5 md:p-6 space-y-4`}>
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-foreground">Topic-wise Strengths &amp; Weaknesses</h2>
+                <p className="text-xs text-muted-foreground">
+                  {activeTopics.length > 0
+                    ? "Derived strictly from tagged Codeforces submissions."
+                    : "Requires tagged submission history (e.g. Codeforces). Topics are never fabricated."}
+                </p>
               </div>
 
               {activeTopics.length > 0 ? (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] p-3 space-y-1.5">
-                      <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400">Strongest Topics</p>
+                    <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] p-3.5 space-y-2">
+                      <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Strongest Topics</p>
                       {strongestTopics.map((t) => (
-                        <div key={t.topic} className="flex items-center justify-between text-xs">
-                          <span className="text-foreground font-medium">{t.topic}</span>
-                          <span className="tabular-nums font-bold text-foreground">{t.solved} solved</span>
+                        <div key={t.topic} className="flex items-center justify-between text-xs gap-2">
+                          <span className="font-medium text-foreground truncate">{t.topic}</span>
+                          <span className="tabular-nums font-semibold text-foreground shrink-0">
+                            {t.solved} solved
+                          </span>
                         </div>
                       ))}
                     </div>
-                    <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.05] p-3 space-y-1.5">
-                      <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Weakest Topics</p>
+                    <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-3.5 space-y-2">
+                      <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">Needs Improvement</p>
                       {weakestTopics.map((t) => (
-                        <div key={t.topic} className="flex items-center justify-between text-xs">
-                          <span className="text-foreground font-medium">{t.topic}</span>
-                          <span className="tabular-nums font-bold text-foreground">{t.successRatePct}% rate</span>
+                        <div key={t.topic} className="flex items-center justify-between text-xs gap-2">
+                          <span className="font-medium text-foreground truncate">{t.topic}</span>
+                          <span className="tabular-nums font-semibold text-foreground shrink-0">
+                            {t.successRatePct}% rate
+                          </span>
                         </div>
                       ))}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {activeTopics.map((t) => (
-                      <div key={t.topic} className="rounded-lg border border-border/80 bg-muted/20 px-3 py-2 text-xs flex items-center justify-between gap-2">
-                        <span className="truncate font-medium text-foreground">{t.topic}</span>
-                        <span className="tabular-nums font-bold text-foreground shrink-0">{t.solved}</span>
-                      </div>
-                    ))}
+                  <div className="space-y-2.5">
+                    {activeTopics.map((t) => {
+                      const pct = t.successRatePct ?? 0
+                      const barColor = pct >= 75 ? "#22C55E" : pct >= 50 ? "#F59E0B" : "#EF4444"
+                      return (
+                        <Link
+                          key={t.topic}
+                          href={`/student/practice?topic=${encodeURIComponent(t.query)}`}
+                          className="block rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/55 px-3.5 py-2.5 space-y-1.5 transition-colors hover:border-violet-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-foreground truncate">{t.topic}</span>
+                            <span className="tabular-nums text-muted-foreground shrink-0">
+                              <strong className="text-foreground">{t.solved}</strong>/{t.attempted} · {pct}%
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all duration-300 motion-reduce:transition-none"
+                              style={{ width: `${pct}%`, backgroundColor: barColor }}
+                            />
+                          </div>
+                        </Link>
+                      )
+                    })}
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center space-y-2">
-                  <p className="text-sm font-semibold text-foreground">Topic-wise breakdown unavailable</p>
-                  <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                    Your currently linked accounts do not expose per-topic solved tags. Connect Codeforces (which provides tagged submission history) to unlock topic strengths and weaknesses.
+                <div className="min-h-[220px] flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-200 dark:border-white/[0.1] bg-zinc-50/50 dark:bg-[#0B0B10]/50 p-6 text-center">
+                  <BarChart3 className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+                  <p className="text-sm font-medium text-foreground">Topic-wise breakdown unavailable</p>
+                  <p className="text-xs text-muted-foreground max-w-md">
+                    Your connected platforms do not expose per-problem topic tags. Link Codeforces on the Platforms page to unlock topic strengths and weaknesses.
                   </p>
+                  <Link
+                    href="/student/platforms"
+                    className="mt-1 text-xs font-semibold text-violet-600 dark:text-violet-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded"
+                  >
+                    Connect Codeforces →
+                  </Link>
                 </div>
               )}
             </div>
-          </section>
 
-          {/* ══ 4. PLATFORM COMPARISON & ANALYTICS ════════════════════ */}
-          <section className="rounded-2xl border border-border bg-card p-4 md:p-5 shadow-xs space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-bold text-foreground">Platform Comparison ({codingPlatforms.length})</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Share of solved problems, normalized contest benchmarks, and side-by-side efficiency metrics.
-                </p>
-              </div>
-              <Link href="/student/platforms" className="text-xs font-semibold text-foreground hover:text-violet-700 dark:hover:text-violet-300">
-                Manage platforms →
-              </Link>
-            </div>
-
-            {codingPlatforms.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-6 text-center text-xs text-muted-foreground">
-                No competitive coding platforms connected yet.
-              </div>
-            ) : (() => {
-              const barHex: Record<string, string> = {
-                leetcode: "#f97316",
-                codechef: "#92400e",
-                geeksforgeeks: "#65a30d",
-                hackerrank: "#10b981",
-                hackerearth: "#d946ef",
-                codeforces: "#f43f5e",
-                atcoder: "#eab308",
-              }
-              const rows = codingPlatforms.map((platform) => {
-                const s = lp[platform.id]?.stats ?? {}
-                const badgeSolved =
-                  platform.id === "hackerrank" && Array.isArray(s.badges)
-                    ? s.badges.reduce((sum: number, b: any) => sum + (Number(b?.solved) || 0), 0)
-                    : 0
-                const solved = Number(s.totalSolved ?? s.problemsSolved ?? 0) || badgeSolved || 0
-                const contestsCount =
-                  Array.isArray(s.contests) && s.contests.length > 0
-                    ? s.contests.length
-                    : typeof s.contestsParticipated === "number"
-                      ? s.contestsParticipated
-                      : typeof s.attendedContestsCount === "number"
-                        ? s.attendedContestsCount
-                        : Array.isArray(s.contests) && (platform.id === "hackerrank" || platform.id === "hackerearth")
-                          ? 0
-                          : null
-                const ratingRaw =
-                  platform.id === "leetcode"
-                    ? Number(s.contestRating ?? 0) || 0
-                    : platform.id === "geeksforgeeks" || platform.id === "hackerrank"
-                      ? 0
-                      : Math.max(Number(s.currentRating ?? 0), Number(s.rating ?? 0))
-                const bench = RATING_BENCHMARKS[platform.id]?.benchmark ?? null
-                const benchPct = ratingRaw > 0 && bench ? Math.min(100, Math.round((ratingRaw / bench) * 100)) : null
-                const scoreLabel =
-                  ratingRaw > 0
-                    ? `${Math.round(ratingRaw).toLocaleString("en-US")} rating`
-                    : platform.id === "geeksforgeeks" && Number(s.codingScore) > 0
-                      ? `${Number(s.codingScore).toLocaleString("en-US")} score`
-                      : platform.id === "hackerrank" && Number(s.totalScore) > 0
-                        ? `${Number(s.totalScore).toLocaleString("en-US")} pts`
-                        : platform.id === "hackerearth" && Number(s.points ?? s.totalScore) > 0
-                          ? `${Number(s.points ?? s.totalScore).toLocaleString("en-US")} pts`
-                          : "—"
-                const efficiency =
-                  platform.id === "leetcode" && typeof s.acceptanceRate === "number"
-                    ? `${s.acceptanceRate}% accepted`
-                    : platform.id === "codechef"
-                      ? [s.stars ? String(s.stars) : "", Number(s.highestRating) > 0 ? `Max ${Number(s.highestRating).toLocaleString("en-US")}` : ""].filter(Boolean).join(" · ") || "—"
-                      : platform.id === "geeksforgeeks"
-                        ? Number(s.longestStreak) > 0
-                          ? `${s.longestStreak}d best streak`
-                          : Number(s.potdsSolved) > 0
-                            ? `${s.potdsSolved} POTDs`
-                            : Number(s.articlesPublished) > 0
-                              ? `${s.articlesPublished} articles`
-                              : "Active profile"
-                        : platform.id === "hackerearth" && Number(s.solutionsSubmitted) > 0
-                          ? `${Math.round((solved / Number(s.solutionsSubmitted)) * 100)}% (${solved}/${s.solutionsSubmitted})`
-                          : platform.id === "hackerrank" && Array.isArray(s.badges)
-                            ? `${s.badges.length} badge${s.badges.length === 1 ? "" : "s"}`
-                            : "—"
-                const rank =
-                  Number(s.ranking) > 0
-                    ? `#${Number(s.ranking).toLocaleString("en-US")}`
-                    : Number(s.globalRank) > 0
-                      ? `#${Number(s.globalRank).toLocaleString("en-US")}`
-                      : s.instituteRank
-                        ? String(s.instituteRank)
-                        : "—"
-
-                return {
-                  platform,
-                  solved,
-                  contestsCount,
-                  ratingRaw,
-                  bench,
-                  benchPct,
-                  scoreLabel,
-                  efficiency,
-                  rank,
-                  color: barHex[platform.id] ?? "#8b5cf6",
-                }
-              })
-              const totalSolvedSum = rows.reduce((sum, r) => sum + r.solved, 0)
-
-              return (
-                <div className="space-y-2.5">
-                  {[...rows]
-                    .sort((a, b) => b.solved - a.solved)
-                      .map((r) => {
-                        const pctNum =
-                          totalSolvedSum > 0 && r.solved > 0
-                            ? Math.round((r.solved / totalSolvedSum) * 100)
-                            : 0
-                        const pills = [
-                          r.scoreLabel !== "—" ? r.scoreLabel : "",
-                          r.efficiency !== "—" ? r.efficiency : "",
-                          r.contestsCount !== null && r.contestsCount > 0
-                            ? `${r.contestsCount} contest${r.contestsCount === 1 ? "" : "s"}`
-                            : "",
-                          r.rank !== "—" ? r.rank : "",
-                        ].filter(Boolean)
-
-                        return (
-                          <div
-                            key={r.platform.id}
-                            style={{ borderLeftWidth: 4, borderLeftColor: r.color }}
-                            className="rounded-xl border border-border bg-muted/15 px-4 py-3 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:bg-muted/35 hover:shadow-xs"
-                          >
-                            {/* Platform identity */}
-                            <div className="flex items-center gap-2.5 min-w-[180px] shrink-0">
-                              <PlatformLogo platformId={r.platform.id} size="sm" />
-                              <div className="min-w-0">
-                                <p className="text-sm font-bold text-foreground truncate">{r.platform.name}</p>
-                                <p className="text-xs text-muted-foreground truncate">@{r.platform.username}</p>
-                              </div>
-                            </div>
-
-                            {/* Inline solved share bar */}
-                            <div className="flex-1 min-w-0 space-y-1">
-                              <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className="font-semibold text-foreground tabular-nums">
-                                  {r.solved.toLocaleString("en-US")} {r.platform.id === "hackerrank" ? "track solved" : "solved"}
-                                </span>
-                                <span className="font-bold tabular-nums text-muted-foreground">{pctNum}% share</span>
-                              </div>
-                              <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                                <div
-                                  className="h-full rounded-full transition-all duration-300"
-                                  style={{ width: `${pctNum}%`, backgroundColor: r.color }}
-                                />
-                              </div>
-                            </div>
-
-                            {/* Real populated metric chips only */}
-                            {pills.length > 0 && (
-                              <div className="flex flex-wrap items-center gap-1.5 lg:justify-end lg:max-w-[360px] shrink-0">
-                                {pills.map((pill) => (
-                                  <span
-                                    key={pill}
-                                    className="rounded-full border border-border bg-card px-2.5 py-0.5 text-xs font-medium text-foreground tabular-nums whitespace-nowrap"
-                                  >
-                                    {pill}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )
-                      })}
-                </div>
-              )
-            })()}
-          </section>
-
-          {/* ══ 5. GITHUB STATISTICS ══════════════════════════════════ */}
-          <section className="rounded-2xl border border-border bg-card p-4 md:p-5 shadow-xs transition-all duration-200 hover:border-emerald-500/45 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <PlatformLogo platformId="github" />
-                <div>
-                  <h2 className="text-base font-bold text-foreground">GitHub Statistics</h2>
+            {/* Weekly & Monthly Progress Bar Chart */}
+            <div className={`lg:col-span-5 ${CARD_CLASS} p-5 md:p-6 flex flex-col gap-4`}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="space-y-1">
+                  <h2 className="text-base font-semibold text-foreground">Progress Trends</h2>
                   <p className="text-xs text-muted-foreground">
-                    {githubStats ? `@${githubStats.username}` : "Connect GitHub to track repositories and languages."}
+                    {progressGranularity === "weekly"
+                      ? `Weekly output across ${DATE_RANGE_LABELS[progressRange]}`
+                      : `Monthly output across ${DATE_RANGE_LABELS[progressRange]}`}
                   </p>
                 </div>
-              </div>
-              {githubStats?.profileUrl && (
-                <a
-                  href={githubStats.profileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-foreground hover:text-emerald-700 dark:hover:text-emerald-400"
+                <div
+                  className="inline-flex rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#0B0B10] p-0.5 gap-0.5"
+                  role="group"
+                  aria-label="Progress trend interval"
                 >
-                  Open GitHub <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
+                  {(["weekly", "monthly"] as const).map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => setProgressGranularity(g)}
+                      aria-pressed={progressGranularity === g}
+                      className={`h-7 px-2.5 rounded-lg text-xs font-semibold capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                        progressGranularity === g
+                          ? "bg-white dark:bg-[#18181F] text-foreground shadow-xs border border-zinc-200/80 dark:border-white/[0.08]"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {g}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {period.hasDataInWindow ? (
+                <div className="relative flex-1 min-h-[240px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={progressSeries} margin={{ top: 10, right: 8, left: -18, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" strokeOpacity={0.6} />
+                      <XAxis
+                        dataKey="label"
+                        axisLine={false}
+                        tickLine={false}
+                        interval={progressSeries.length > 10 ? Math.floor(progressSeries.length / 6) : 0}
+                        tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+                      />
+                      <YAxis
+                        allowDecimals={false}
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+                      />
+                      <Tooltip
+                        wrapperStyle={{ zIndex: 30 }}
+                        cursor={{ fill: "rgba(34, 197, 94, 0.08)" }}
+                        content={<ActivityBreakdownTooltip />}
+                      />
+                      <Bar dataKey="count" name="Activity" fill="#22C55E" radius={[6, 6, 0, 0]} maxBarSize={36} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="flex-1 min-h-[220px] flex items-center justify-center rounded-xl border border-dashed border-zinc-200 dark:border-white/[0.1] bg-zinc-50/50 dark:bg-[#0B0B10]/50 p-6 text-center text-xs text-muted-foreground">
+                  No dated activity synced yet for trend buckets.
+                </div>
               )}
             </div>
-
-            {githubStats ? (
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                <div className="lg:col-span-6 grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-border/80 border-l-[3px] border-l-teal-500 bg-muted/20 p-3.5 transition-all duration-200 hover:bg-teal-500/[0.06]">
-                    <p className="text-xs text-muted-foreground">Repositories</p>
-                    <p className="text-2xl font-extrabold tabular-nums text-foreground mt-1">
-                      {githubStats.publicRepos !== null ? githubStats.publicRepos : "Unavailable"}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-border/80 border-l-[3px] border-l-green-600 bg-muted/20 p-3.5 transition-all duration-200 hover:bg-green-500/[0.06]">
-                    <p className="text-xs text-muted-foreground">Contributions (1y)</p>
-                    <p className="text-2xl font-extrabold tabular-nums text-foreground mt-1">
-                      {githubStats.totalContributions !== null ? githubStats.totalContributions.toLocaleString("en-US") : "Unavailable"}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-border/80 border-l-[3px] border-l-amber-700 dark:border-l-amber-500 bg-muted/20 p-3.5 transition-all duration-200 hover:bg-amber-500/[0.06]">
-                    <p className="text-xs text-muted-foreground">Commits</p>
-                    <p className={`mt-1 tabular-nums ${githubStats.commitsCount !== null ? "text-2xl font-extrabold text-foreground" : "text-sm font-semibold text-muted-foreground"}`}>
-                      {githubStats.commitsCount !== null ? githubStats.commitsCount.toLocaleString("en-US") : "Unavailable"}
-                    </p>
-                    {githubStats.commitsCount === null && (
-                      <p className="text-xs text-muted-foreground mt-0.5">Included inside contributions</p>
-                    )}
-                  </div>
-                  <div className="rounded-xl border border-border/80 border-l-[3px] border-l-pink-500 bg-muted/20 p-3.5 transition-all duration-200 hover:bg-pink-500/[0.06]">
-                    <p className="text-xs text-muted-foreground">Followers</p>
-                    <p className="text-2xl font-extrabold tabular-nums text-foreground mt-1">
-                      {githubStats.followers !== null ? githubStats.followers.toLocaleString("en-US") : "Unavailable"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="lg:col-span-6 rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-foreground inline-flex items-center gap-1.5">
-                      <FileCode2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                      Programming Languages
-                    </p>
-                    {githubStats.totalLangRepos > 0 && (
-                      <span className="text-xs text-muted-foreground">
-                        Across {githubStats.totalLangRepos} recent repos
-                      </span>
-                    )}
-                  </div>
-
-                  {githubStats.langs.length > 0 ? (
-                    <div className="space-y-2.5">
-                      {githubStats.langs.map((lang) => {
-                        const pct = Math.round((lang.count / githubStats.totalLangRepos) * 100)
-                        return (
-                          <div key={lang.name} className="space-y-1">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="font-semibold text-foreground">{lang.name}</span>
-                              <span className="tabular-nums text-muted-foreground">
-                                {lang.count} repo{lang.count === 1 ? "" : "s"} ({pct}%)
-                              </span>
-                            </div>
-                            <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
-                              <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
-                            </div>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">No language metadata returned yet.</p>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center text-xs text-muted-foreground">
-                GitHub account is not connected yet. Link GitHub on the Platforms page to view repositories, contributions, and languages.
-              </div>
-            )}
           </section>
+
+          {/* ── ROW E: ACTIONABLE INSIGHTS ──────────────────────────── */}
+          <InsightsPanel
+            strongestTopics={strongestTopics}
+            weakestTopics={weakestTopics}
+            period={period}
+            range={range}
+            totalSolved={kpis.totalProblemsSolved}
+            effectiveSolved={scoreBreakdown.effectiveProblems}
+            contestsCount={kpis.totalContests}
+            githubContribs={githubContribs}
+            hasDifficulty={Boolean(difficulty)}
+            hardSolved={difficulty?.hard ?? 0}
+            mediumSolved={difficulty?.medium ?? 0}
+          />
         </>
       )}
     </div>
