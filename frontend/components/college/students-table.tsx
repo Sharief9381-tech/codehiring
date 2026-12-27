@@ -39,7 +39,10 @@ import {
   RotateCcw,
   Eye,
   AlertCircle,
+  Copy,
+  Check,
 } from "lucide-react"
+import { toast } from "sonner"
 import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
 import { StudentProfileModal } from "@/frontend/components/college/student-profile-modal"
 import { downloadCsvFile } from "@/shared/college-utils"
@@ -129,6 +132,16 @@ export function StudentsTable() {
   const [pageSize, setPageSize] = useState(15)
   const [columns, setColumns] = useState<ColumnVisibility>(DEFAULT_COLUMNS)
   const [selectedStudent, setSelectedStudent] = useState<StudentRow | null>(null)
+  const [copiedCode, setCopiedCode] = useState(false)
+
+  const handleCopyCode = () => {
+    if (!college?.code) return
+    navigator.clipboard?.writeText(college.code).then(() => {
+      setCopiedCode(true)
+      toast.success(`Copied institution code "${college.code}"`)
+      setTimeout(() => setCopiedCode(false), 2000)
+    }).catch(() => toast.error("Could not copy code"))
+  }
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search.trim()), 300)
@@ -266,13 +279,39 @@ export function StudentsTable() {
               <Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
               Student Directory
             </h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              {college?.name ? `${college.name}` : "Institution directory"}
-              {college?.code ? ` (${college.code})` : ""}
-              {" · "}
-              {students.length} shown{unfilteredTotal !== students.length ? ` of ${unfilteredTotal} registered` : " registered"}
-              {" · "}
-              {connectedCount} with coding profiles · {readyCount} profile-ready · {supportCount} may benefit from guidance
+            <p className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>
+                {unfilteredTotal === 0
+                  ? "No student records registered yet"
+                  : students.length === unfilteredTotal
+                    ? `${students.length} registered student${students.length === 1 ? "" : "s"}`
+                    : `Showing ${students.length} of ${unfilteredTotal} registered students`}
+              </span>
+              {unfilteredTotal > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{connectedCount} with linked coding profiles</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{readyCount} profile-ready</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{supportCount} may benefit from guidance</span>
+                </>
+              )}
+              {college?.code && (
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                  title="Copy institution registration code"
+                >
+                  Code: {college.code}
+                  {copiedCode ? (
+                    <Check className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                  )}
+                </button>
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">

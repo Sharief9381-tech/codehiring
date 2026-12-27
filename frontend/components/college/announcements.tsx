@@ -29,8 +29,12 @@ import {
   AlertCircle,
   Loader2,
   Clock,
+  Search,
+  Pencil,
+  Archive,
 } from "lucide-react"
 import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
+import { CollegePageHeader } from "@/frontend/components/college/college-page-header"
 import { formatReadableDate } from "@/shared/college-utils"
 
 interface Announcement {
@@ -41,8 +45,9 @@ interface Announcement {
   audience: "all" | "branch" | "year"
   branch: string | null
   year: string | null
-  status: "published" | "draft"
+  status: "published" | "draft" | "archived"
   pinned: boolean
+  scheduledFor?: string | null
   createdAt: string
 }
 
@@ -61,6 +66,7 @@ const EMPTY_FORM = {
   branch: "",
   year: "",
   status: "published" as Announcement["status"],
+  scheduledFor: "",
 }
 
 export function Announcements() {
@@ -68,10 +74,12 @@ export function Announcements() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null)
   const [categoryFilter, setCategoryFilter] = useState("all")
+  const [search, setSearch] = useState("")
 
   const loadAnnouncements = useCallback(async () => {
     setLoading(true)
@@ -100,9 +108,10 @@ export function Announcements() {
     setSaving(true)
     try {
       const res = await fetch("/api/college/announcements", {
-        method: "POST",
+        method: editingId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(editingId ? { id: editingId } : {}),
           title: form.title.trim(),
           message: form.message.trim(),
           type: form.type,
@@ -110,20 +119,58 @@ export function Announcements() {
           branch: form.audience === "branch" ? form.branch.trim() : null,
           year: form.audience === "year" ? form.year : null,
           status: form.status,
+          scheduledFor: form.scheduledFor || null,
         }),
       })
       if (!res.ok) {
         const d = await res.json().catch(() => null)
-        throw new Error(d?.error || "Failed to publish")
+        throw new Error(d?.error || "Failed to save")
       }
-      toast.success(form.status === "draft" ? "Saved as draft." : "Announcement published.")
+      toast.success(
+        editingId
+          ? "Announcement updated."
+          : form.status === "draft"
+            ? "Saved as draft."
+            : "Announcement published.",
+      )
       setForm(EMPTY_FORM)
+      setEditingId(null)
       setShowForm(false)
       void loadAnnouncements()
     } catch (e: any) {
       toast.error(e?.message || "Could not save announcement.")
     } finally {
       setSaving(false)
+    }
+  }
+
+  const openEdit = (ann: Announcement) => {
+    setEditingId(ann.id)
+    setForm({
+      title: ann.title,
+      message: ann.message,
+      type: ann.type,
+      audience: ann.audience,
+      branch: ann.branch || "",
+      year: ann.year || "",
+      status: ann.status,
+      scheduledFor: ann.scheduledFor || "",
+    })
+    setShowForm(true)
+  }
+
+  const handleArchive = async (ann: Announcement) => {
+    try {
+      const res = await fetch("/api/college/announcements", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: ann.id, status: "archived" }),
+      })
+      if (!res.ok) throw new Error("Failed")
+      setList((prev) => prev.map((a) => (a.id === ann.id ? { ...a, status: "archived" } : a)))
+      toast.success("Announcement archived.")
+    } catch {
+      toast.error("Could not archive announcement.")
     }
   }
 
@@ -162,6 +209,11 @@ export function Announcements() {
 
   const visible = [...list]
     .filter((a) => categoryFilter === "all" || a.type === categoryFilter)
+    .filter((a) => {
+      const q = search.trim().toLowerCase()
+      if (!q) return true
+      return a.title.toLowerCase().includes(q) || a.message.toLowerCase().includes(q)
+    })
     .sort((a, b) => Number(b.pinned) - Number(a.pinned))
 
   const audienceLabel = (a: Announcement) => {
@@ -172,37 +224,38 @@ export function Announcements() {
 
   return (
     <div className="space-y-6 pb-10">
-      <header className="flex flex-col gap-4 border-b border-border/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Institutional Communications
-          </p>
-          <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground mt-0.5 flex items-center gap-2.5">
-            <Megaphone className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-            Announcements
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Publish official circulars, campus drive notices, deadlines, and training schedules to students.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <Button variant="outline" size="sm" onClick={() => void loadAnnouncements()} disabled={loading} className="gap-1.5">
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            Refresh
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setShowForm(true)}
-            className="gap-1.5 bg-violet-700 hover:bg-violet-800 text-[#ffffff] border-0"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            New Announcement
-          </Button>
-        </div>
-      </header>
+      <CollegePageHeader
+        title="Announcements"
+        description="Publish official circulars, campus drive notices, deadlines, and training schedules to students."
+        meta={
+          <span>
+            {visible.length} announcement{visible.length === 1 ? "" : "s"} · {list.filter((a) => a.pinned).length} pinned
+          </span>
+        }
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={() => void loadAnnouncements()} disabled={loading} className="gap-1.5">
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              Refresh
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditingId(null)
+                setForm(EMPTY_FORM)
+                setShowForm(true)
+              }}
+              className="gap-1.5 bg-[#6D28D9] hover:bg-[#5B21B6] dark:bg-[#8B5CF6] dark:hover:bg-[#7C3AED] text-[#ffffff] border-0"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New Announcement
+            </Button>
+          </>
+        }
+      />
 
-      {/* Category Filter */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Category Filter + Search */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
             { key: "all", label: "All" },
@@ -217,7 +270,7 @@ export function Announcements() {
               onClick={() => setCategoryFilter(c.key)}
               className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                 categoryFilter === c.key
-                  ? "border-violet-700 bg-violet-700 text-[#ffffff]"
+                  ? "border-[#6D28D9] bg-[#6D28D9] dark:border-[#8B5CF6] dark:bg-[#8B5CF6] text-[#ffffff]"
                   : "border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/50"
               }`}
             >
@@ -225,9 +278,16 @@ export function Announcements() {
             </button>
           ))}
         </div>
-        <span className="text-xs text-muted-foreground">
-          {visible.length} announcement{visible.length === 1 ? "" : "s"} · {list.filter((a) => a.pinned).length} pinned
-        </span>
+        <div className="relative w-full lg:w-72">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input
+            placeholder="Search announcements..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9 h-9 bg-card text-sm"
+            aria-label="Search announcements"
+          />
+        </div>
       </div>
 
       {error && (
@@ -292,24 +352,50 @@ export function Announcements() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openEdit(ann)}
+                    aria-label={`Edit ${ann.title}`}
+                    title="Edit"
+                    className="h-8 gap-1 text-xs"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    Edit
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => void handleTogglePin(ann)}
+                    aria-label={ann.pinned ? `Unpin ${ann.title}` : `Pin ${ann.title}`}
+                    title={ann.pinned ? "Unpin" : "Pin to top"}
                     className="h-8 gap-1 text-xs"
                   >
                     <Pin className="h-3.5 w-3.5" aria-hidden="true" />
                     {ann.pinned ? "Unpin" : "Pin"}
                   </Button>
+                  {ann.status !== "archived" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleArchive(ann)}
+                      aria-label={`Archive ${ann.title}`}
+                      title="Archive"
+                      className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                    >
+                      <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => setDeleteTarget(ann)}
-                    className="h-8 gap-1 text-xs text-rose-700 dark:text-rose-400 hover:bg-rose-500/10"
+                    aria-label={`Delete ${ann.title}`}
+                    title="Delete"
+                    className="h-8 w-8 p-0 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Delete
                   </Button>
                 </div>
               </li>
@@ -406,15 +492,24 @@ export function Announcements() {
                 </Select>
               </div>
             )}
+            <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              <strong className="text-foreground">Audience preview:</strong>{" "}
+              {form.audience === "all"
+                ? "All registered students in your institution"
+                : form.audience === "branch"
+                  ? `Students in department "${form.branch || "…"}"`
+                  : `Students in graduation batch "${form.year || "…"}"`}
+              {form.scheduledFor ? ` · Scheduled for ${formatReadableDate(form.scheduledFor)}` : ""}
+            </div>
             <div className="flex justify-end gap-2 pt-2 border-t border-border">
               <Button variant="outline" onClick={() => setShowForm(false)}>Cancel</Button>
               <Button
                 onClick={handleCreate}
                 disabled={saving}
-                className="gap-1.5 bg-violet-700 hover:bg-violet-800 text-[#ffffff] border-0"
+                className="gap-1.5 bg-[#6D28D9] hover:bg-[#5B21B6] dark:bg-[#8B5CF6] dark:hover:bg-[#7C3AED] text-[#ffffff] border-0"
               >
                 {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                {form.status === "draft" ? "Save Draft" : "Publish Announcement"}
+                {editingId ? "Save Changes" : form.status === "draft" ? "Save Draft" : "Publish Announcement"}
               </Button>
             </div>
           </div>

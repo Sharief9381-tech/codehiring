@@ -19,6 +19,8 @@ import {
   IndianRupee,
   TrendingUp,
   Info,
+  Eye,
+  X,
 } from "lucide-react"
 import {
   BarChart,
@@ -42,6 +44,9 @@ import {
 import { MetricCard } from "@/frontend/components/dashboard/ui/metric-card"
 import { SectionCard, EmptyState } from "@/frontend/components/dashboard/ui/section-card"
 import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
+import { CollegePageHeader } from "@/frontend/components/college/college-page-header"
+import { CollegeOnboarding } from "@/frontend/components/college/college-onboarding"
+import { DEMO_COLLEGE_DASHBOARD } from "@/frontend/components/college/college-demo-data"
 import {
   INSTITUTIONAL_TOOLTIP_STYLE,
   formatPackageLpa,
@@ -161,6 +166,8 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
   const [error, setError] = useState<string | null>(null)
   const [department, setDepartment] = useState("all")
   const [batch, setBatch] = useState("all")
+  const [companiesCount, setCompaniesCount] = useState(0)
+  const [demoMode, setDemoMode] = useState(false)
 
   const loadDashboard = useCallback(async () => {
     setLoading(true)
@@ -170,9 +177,16 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
       if (department !== "all") params.set("department", department)
       if (batch !== "all") params.set("batch", batch)
       const qs = params.toString()
-      const res = await fetch(`/api/college/dashboard${qs ? `?${qs}` : ""}`, { cache: "no-store" })
+      const [res, compRes] = await Promise.all([
+        fetch(`/api/college/dashboard${qs ? `?${qs}` : ""}`, { cache: "no-store" }),
+        fetch("/api/college/companies", { cache: "no-store" }).catch(() => null),
+      ])
       if (!res.ok) throw new Error(`Failed (${res.status})`)
       setData(await res.json())
+      if (compRes && compRes.ok) {
+        const compJson = await compRes.json().catch(() => null)
+        setCompaniesCount(Array.isArray(compJson?.companies) ? compJson.companies.length : 0)
+      }
     } catch {
       setError("Unable to retrieve placement records right now. Please try again.")
     } finally {
@@ -184,93 +198,136 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
     void loadDashboard()
   }, [loadDashboard])
 
-  const collegeName = data?.college.name ?? college.collegeName ?? college.name
-  const collegeCode = data?.college.code ?? college.collegeCode
-  const overview = data?.overview
-  const placement = data?.placement
-  const availableDepartments = data?.filters.availableDepartments ?? []
-  const availableBatches = data?.filters.availableBatches ?? []
-  const hasFilters = department !== "all" || batch !== "all"
+  const activeData: CollegeDashboardPayload | null = demoMode
+    ? (DEMO_COLLEGE_DASHBOARD as unknown as CollegeDashboardPayload)
+    : data
+  const collegeName = activeData?.college.name ?? college.collegeName ?? college.name
+  const collegeCode = activeData?.college.code ?? college.collegeCode
+  const overview = activeData?.overview
+  const placement = activeData?.placement
+  const availableDepartments = activeData?.filters.availableDepartments ?? []
+  const availableBatches = activeData?.filters.availableBatches ?? []
+  const hasFilters = !demoMode && (department !== "all" || batch !== "all")
 
   const placementRateValue =
     overview?.placementRate != null ? `${overview.placementRate}%` : "N/A"
   const placementRateSub =
     overview?.placementRate != null
-      ? `${placement?.placed ?? 0} of ${placement?.eligible ?? 0} eligible students`
+      ? `${placement?.placed ?? 0} placed of ${placement?.eligible ?? 0} eligible`
       : "No eligible student records yet"
 
   const packageValue =
     overview?.avgPackageLpa != null ? formatPackageLpa(overview.avgPackageLpa) : "Not recorded"
   const packageSub =
     overview?.avgPackageLpa != null
-      ? `Highest: ${formatPackageLpa(overview.highestPackageLpa)} (n=${overview.packageSampleSize})`
-      : "Record packages on placed students"
+      ? `Highest: ${formatPackageLpa(overview.highestPackageLpa)} (${overview.packageSampleSize} placed with salary)`
+      : (placement?.placed ?? 0) > 0
+        ? `${placement?.placed} placed · compensation not recorded`
+        : "No placed students with recorded compensation"
 
-  const maxPipeline = Math.max(1, ...(data?.pipeline ?? []).map((p) => p.count))
+  const maxPipeline = Math.max(1, ...(activeData?.pipeline ?? []).map((p) => p.count))
 
   return (
     <div className="space-y-6 pb-10">
-      {/* ── INSTITUTIONAL HEADER ─────────────────────────────────── */}
-      <header className="flex flex-col gap-4 border-b border-border/80 pb-5 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="font-semibold uppercase tracking-wider text-foreground/80">
-              Placement Office Overview
-            </span>
-            {collegeCode && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>Institution Code: {collegeCode}</span>
-              </>
-            )}
+      {/* ── DEMO PREVIEW BANNER (isolated, opt-in only) ──────────── */}
+      {demoMode && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs sm:text-sm"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Eye className="h-4 w-4 text-amber-700 dark:text-amber-400 shrink-0" aria-hidden="true" />
+            <p className="text-foreground">
+              <strong>Demo Evaluation Mode:</strong> Viewing synthetic records for Riverdale Institute of Technology. Your live institutional data is untouched.
+            </p>
           </div>
-          <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground truncate">
-            {collegeName}
-          </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground">
-            {[data?.college.location || college.location || "Campus Workspace"]
-              .filter(Boolean)
-              .join(" · ")}
-            {data?.lastUpdated &&
-              ` · Last updated ${new Date(data.lastUpdated).toLocaleString("en-US", {
-                month: "short",
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}`}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
             type="button"
+            size="sm"
             variant="outline"
-            size="sm"
-            onClick={() => void loadDashboard()}
-            disabled={loading}
-            className="gap-1.5"
+            onClick={() => setDemoMode(false)}
+            className="h-8 gap-1 text-xs border-amber-500/40 bg-background/60 shrink-0"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            Refresh Data
-          </Button>
-          <Button asChild size="sm" variant="outline" className="gap-1.5">
-            <Link href="/college/reports">
-              <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
-              Export Reports
-            </Link>
-          </Button>
-          <Button
-            asChild
-            size="sm"
-            className="gap-1.5 bg-violet-700 hover:bg-violet-800 text-[#ffffff] border-0"
-          >
-            <Link href="/college/drives">
-              <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
-              Manage Campus Drives
-            </Link>
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            Exit Demo
           </Button>
         </div>
-      </header>
+      )}
+
+      {/* ── UNIFIED INSTITUTIONAL HEADER ─────────────────────────── */}
+      <CollegePageHeader
+        title={collegeName}
+        description="Executive placement overview covering eligibility, offers, active campus drives, and student readiness."
+        meta={
+          <>
+            {collegeCode && <span>Institution Code: <strong className="text-foreground font-medium">{collegeCode}</strong></span>}
+            {activeData?.college.location && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{activeData.college.location}</span>
+              </>
+            )}
+            {activeData?.lastUpdated && !demoMode && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>
+                  Updated{" "}
+                  {new Date(activeData.lastUpdated).toLocaleString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </>
+            )}
+          </>
+        }
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void loadDashboard()}
+              disabled={loading || demoMode}
+              className="gap-1.5"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              Refresh
+            </Button>
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link href="/college/reports">
+                <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                Reports
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              className="gap-1.5 bg-[#6D28D9] hover:bg-[#5B21B6] dark:bg-[#8B5CF6] dark:hover:bg-[#7C3AED] text-[#ffffff] border-0"
+            >
+              <Link href="/college/drives">
+                <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
+                Campus Drives
+              </Link>
+            </Button>
+          </>
+        }
+      />
+
+      {/* ── ONBOARDING CHECKLIST (auto-hides when setup completes) ── */}
+      {!loading && !demoMode && (
+        <CollegeOnboarding
+          collegeCode={collegeCode}
+          hasInstitutionProfile={Boolean(collegeName && collegeCode)}
+          hasDepartmentsAndBatches={availableDepartments.some((d) => d !== "Unspecified") && availableBatches.length > 0}
+          studentsCount={data?.overview.totalStudents ?? 0}
+          companiesCount={companiesCount}
+          drivesCount={data?.overview.totalDrivesCount ?? 0}
+          onPreviewDemo={() => setDemoMode(true)}
+        />
+      )}
 
       {/* ── COHORT FILTERS ───────────────────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
@@ -400,7 +457,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
         <MetricCard
           label="Active Campus Drives"
           value={(overview?.activeDrivesCount ?? 0).toLocaleString("en-US")}
-          subtitle={`${overview?.totalDrivesCount ?? 0} total drives recorded`}
+          subtitle={`${overview?.totalDrivesCount ?? 0} total drive${(overview?.totalDrivesCount ?? 0) === 1 ? "" : "s"} recorded`}
           icon={Briefcase}
           accentClassName="text-violet-700 dark:text-violet-400 bg-violet-500/12"
           loading={loading}
@@ -433,7 +490,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
               </Link>
             }
           >
-            {!data || data.departments.length === 0 ? (
+            {!activeData || activeData.departments.length === 0 ? (
               <EmptyState
                 icon={Building2}
                 title="No department records available"
@@ -443,7 +500,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
               <div className="space-y-5">
                 <div className="relative h-60 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.departments} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                    <BarChart data={activeData.departments} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" strokeOpacity={0.7} />
                       <XAxis dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} axisLine={false} tickLine={false} />
                       <YAxis allowDecimals={false} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} axisLine={false} tickLine={false} />
@@ -473,7 +530,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/60">
-                      {data.departments.map((d) => (
+                      {activeData.departments.map((d) => (
                         <tr key={d.name} className="hover:bg-muted/30 transition-colors">
                           <td className="py-2.5 pr-4 font-medium text-foreground">{d.name}</td>
                           <td className="py-2.5 pr-4 text-right tabular-nums text-muted-foreground">{d.students}</td>
@@ -509,7 +566,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
               </Link>
             }
           >
-            {!data || data.overview.totalStudents === 0 ? (
+            {!activeData || activeData.overview.totalStudents === 0 ? (
               <EmptyState
                 icon={Users}
                 title="No cohort pipeline yet"
@@ -517,11 +574,11 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
               />
             ) : (
               <div className="space-y-4">
-                {data.pipeline.map((step, idx) => {
+                {activeData.pipeline.map((step, idx) => {
                   const widthPct = Math.max(step.count > 0 ? 6 : 0, Math.round((step.count / maxPipeline) * 100))
                   const shareOfTotal =
-                    data.overview.totalStudents > 0
-                      ? Math.round((step.count / data.overview.totalStudents) * 100)
+                    activeData.overview.totalStudents > 0
+                      ? Math.round((step.count / activeData.overview.totalStudents) * 100)
                       : 0
                   return (
                     <div key={step.stage} className="space-y-1.5">
@@ -573,7 +630,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
             description="Current and historical cohorts kept separate for accurate institutional reporting."
             loading={loading}
           >
-            {!data || data.batches.length === 0 ? (
+            {!activeData || activeData.batches.length === 0 ? (
               <EmptyState
                 icon={GraduationCap}
                 title="No cohort records yet"
@@ -593,7 +650,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
-                    {data.batches.map((b) => (
+                    {activeData.batches.map((b) => (
                       <tr key={b.batch} className="hover:bg-muted/30 transition-colors">
                         <td className="py-2.5 pr-4 font-medium text-foreground">
                           {b.batch === "Unspecified" ? "Unspecified" : `Class of ${b.batch}`}
@@ -632,7 +689,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
               </Link>
             }
           >
-            {!data || data.companyHiring.length === 0 ? (
+            {!activeData || activeData.companyHiring.length === 0 ? (
               <EmptyState
                 icon={Building2}
                 title="No employer hire counts recorded yet"
@@ -640,8 +697,8 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
               />
             ) : (
               <div className="space-y-3">
-                {data.companyHiring.slice(0, 6).map((c) => {
-                  const max = Math.max(1, ...data.companyHiring.map((x) => x.hired))
+                {activeData.companyHiring.slice(0, 6).map((c) => {
+                  const max = Math.max(1, ...activeData.companyHiring.map((x) => x.hired))
                   const pct = Math.round((c.hired / max) * 100)
                   return (
                     <div key={c.company} className="space-y-1">
@@ -675,7 +732,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
             </Button>
           }
         >
-          {!data || data.activeDrives.length === 0 ? (
+          {!activeData || activeData.activeDrives.length === 0 ? (
             <EmptyState
               icon={Briefcase}
               title="No active drives scheduled"
@@ -683,7 +740,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
             />
           ) : (
             <ul className="divide-y divide-border/60">
-              {data.activeDrives.slice(0, 5).map((drive) => (
+              {activeData.activeDrives.slice(0, 5).map((drive) => (
                 <li key={drive._id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-foreground truncate">{drive.title}</p>
@@ -712,7 +769,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
             </Button>
           }
         >
-          {!data || data.announcements.length === 0 ? (
+          {!activeData || activeData.announcements.length === 0 ? (
             <EmptyState
               icon={Megaphone}
               title="No announcements published"
@@ -720,7 +777,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
             />
           ) : (
             <ul className="divide-y divide-border/60">
-              {data.announcements.slice(0, 5).map((a) => (
+              {activeData.announcements.slice(0, 5).map((a) => (
                 <li key={a._id} className="py-3 first:pt-0 last:pb-0 space-y-1">
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-sm font-semibold text-foreground truncate">{a.title}</p>
@@ -747,11 +804,17 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
           </Button>
         }
       >
-        {!data || data.needsSupport.length === 0 ? (
+        {!activeData || activeData.overview.totalStudents === 0 ? (
+          <EmptyState
+            icon={Users}
+            title="No student records registered yet"
+            description="Students needing profile completion or practice guidance will be identified automatically once students register with your institution code."
+          />
+        ) : activeData.needsSupport.length === 0 ? (
           <EmptyState
             icon={CheckCircle2}
-            title="All current records look ready"
-            description="No unplaced students currently have incomplete profiles or missing platform links."
+            title="No unplaced students currently flagged"
+            description="All registered unplaced students have complete profiles and active coding links."
           />
         ) : (
           <div className="overflow-x-auto">
@@ -766,7 +829,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {data.needsSupport.slice(0, 8).map((s) => (
+                {activeData.needsSupport.slice(0, 8).map((s) => (
                   <tr key={s.id} className="hover:bg-muted/30 transition-colors">
                     <td className="py-3 pr-4">
                       <p className="font-medium text-foreground">{s.name}</p>

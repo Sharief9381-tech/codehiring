@@ -5,7 +5,7 @@ import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 
 const VALID_TYPES = new Set(["general", "drive", "training", "alert"])
 const VALID_AUDIENCES = new Set(["all", "branch", "year"])
-const VALID_STATUSES = new Set(["published", "draft"])
+const VALID_STATUSES = new Set(["published", "draft", "archived"])
 
 export async function GET() {
   try {
@@ -114,6 +114,11 @@ export async function PATCH(req: Request) {
     if (VALID_STATUSES.has(body.status)) updates.status = body.status
     if (typeof body.title === "string" && body.title.trim()) updates.title = body.title.trim()
     if (typeof body.message === "string" && body.message.trim()) updates.message = body.message.trim()
+    if (VALID_TYPES.has(body.type)) updates.type = body.type
+    if (VALID_AUDIENCES.has(body.audience)) updates.audience = body.audience
+    if (typeof body.branch === "string") updates.branch = body.branch.trim() || null
+    if (typeof body.year === "string") updates.year = body.year.trim() || null
+    if (typeof body.scheduledFor === "string") updates.scheduledFor = body.scheduledFor.trim() || null
 
     const db = await getDatabase()
     const res = await db.collection("announcements").updateOne(

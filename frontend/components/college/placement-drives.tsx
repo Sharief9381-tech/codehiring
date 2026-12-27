@@ -13,6 +13,14 @@ import {
   DialogTitle,
 } from "@/frontend/components/ui/dialog"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/frontend/components/ui/select"
+import { CollegePageHeader } from "@/frontend/components/college/college-page-header"
+import {
   Table,
   TableBody,
   TableCell,
@@ -38,25 +46,36 @@ import {
 import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
 import { downloadCsvFile, formatReadableDate } from "@/shared/college-utils"
 
-const WORKFLOW_STAGES = [
-  { key: "all", label: "All Drives" },
-  { key: "upcoming", label: "Upcoming" },
-  { key: "active", label: "Applications Open" },
+const PRIMARY_STAGES = [
+  { key: "all", label: "All" },
+  { key: "active", label: "Open" },
   { key: "shortlisted", label: "Shortlisting" },
   { key: "assessment", label: "Assessments" },
   { key: "interviews", label: "Interviews" },
-  { key: "offers", label: "Offers" },
   { key: "completed", label: "Completed" },
 ] as const
 
+const OVERFLOW_STAGES = [
+  { key: "pending_review", label: "Draft / Review" },
+  { key: "verified", label: "Upcoming" },
+  { key: "evaluating", label: "Evaluating" },
+  { key: "screening", label: "Screening" },
+  { key: "cancelled", label: "Cancelled" },
+] as const
+
 const STAGE_LABEL: Record<string, string> = {
+  pending_review: "Draft",
+  verified: "Upcoming",
   upcoming: "Upcoming",
   active: "Applications Open",
   shortlisted: "Shortlisting",
   assessment: "Assessments",
+  evaluating: "Evaluating",
+  screening: "Screening",
   interviews: "Interviews",
   offers: "Offers",
   completed: "Completed",
+  cancelled: "Cancelled",
 }
 
 const INITIAL_FORM = {
@@ -199,6 +218,21 @@ export function PlacementDrives() {
     }
   }
 
+  const handleStageChange = async (driveId: string, nextStatus: string) => {
+    try {
+      const res = await fetch(`/api/drives/${driveId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus, note: `Updated via Campus Drives to ${STAGE_LABEL[nextStatus] ?? nextStatus}` }),
+      })
+      if (!res.ok) throw new Error("Failed")
+      setDrives((prev) => prev.map((d) => (d._id === driveId ? { ...d, status: nextStatus } : d)))
+      toast.success(`Drive stage updated to ${STAGE_LABEL[nextStatus] ?? nextStatus}.`)
+    } catch {
+      toast.error("Could not update drive stage.")
+    }
+  }
+
   const stageCounts = useMemo(() => {
     const map: Record<string, number> = { all: drives.length }
     for (const d of drives) {
@@ -326,72 +360,82 @@ export function PlacementDrives() {
   // ── Drive registry view ────────────────────────────────────────────
   return (
     <div className="space-y-6 pb-10">
-      <header className="flex flex-col gap-4 border-b border-border/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Recruitment Operations
-          </p>
-          <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground mt-0.5">
-            Campus Drives
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {drives.length} drive{drives.length === 1 ? "" : "s"} recorded · {stageCounts.active ?? 0} open for applications · {totalApplicants} total applications
-          </p>
-        </div>
+      <CollegePageHeader
+        title="Campus Drives"
+        description={`${drives.length} drive${drives.length === 1 ? "" : "s"} recorded · ${stageCounts.active ?? 0} open for applications · ${totalApplicants} total application${totalApplicants === 1 ? "" : "s"}.`}
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={() => void fetchDrives()} disabled={loading} className="gap-1.5">
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              Refresh
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => setShowCreate(true)}
+              className="gap-1.5 bg-[#6D28D9] hover:bg-[#5B21B6] dark:bg-[#8B5CF6] dark:hover:bg-[#7C3AED] text-[#ffffff] border-0"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Create Drive
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2 shrink-0">
-          <Button variant="outline" size="sm" onClick={() => void fetchDrives()} disabled={loading} className="gap-1.5">
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            Refresh
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setShowCreate(true)}
-            className="gap-1.5 bg-violet-700 hover:bg-violet-800 text-[#ffffff] border-0"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Create Campus Drive
-          </Button>
-        </div>
-      </header>
+      {/* Responsive non-scrolling stage filter toolbar + separate search */}
+      <div className="space-y-3 rounded-xl border border-border bg-card px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Primary recruitment stages">
+            {PRIMARY_STAGES.map((stage) => {
+              const count = stageCounts[stage.key] ?? 0
+              const active = stageFilter === stage.key
+              return (
+                <button
+                  key={stage.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStageFilter(stage.key)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                    active
+                      ? "border-[#6D28D9] bg-[#6D28D9] dark:border-[#8B5CF6] dark:bg-[#8B5CF6] text-[#ffffff]"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                  }`}
+                >
+                  {stage.label}
+                  <span className={`ml-1.5 tabular-nums ${active ? "text-violet-100" : "text-muted-foreground"}`}>
+                    {count}
+                  </span>
+                </button>
+              )
+            })}
 
-      {/* Workflow stage tabs + search */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Recruitment stages">
-          {WORKFLOW_STAGES.map((stage) => {
-            const count = stageCounts[stage.key] ?? 0
-            const active = stageFilter === stage.key
-            return (
-              <button
-                key={stage.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setStageFilter(stage.key)}
-                className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
-                  active
-                    ? "border-violet-700 bg-violet-700 text-[#ffffff]"
-                    : "border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                }`}
-              >
-                {stage.label}
-                <span className={`ml-1.5 tabular-nums ${active ? "text-violet-100" : "text-muted-foreground"}`}>
-                  {count}
-                </span>
-              </button>
-            )
-          })}
-        </div>
+            <Select
+              value={OVERFLOW_STAGES.some((s) => s.key === stageFilter) ? stageFilter : ""}
+              onValueChange={(v) => setStageFilter(v || "all")}
+            >
+              <SelectTrigger className="h-8 w-[155px] text-xs bg-background" aria-label="More recruitment stages">
+                <SelectValue placeholder="More stages..." />
+              </SelectTrigger>
+              <SelectContent>
+                {OVERFLOW_STAGES.map((s) => (
+                  <SelectItem key={s.key} value={s.key} className="text-xs">
+                    {s.label} ({stageCounts[s.key] ?? 0})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-        <div className="relative w-full lg:w-72 shrink-0">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input
-            placeholder="Search role, company, or location..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 h-9 bg-card text-sm"
-            aria-label="Search campus drives"
-          />
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              placeholder="Search role, company, or location..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-9 h-8 bg-background text-xs sm:text-sm"
+              aria-label="Search campus drives"
+            />
+          </div>
         </div>
       </div>
 
@@ -494,7 +538,21 @@ export function PlacementDrives() {
                         {drive.applicationCount ?? 0}
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={stageText} />
+                        <Select
+                          value={String(drive.status || "active").toLowerCase()}
+                          onValueChange={(v) => void handleStageChange(drive._id, v)}
+                        >
+                          <SelectTrigger className="h-8 w-[155px] text-xs" aria-label={`Update stage for ${drive.title}`}>
+                            <StatusBadge status={stageText} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {["active", "shortlisted", "assessment", "interviews", "completed", "cancelled"].map((st) => (
+                              <SelectItem key={st} value={st} className="text-xs">
+                                {STAGE_LABEL[st]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </TableCell>
                       <TableCell className="text-right">
                         <Button

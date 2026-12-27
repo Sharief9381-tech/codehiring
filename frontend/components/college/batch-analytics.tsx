@@ -258,10 +258,12 @@ export function BatchAnalytics({ college }: { college: any }) {
           value={summary?.avgPackageLpa != null ? formatPackageLpa(summary.avgPackageLpa) : "Not recorded"}
           subtitle={
             summary?.avgPackageLpa != null
-              ? `Highest: ${formatPackageLpa(summary.highestPackageLpa)} (n=${summary.packageSampleSize})`
-              : `${summary?.ratedStudentsCount ?? 0} students with contest ratings`
+              ? `Highest: ${formatPackageLpa(summary.highestPackageLpa)} (${summary.packageSampleSize} placed with salary)`
+              : (summary?.placedStudents ?? 0) > 0
+                ? `${summary?.placedStudents} placed student${summary?.placedStudents === 1 ? "" : "s"} · salary not recorded`
+                : "No placed students with recorded compensation"
           }
-          icon={summary?.avgPackageLpa != null ? IndianRupee : Award}
+          icon={IndianRupee}
           accentClassName="text-amber-700 dark:text-amber-400 bg-amber-500/12"
           loading={loading}
         />

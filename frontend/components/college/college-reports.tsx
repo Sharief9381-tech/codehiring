@@ -27,7 +27,9 @@ import {
   RefreshCw,
   AlertCircle,
   HeartHandshake,
+  X,
 } from "lucide-react"
+import { CollegePageHeader } from "@/frontend/components/college/college-page-header"
 import {
   downloadCsvFile,
   formatPackageLpa,
@@ -223,25 +225,21 @@ export function CollegeReports() {
 
   return (
     <div className="space-y-6 pb-10">
-      <header className="flex flex-col gap-4 border-b border-border/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Documentation &amp; Institutional Exports
-          </p>
-          <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground mt-0.5 flex items-center gap-2.5">
-            <FileText className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-            Reports
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Generate live, presentation-ready CSV spreadsheets and printable PDF summaries for university leadership.
-          </p>
-        </div>
-
-        <Button variant="outline" size="sm" onClick={() => void loadReportData()} disabled={loading} className="gap-1.5 shrink-0">
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-          Refresh Sources
-        </Button>
-      </header>
+      <CollegePageHeader
+        title="Reports"
+        description="Generate live, presentation-ready CSV spreadsheets and printable A4 PDF summaries for university leadership."
+        meta={
+          <span>
+            {collegeName}{collegeCode ? ` · Code ${collegeCode}` : ""} · Generated from live institutional records
+          </span>
+        }
+        actions={
+          <Button variant="outline" size="sm" onClick={() => void loadReportData()} disabled={loading} className="gap-1.5 shrink-0">
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            Refresh Sources
+          </Button>
+        }
+      />
 
       {/* Filter bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3.5">
@@ -338,53 +336,97 @@ export function CollegeReports() {
         })}
       </div>
 
-      {/* Formal Printable Document Preview */}
+      {/* Formal Printable A4-Friendly Document Preview */}
       <Dialog open={Boolean(previewId)} onOpenChange={(open) => !open && setPreviewId(null)}>
-        <DialogContent className="max-w-4xl max-h-[88vh] overflow-y-auto print:max-w-none print:max-h-none print:border-0">
-          <DialogHeader className="border-b border-border pb-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {collegeName}{collegeCode ? ` · Code ${collegeCode}` : ""}
-                </p>
-                <DialogTitle className="text-xl mt-1">{previewDef?.title}</DialogTitle>
-                <DialogDescription className="mt-1">
-                  Scope: {department === "all" ? "All Departments" : department} ·{" "}
-                  {batch === "all" ? "All Graduation Batches" : `Batch ${batch}`} · Generated {generatedAt}
-                </DialogDescription>
-              </div>
-              <div className="flex items-center gap-2 print:hidden">
-                <Button size="sm" variant="outline" onClick={() => window.print()} className="gap-1.5 text-xs">
-                  <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                  Print / Save PDF
+        <DialogContent
+          showCloseButton={false}
+          className="w-[94vw] sm:max-w-[92vw] lg:max-w-[1280px] max-h-[90vh] flex flex-col gap-0 overflow-hidden p-0 print:w-full print:max-w-none print:max-h-none print:overflow-visible print:border-0 print:shadow-none"
+        >
+          {/* Sticky Header */}
+          <DialogHeader className="sticky top-0 z-10 flex-row flex-wrap items-start justify-between gap-4 border-b border-border bg-card px-6 py-4 text-left shrink-0">
+            <div className="min-w-0 space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">
+                {collegeName}{collegeCode ? ` · Institution Code ${collegeCode}` : ""}
+              </p>
+              <DialogTitle className="text-lg sm:text-xl font-bold text-foreground">
+                {previewDef?.title}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">
+                Department: {department === "all" ? "All Departments" : department} · Batch:{" "}
+                {batch === "all" ? "All Graduation Batches" : batch} · Generated {generatedAt}
+              </DialogDescription>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 print:hidden">
+              <Button size="sm" variant="outline" onClick={() => window.print()} className="gap-1.5 text-xs">
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                Print / Save PDF
+              </Button>
+              {previewId && (
+                <Button
+                  size="sm"
+                  onClick={() => handleDownloadCsv(previewId)}
+                  className="gap-1.5 text-xs bg-[#6D28D9] hover:bg-[#5B21B6] dark:bg-[#8B5CF6] dark:hover:bg-[#7C3AED] text-[#ffffff] border-0"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  Download CSV
                 </Button>
-                {previewId && (
-                  <Button
-                    size="sm"
-                    onClick={() => handleDownloadCsv(previewId)}
-                    className="gap-1.5 text-xs bg-violet-700 hover:bg-violet-800 text-[#ffffff] border-0"
-                  >
-                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    CSV
-                  </Button>
-                )}
-              </div>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setPreviewId(null)}
+                aria-label="Close report preview"
+                title="Close"
+                className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
             </div>
           </DialogHeader>
 
+          {/* Scrollable Report Body */}
           {previewData && (
-            <div className="space-y-4 py-2">
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 bg-background">
+              {/* Executive KPI summary inside report */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="rounded-lg border border-border bg-card p-3.5">
+                  <p className="text-xs text-muted-foreground">Registered</p>
+                  <p className="text-xl font-bold tabular-nums text-foreground mt-0.5">
+                    {(dashboard?.overview?.totalStudents ?? 0).toLocaleString("en-US")}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-card p-3.5">
+                  <p className="text-xs text-muted-foreground">Eligible</p>
+                  <p className="text-xl font-bold tabular-nums text-foreground mt-0.5">
+                    {(dashboard?.overview?.eligibleStudents ?? 0).toLocaleString("en-US")}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-card p-3.5">
+                  <p className="text-xs text-muted-foreground">Placed</p>
+                  <p className="text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5">
+                    {(dashboard?.placement?.placed ?? 0).toLocaleString("en-US")}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-card p-3.5">
+                  <p className="text-xs text-muted-foreground">Placement Rate</p>
+                  <p className="text-xl font-bold tabular-nums text-foreground mt-0.5">
+                    {dashboard?.overview?.placementRate != null ? `${dashboard.overview.placementRate}%` : "N/A"}
+                  </p>
+                </div>
+              </div>
+
               {previewData.rows.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-8 text-center">
+                <div className="rounded-lg border border-dashed border-border py-10 px-6 text-center text-sm text-muted-foreground">
                   No records available for the selected filters.
-                </p>
+                </div>
               ) : (
-                <div className="overflow-x-auto rounded-lg border border-border">
-                  <table className="w-full text-xs">
+                <div className="rounded-lg border border-border bg-card overflow-hidden">
+                  <table className="w-full text-xs sm:text-sm table-auto border-collapse">
                     <thead>
-                      <tr className="border-b border-border bg-muted/40 text-left font-semibold text-foreground">
+                      <tr className="border-b border-border bg-muted/50 text-left font-semibold text-foreground">
                         {previewData.headers.map((h) => (
-                          <th key={h} className="px-3 py-2.5 whitespace-nowrap">
+                          <th key={h} className="px-4 py-3 align-top">
                             {h}
                           </th>
                         ))}
@@ -392,10 +434,13 @@ export function CollegeReports() {
                     </thead>
                     <tbody className="divide-y divide-border/60">
                       {previewData.rows.slice(0, 100).map((row, rIdx) => (
-                        <tr key={rIdx}>
+                        <tr key={rIdx} className="hover:bg-muted/20">
                           {row.map((cell, cIdx) => (
-                            <td key={cIdx} className="px-3 py-2 text-foreground whitespace-nowrap">
-                              {String(cell ?? "")}
+                            <td
+                              key={cIdx}
+                              className="px-4 py-2.5 text-foreground align-top whitespace-normal break-words"
+                            >
+                              {String(cell ?? "") || "—"}
                             </td>
                           ))}
                         </tr>
@@ -404,14 +449,21 @@ export function CollegeReports() {
                   </table>
                 </div>
               )}
+
               {previewData.rows.length > 100 && (
                 <p className="text-xs text-muted-foreground">
-                  Preview shows the first 100 rows. Download the CSV for all {previewData.rows.length} rows.
+                  Preview displays the first 100 rows. Download the CSV for all {previewData.rows.length} rows.
                 </p>
               )}
-              <p className="text-xs text-muted-foreground border-t border-border pt-3">
-                <strong>Data Source &amp; Methodology:</strong> Compiled from verified institution student, placement, drive, and linked coding profile records on CodeHiring. Placement Rate = Confirmed Placed ÷ Eligible Students.
-              </p>
+
+              <div className="rounded-lg border border-border bg-muted/25 px-4 py-3 text-xs text-muted-foreground leading-relaxed space-y-1">
+                <p>
+                  <strong className="text-foreground">Data Source &amp; Methodology:</strong> Compiled live from {collegeName}&apos;s registered student records, confirmed placement outcomes, campus drives, and linked coding profiles.
+                </p>
+                <p>
+                  Placement Rate = Confirmed Placed ÷ Eligible Students. Missing values are marked &ldquo;Not recorded&rdquo; or &ldquo;N/A&rdquo; and never represented as zero.
+                </p>
+              </div>
             </div>
           )}
         </DialogContent>

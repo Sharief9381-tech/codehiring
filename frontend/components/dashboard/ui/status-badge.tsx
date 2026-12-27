@@ -37,6 +37,12 @@ const STATUS_STYLES: Record<string, string> = {
 
   // Neutral
   searching: "bg-muted text-muted-foreground border-border",
+  prospect: "bg-muted text-muted-foreground border-border",
+  inactive: "bg-muted text-muted-foreground border-border",
+  archived: "bg-muted text-muted-foreground border-border",
+  expiring: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25",
+  expired: "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/25",
+  cancelled: "bg-muted text-muted-foreground border-border",
   draft: "bg-muted text-muted-foreground border-border",
   closed: "bg-muted text-muted-foreground border-border",
 }
