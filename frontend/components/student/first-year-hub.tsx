@@ -184,7 +184,7 @@ export function FirstYearHub() {
               <a href="https://leetcode.com/problemset/?difficulty=EASY" target="_blank" rel="noopener noreferrer"
                 onClick={doDailyChallenge}
                 className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-sm text-white transition-all"
-                style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+                style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
                 <Zap className="h-4 w-4" /> Start Challenge
               </a>
             </div>

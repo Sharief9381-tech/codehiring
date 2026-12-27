@@ -283,7 +283,7 @@ export default function ProblemsPage() {
             }}>
             <SlidersHorizontal className="h-4 w-4" />
             Filters
-            {hasFilters && <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />}
+            {hasFilters && <span className="h-1.5 w-1.5 rounded-full bg-violet-400" />}
           </button>
           <button
             onClick={() => setShowBookmarked(v => !v)}

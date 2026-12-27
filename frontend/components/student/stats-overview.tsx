@@ -339,7 +339,7 @@ export function StatsOverview({ student }: StatsOverviewProps) {
                 Your linked coding platforms and their detailed statistics
               </CardDescription>
             </div>
-            <Button className="gap-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-foreground border-0 shadow-lg hover:shadow-xl transition-all duration-300">
+            <Button className="gap-2 bg-violet-600 hover:bg-violet-700 text-[#ffffff] border-0 shadow-lg hover:shadow-xl transition-all duration-300">
               <Plus className="h-4 w-4" />
               Add Platform
             </Button>

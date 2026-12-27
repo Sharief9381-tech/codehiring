@@ -351,7 +351,7 @@ function MCQQuiz({ questions, onComplete }: { questions: MCQ[]; onComplete: (sco
       {/* Next / Finish — no submit step, just move forward */}
       <button onClick={next} disabled={selected === null}
         className="w-full h-11 rounded-xl font-semibold text-white disabled:opacity-40 transition-all flex items-center justify-center gap-2"
-        style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+        style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
         {cur + 1 === questions.length ? "Finish & See Results" : "Next Question"}
         <ChevronRight className="h-4 w-4" />
       </button>
@@ -433,7 +433,7 @@ function CodingQuestion({ q, index, total, onNext }: { q: CodingQ; index: number
           <p className="font-semibold text-emerald-400">Submitted!</p>
           <button onClick={onNext}
             className="mt-3 px-6 py-2 rounded-xl font-semibold text-white text-sm"
-            style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+            style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
             {index + 1 === total ? "See Results" : "Next Problem"}
           </button>
         </div>
@@ -444,7 +444,7 @@ function CodingQuestion({ q, index, total, onNext }: { q: CodingQ; index: number
           </button>
           <button onClick={() => { setSubmitted(true) }}
             className="flex-1 h-11 rounded-xl font-semibold text-white text-sm flex items-center justify-center gap-2"
-            style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+            style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
             Submit <ChevronRight className="h-4 w-4" />
           </button>
         </div>
@@ -550,7 +550,7 @@ function Results({ score, answers, questions, company, section, onRetry, onBack 
         </button>
         <button onClick={onBack}
           className="flex-1 h-11 rounded-xl font-semibold text-white text-sm flex items-center justify-center gap-2"
-          style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+          style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
           Back to Assessments
         </button>
       </div>
@@ -1322,7 +1322,7 @@ function CompanyAssessment({ company, onBack }: { company: typeof ALL_COMPANIES[
             <p className="text-center text-sm text-muted-foreground">Assessment complete. Score based on your submissions.</p>
             <button onClick={onBack}
               className="w-full h-12 rounded-xl font-semibold text-white"
-              style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+              style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
               Back to Assessments
             </button>
           </div>

@@ -591,7 +591,7 @@ function ThreadView({
             onClick={submitReply}
             disabled={submitting || !replyText.trim()}
             className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-40 transition-all"
-            style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+            style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
             {submitting ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <ArrowRight className="h-3.5 w-3.5" />}
             {submitting ? "Posting..." : "Post Reply"}
           </button>
@@ -698,7 +698,7 @@ function CommunityDiscussions({ student }: { student: any }) {
         <button
           onClick={() => setShowForm(v => !v)}
           className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white"
-          style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+          style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
           {showForm ? "Cancel" : <><Users className="h-4 w-4" /> New Post</>}
         </button>
       </div>
@@ -735,7 +735,7 @@ function CommunityDiscussions({ student }: { student: any }) {
               onClick={submitPost}
               disabled={posting || !newTitle.trim() || !newContent.trim()}
               className="ml-auto flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-40 transition-all"
-              style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+              style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
               {posting ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <ArrowRight className="h-3.5 w-3.5" />}
               {posting ? "Posting..." : "Post"}
             </button>
@@ -941,7 +941,7 @@ function TopicQuiz({ topic, onComplete }: { topic: string; onComplete: () => voi
         </div>
       )}
       {answered && (
-        <button onClick={next} className="w-full h-10 rounded-xl font-semibold text-white text-sm flex items-center justify-center gap-2" style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+        <button onClick={next} className="w-full h-10 rounded-xl font-semibold text-white text-sm flex items-center justify-center gap-2" style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
           {cur+1 === qs.length ? "See Results" : "Next Question"} <ChevronRight className="h-4 w-4" />
         </button>
       )}
@@ -1523,7 +1523,7 @@ export function FirstYearFullHub({ student }: { student: any }) {
                         <a
                           href={`/student/daily-challenge?title=${encodeURIComponent(todayProblem.title)}&desc=${encodeURIComponent(todayProblem.desc)}&input=${encodeURIComponent(todayProblem.input)}&output=${encodeURIComponent(todayProblem.output)}&explain=${encodeURIComponent(todayProblem.explain)}&inputFormat=${encodeURIComponent((todayProblem as any).inputFormat ?? "")}&outputFormat=${encodeURIComponent((todayProblem as any).outputFormat ?? "")}&constraints=${encodeURIComponent(((todayProblem as any).constraints ?? []).join("|||"))}&difficulty=${encodeURIComponent(todayProblem.difficulty ?? "")}`}
                           className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-sm text-white transition-all"
-                          style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+                          style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
                           <Code2 className="h-4 w-4" /> Try in Editor
                         </a>
                       )}
@@ -2063,7 +2063,7 @@ export function FirstYearFullHub({ student }: { student: any }) {
             <p className="text-xs text-muted-foreground mb-4">Connect LeetCode, GitHub, CodeChef, Codeforces and more to track your progress and boost your CodeHiring score.</p>
             <a href="/student/platforms"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white transition-all hover:scale-105"
-              style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+              style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
               <ExternalLink className="h-4 w-4" /> Go to Platforms
             </a>
           </div>

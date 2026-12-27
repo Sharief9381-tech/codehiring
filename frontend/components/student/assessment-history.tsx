@@ -154,7 +154,7 @@ export function AssessmentLeaderboard({ company, companyName, onClose }: {
         <div className="px-5 py-3 border-t border-border">
           <button onClick={onClose}
             className="w-full h-10 rounded-xl font-semibold text-white text-sm"
-            style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+            style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
             Close
           </button>
         </div>

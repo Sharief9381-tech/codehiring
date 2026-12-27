@@ -124,7 +124,7 @@ export function PlatformsManager({ student }: PlatformsManagerProps) {
   return (
     <div className="space-y-8">
       <div className="flex justify-end">
-        <Button className="gap-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-foreground border-0 shadow-lg hover:shadow-xl transition-all duration-300">
+        <Button className="gap-2 bg-violet-600 hover:bg-violet-700 text-[#ffffff] border-0 shadow-lg hover:shadow-xl transition-all duration-300">
           <Plus className="h-4 w-4" />
           Add Platform
         </Button>
@@ -205,7 +205,7 @@ export function PlatformsManager({ student }: PlatformsManagerProps) {
             <p className="text-muted-foreground mb-8 max-w-md mx-auto">
               Connect your coding platforms to start tracking your progress and showcase your skills across different platforms
             </p>
-            <Button className="gap-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-foreground border-0 shadow-lg hover:shadow-xl transition-all duration-300">
+            <Button className="gap-2 bg-violet-600 hover:bg-violet-700 text-[#ffffff] border-0 shadow-lg hover:shadow-xl transition-all duration-300">
               <Plus className="h-4 w-4" />
               Add Your First Platform
             </Button>

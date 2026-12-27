@@ -32,7 +32,6 @@ import {
   Target,
   PanelLeftClose,
   PanelLeftOpen,
-  GitCompareArrows,
 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/frontend/components/ui/avatar"
 import {
@@ -68,7 +67,6 @@ const STUDENT_GROUPS: NavGroup[] = [
       { href: "/student/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/student/platforms", label: "Platforms", icon: Code2 },
       { href: "/student/analytics", label: "Analytics", icon: BarChart3 },
-      { href: "/student/compare", label: "Want to Compare", icon: GitCompareArrows },
       { href: "/student/practice", label: "Practice", icon: Target },
       { href: "/student/prep", label: "Company Track", icon: Flag },
       { href: "/student/resume", label: "Resume", icon: FileText },

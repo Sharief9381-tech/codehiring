@@ -489,7 +489,7 @@ export function CommunicationVoiceModel() {
             </div>
           ) : (
             <button onClick={startRecording} disabled={isLoading}
-              className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-indigo-500 bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 transition-all active:scale-95 shadow-lg shadow-indigo-500/20 disabled:opacity-50">
+              className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-violet-500 bg-violet-500/10 text-violet-400 hover:bg-violet-500/20 transition-all active:scale-95 shadow-lg shadow-violet-500/20 disabled:opacity-50">
               <Mic className="h-8 w-8" />
             </button>
           )}
@@ -629,7 +629,7 @@ export function CommunicationVoiceModel() {
         <div className="flex gap-3">
           <button onClick={nextPrompt}
             className="flex-1 h-11 rounded-xl font-semibold text-white text-sm flex items-center justify-center gap-2 transition-all hover:opacity-90 active:scale-95"
-            style={{ background: "linear-gradient(135deg,#6366f1,#8b5cf6)" }}>
+            style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
             Next Prompt <ArrowRight className="h-4 w-4" />
           </button>
           <button onClick={reset}

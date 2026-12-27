@@ -41,7 +41,7 @@ export default function CommunicationCoachPage() {
               <button key={t.id} onClick={() => setTab(t.id)}
                 className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors text-center border ${
                   active
-                    ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/35"
+                    ? "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/35"
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}>
                 <p className="inline-flex items-center justify-center gap-1.5">

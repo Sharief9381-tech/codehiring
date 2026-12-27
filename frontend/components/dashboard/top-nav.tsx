@@ -89,7 +89,7 @@ export function TopNav({ user }: TopNavProps) {
 
         {/* Logo */}
         <Link href={`/${user.role}/dashboard`} className="flex items-center gap-2 shrink-0 mr-2">
-          <div className="relative flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-purple-600 to-blue-600 shadow-lg shadow-purple-500/30">
+          <div className="relative flex h-8 w-8 items-center justify-center rounded-xl bg-violet-600 shadow-lg shadow-violet-500/30">
             <Orbit className="h-4 w-4 text-white" />
             <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-teal-400 shadow-sm shadow-teal-400/50" />
           </div>
@@ -165,7 +165,7 @@ export function TopNav({ user }: TopNavProps) {
           <div className="relative">
             <button
               onClick={() => setMenuOpen(v => !v)}
-              className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-purple-600 to-blue-600 text-xs font-bold text-white shadow-md shadow-purple-500/20 hover:shadow-purple-500/40 transition-all"
+              className="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-600 hover:bg-violet-700 text-xs font-bold text-[#ffffff] shadow-md shadow-violet-500/20 hover:shadow-violet-500/40 transition-all"
             >
               {initials}
             </button>

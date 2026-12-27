@@ -513,13 +513,11 @@ export function PlatformsPageClient({ student: initialStudent }: { student: any 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
             asChild
-            type="button"
             variant="outline"
-            size="sm"
-            className="gap-1.5 rounded-xl border-border bg-card hover:bg-muted text-foreground"
+            className="gap-2 rounded-xl border-violet-500/40 bg-violet-500/10 hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 font-medium shadow-xs transition-all duration-200 hover:-translate-y-0.5"
           >
             <Link href="/student/compare">
-              <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
+              <GitCompareArrows className="h-4 w-4" aria-hidden="true" />
               Want to Compare
             </Link>
           </Button>

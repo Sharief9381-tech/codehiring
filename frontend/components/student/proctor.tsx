@@ -267,7 +267,7 @@ export function ProctoredShell({ children, onViolation, companyName, onAbort }: 
                 setTimeout(() => enterFullscreen(), 100)
               }}
               className="flex-1 h-11 rounded-xl font-bold text-white flex items-center justify-center gap-2"
-              style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+              style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
               <Maximize2 className="h-4 w-4" /> I Understand, Start
             </button>
           </div>

@@ -109,7 +109,7 @@ export function PlatformCards({ student }: PlatformCardsProps) {
         <button
           onClick={() => { setShowConnect(v => !v); setConnectError("") }}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold text-white transition-all"
-          style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+          style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
           <Plus className="h-3.5 w-3.5" /> Link Platform
         </button>
       </div>
@@ -145,7 +145,7 @@ export function PlatformCards({ student }: PlatformCardsProps) {
             <button onClick={handleConnect}
               disabled={!connectPlatform || !connectUsername.trim() || connectLoading}
               className="px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-40 transition-all"
-              style={{ background: "linear-gradient(135deg,#7c3aed,#6366f1)" }}>
+              style={{ background: "linear-gradient(135deg,#7c3aed,#8b5cf6)" }}>
               {connectLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Link"}
             </button>
           </div>

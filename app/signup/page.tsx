@@ -226,7 +226,7 @@ function CollegeAutocomplete({
               Back to search
             </button>
             <button type="button" onClick={confirmManual} disabled={!manualCode.trim()}
-              style={{ flex: 1, height: 38, borderRadius: 10, background: "linear-gradient(135deg,#7c3aed,#6366f1)", border: "none", color: "#ffffff", fontSize: 13, fontWeight: 600, cursor: manualCode.trim() ? "pointer" : "not-allowed", opacity: manualCode.trim() ? 1 : 0.5 }}>
+              style={{ flex: 1, height: 38, borderRadius: 10, background: "linear-gradient(135deg,#7c3aed,#8b5cf6)", border: "none", color: "#ffffff", fontSize: 13, fontWeight: 600, cursor: manualCode.trim() ? "pointer" : "not-allowed", opacity: manualCode.trim() ? 1 : 0.5 }}>
               Use this college
             </button>
           </div>
@@ -483,7 +483,7 @@ function SignupForm() {
                   iconLeft={<Mail style={{ width: 16, height: 16 }} />} />
               </div>
               <button type="button" onClick={sendOtp} disabled={otpSending || !verifyEmail}
-                style={{ height: 46, borderRadius: 12, fontWeight: 600, fontSize: 14, color: "#ffffff", background: "linear-gradient(135deg,#7c3aed,#6366f1)", border: "none", cursor: (otpSending || !verifyEmail) ? "not-allowed" : "pointer", opacity: (otpSending || !verifyEmail) ? 0.6 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                style={{ height: 46, borderRadius: 12, fontWeight: 600, fontSize: 14, color: "#ffffff", background: "linear-gradient(135deg,#7c3aed,#8b5cf6)", border: "none", cursor: (otpSending || !verifyEmail) ? "not-allowed" : "pointer", opacity: (otpSending || !verifyEmail) ? 0.6 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
                 {otpSending ? <><Loader2 style={{ width: 16, height: 16, animation: "spin 1s linear infinite" }} />Sending code…</> : "Send Verification Code"}
               </button>
               <p style={{ textAlign: "center", fontSize: 13, color: "rgba(167,139,250,0.5)", margin: 0 }}>
@@ -525,7 +525,7 @@ function SignupForm() {
               </div>
               <p style={{ textAlign: "center", fontSize: 12, color: "rgba(167,139,250,0.5)", margin: 0 }}>Code expires in 10 minutes · Max 5 attempts</p>
               <button type="button" onClick={verifyOtp} disabled={otpVerifying || otp.join("").length < 6}
-                style={{ height: 46, borderRadius: 12, fontWeight: 600, fontSize: 14, color: "#ffffff", background: "linear-gradient(135deg,#7c3aed,#6366f1)", border: "none", cursor: (otpVerifying || otp.join("").length < 4) ? "not-allowed" : "pointer", opacity: (otpVerifying || otp.join("").length < 4) ? 0.6 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                style={{ height: 46, borderRadius: 12, fontWeight: 600, fontSize: 14, color: "#ffffff", background: "linear-gradient(135deg,#7c3aed,#8b5cf6)", border: "none", cursor: (otpVerifying || otp.join("").length < 4) ? "not-allowed" : "pointer", opacity: (otpVerifying || otp.join("").length < 4) ? 0.6 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
                 {otpVerifying ? <><Loader2 style={{ width: 16, height: 16, animation: "spin 1s linear infinite" }} />Verifying…</> : <><ShieldCheck style={{ width: 16, height: 16 }} />Verify Code</>}
               </button>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
@@ -730,7 +730,7 @@ function SignupForm() {
                   Back
                 </button>
                 <button type="submit" disabled={isLoading}
-                  style={{ flex: 1, height: 44, borderRadius: 12, fontWeight: 600, fontSize: 14, color: "#ffffff", background: "linear-gradient(135deg,#7c3aed,#6366f1)", border: "none", cursor: isLoading ? "not-allowed" : "pointer", opacity: isLoading ? 0.6 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, transition: "opacity 0.2s" }}>
+                  style={{ flex: 1, height: 44, borderRadius: 12, fontWeight: 600, fontSize: 14, color: "#ffffff", background: "linear-gradient(135deg,#7c3aed,#8b5cf6)", border: "none", cursor: isLoading ? "not-allowed" : "pointer", opacity: isLoading ? 0.6 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, transition: "opacity 0.2s" }}>
                   {isLoading ? <><Loader2 style={{ width: 16, height: 16, animation: "spin 1s linear infinite" }} />Creating…</> : "Create Account"}
                 </button>
               </div>
