@@ -31,7 +31,11 @@ export async function GET(req: Request) {
     } else if (user.role === "college") {
       const u = user as any
       drives = await DriveModel.findAll({
-        $or: [{ "eligibility.collegeCodes": u.collegeCode }, { "eligibility.collegeCodes": { $size: 0 } }],
+        $or: [
+          { recruiterId: userId },
+          { "eligibility.collegeCodes": u.collegeCode },
+          { "eligibility.collegeCodes": { $size: 0 } },
+        ],
         status: { $ne: "cancelled" },
       })
     } else {
@@ -70,6 +74,15 @@ export async function POST(req: Request) {
     }
 
     const u = user as any
+    const normalizedEligibility = { ...(eligibility || {}) }
+    if (
+      user.role === "college" &&
+      u.collegeCode &&
+      (!Array.isArray(normalizedEligibility.collegeCodes) || normalizedEligibility.collegeCodes.length === 0)
+    ) {
+      normalizedEligibility.collegeCodes = [u.collegeCode]
+    }
+
     const drive = await DriveModel.create({
       recruiterId: userId,
       recruiterName: u.name,
@@ -88,7 +101,7 @@ export async function POST(req: Request) {
       resultDate,
       joiningDate,
       selectionProcess: selectionProcess || ["Online Assessment", "Technical Interview", "HR Interview"],
-      eligibility: eligibility || {},
+      eligibility: normalizedEligibility,
       status: "active",   // goes live immediately — no admin review needed
       statusHistory: [{ status: "active", at: new Date(), note: "Drive created and published" }],
     })

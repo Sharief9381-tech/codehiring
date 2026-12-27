@@ -1,10 +1,8 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import { Button } from "@/frontend/components/ui/button"
 import { Input } from "@/frontend/components/ui/input"
-import { Badge } from "@/frontend/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/frontend/components/ui/avatar"
 import {
   Table,
@@ -21,18 +19,41 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/frontend/components/ui/select"
-import { Search, Download, Filter, ExternalLink, RefreshCw, Users } from "lucide-react"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/frontend/components/ui/dropdown-menu"
+import {
+  Search,
+  Download,
+  RefreshCw,
+  Users,
+  ArrowUpDown,
+  Columns3,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  Eye,
+  AlertCircle,
+} from "lucide-react"
+import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
 import { StudentProfileModal } from "@/frontend/components/college/student-profile-modal"
+import { downloadCsvFile } from "@/shared/college-utils"
 
-interface Student {
+interface StudentRow {
   id: string
   name: string
   email: string
   rollNumber?: string
   department: string
-  year: number
-  collegeName: string
+  year: number | null
   collegeCode: string
+  cgpa: number | null
+  skills: string[]
   totalProblems: number
   githubContributions: number
   contestsAttended: number
@@ -42,340 +63,660 @@ interface Student {
   primaryLanguages: string[]
   linkedPlatforms: string[]
   platformCount: number
+  profileCompletionPct: number
+  missingItems: string[]
+  hasResume: boolean
+  hasLinkedin: boolean
   isOpenToWork: boolean
   placementStatus: string
-  lastStatsUpdate?: string
+  placedCompany: string | null
+  packageLpa: number | null
+  lastStatsUpdate?: string | null
   createdAt: string
 }
 
-interface CollegeInfo {
-  name: string
-  code: string
+type SortKey = "name" | "department" | "year" | "totalProblems" | "profileCompletionPct" | "platformCount"
+
+interface ColumnVisibility {
+  department: boolean
+  batch: boolean
+  profile: boolean
+  platforms: boolean
+  coding: boolean
+  skills: boolean
+  status: boolean
+}
+
+const DEFAULT_COLUMNS: ColumnVisibility = {
+  department: true,
+  batch: true,
+  profile: true,
+  platforms: true,
+  coding: true,
+  skills: true,
+  status: true,
+}
+
+const PLATFORM_LABELS: Record<string, string> = {
+  leetcode: "LC",
+  github: "GH",
+  codechef: "CC",
+  codeforces: "CF",
+  hackerrank: "HR",
+  geeksforgeeks: "GfG",
+  hackerearth: "HE",
+  atcoder: "AC",
 }
 
 export function StudentsTable() {
-  const [students, setStudents] = useState<Student[]>([])
+  const [students, setStudents] = useState<StudentRow[]>([])
+  const [availableDepartments, setAvailableDepartments] = useState<string[]>([])
+  const [availableYears, setAvailableYears] = useState<number[]>([])
+  const [unfilteredTotal, setUnfilteredTotal] = useState(0)
+  const [college, setCollege] = useState<{ name: string; code: string } | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
   const [search, setSearch] = useState("")
+  const [debouncedSearch, setDebouncedSearch] = useState("")
   const [department, setDepartment] = useState("all")
   const [year, setYear] = useState("all")
-  const [college, setCollege] = useState<CollegeInfo | null>(null)
-  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
+  const [status, setStatus] = useState("all")
+  const [connectivity, setConnectivity] = useState("all")
+  const [sortKey, setSortKey] = useState<SortKey>("profileCompletionPct")
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc")
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(15)
+  const [columns, setColumns] = useState<ColumnVisibility>(DEFAULT_COLUMNS)
+  const [selectedStudent, setSelectedStudent] = useState<StudentRow | null>(null)
 
   useEffect(() => {
-    fetchStudents()
-  }, [department, year])
-
-  useEffect(() => {
-    const delayedSearch = setTimeout(() => {
-      if (search !== "") {
-        fetchStudents()
-      } else if (search === "") {
-        fetchStudents()
-      }
-    }, 500)
-
-    return () => clearTimeout(delayedSearch)
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300)
+    return () => clearTimeout(t)
   }, [search])
 
-  const fetchStudents = async () => {
+  const fetchStudents = useCallback(async () => {
     setLoading(true)
+    setError(null)
     try {
       const params = new URLSearchParams()
-      if (department !== "all") params.append("department", department)
-      if (year !== "all") params.append("year", year)
-      if (search.trim()) params.append("search", search.trim())
+      if (department !== "all") params.set("department", department)
+      if (year !== "all") params.set("year", year)
+      if (status !== "all") params.set("status", status)
+      if (connectivity !== "all") params.set("connectivity", connectivity)
+      if (debouncedSearch) params.set("search", debouncedSearch)
 
-      const response = await fetch(`/api/college/students?${params.toString()}`)
-      
-      if (response.ok) {
-        const data = await response.json()
-        setStudents(data.students)
-        setCollege(data.college)
-      } else {
-        console.error("Failed to fetch students:", response.status)
-        setStudents([])
-      }
-    } catch (error) {
-      console.error("Error fetching students:", error)
+      const res = await fetch(`/api/college/students?${params.toString()}`, { cache: "no-store" })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json()
+      setStudents(Array.isArray(data.students) ? data.students : [])
+      setAvailableDepartments(Array.isArray(data.availableDepartments) ? data.availableDepartments : [])
+      setAvailableYears(Array.isArray(data.availableYears) ? data.availableYears : [])
+      setUnfilteredTotal(Number(data.unfilteredTotal ?? data.total ?? 0))
+      setCollege(data.college ?? null)
+      setPage(1)
+    } catch {
+      setError("Unable to load student directory. Please try again.")
       setStudents([])
     } finally {
       setLoading(false)
     }
-  }
+  }, [department, year, status, connectivity, debouncedSearch])
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "placed":
-        return <Badge className="bg-green-500/20 text-green-500">Placed</Badge>
-      case "interviewing":
-        return <Badge className="bg-yellow-500/20 text-yellow-500">Interviewing</Badge>
-      case "searching":
-        return <Badge variant="secondary">Searching</Badge>
-      default:
-        return <Badge variant="secondary">{status}</Badge>
+  useEffect(() => {
+    void fetchStudents()
+  }, [fetchStudents])
+
+  const sorted = useMemo(() => {
+    const copy = [...students]
+    copy.sort((a, b) => {
+      const dir = sortDir === "asc" ? 1 : -1
+      switch (sortKey) {
+        case "name":
+          return a.name.localeCompare(b.name) * dir
+        case "department":
+          return a.department.localeCompare(b.department) * dir
+        case "year":
+          return ((a.year ?? 0) - (b.year ?? 0)) * dir
+        case "totalProblems":
+          return (a.totalProblems - b.totalProblems) * dir
+        case "platformCount":
+          return (a.platformCount - b.platformCount) * dir
+        case "profileCompletionPct":
+        default:
+          return (a.profileCompletionPct - b.profileCompletionPct) * dir
+      }
+    })
+    return copy
+  }, [students, sortKey, sortDir])
+
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize))
+  const safePage = Math.min(page, totalPages)
+  const paginated = sorted.slice((safePage - 1) * pageSize, safePage * pageSize)
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"))
+    else {
+      setSortKey(key)
+      setSortDir(key === "name" || key === "department" ? "asc" : "desc")
     }
   }
 
-  const getActivityBadge = (level: string) => {
-    switch (level) {
-      case "Very High":
-        return <Badge className="bg-green-500/20 text-green-500">Very High</Badge>
-      case "High":
-        return <Badge className="bg-blue-500/20 text-blue-500">High</Badge>
-      case "Medium":
-        return <Badge className="bg-yellow-500/20 text-yellow-500">Medium</Badge>
-      default:
-        return <Badge variant="secondary">Low</Badge>
-    }
+  const hasFilters =
+    department !== "all" || year !== "all" || status !== "all" || connectivity !== "all" || search.trim() !== ""
+
+  const resetFilters = () => {
+    setDepartment("all")
+    setYear("all")
+    setStatus("all")
+    setConnectivity("all")
+    setSearch("")
   }
 
-  const getRankBadge = (rank: string) => {
-    switch (rank) {
-      case "Expert":
-        return <Badge className="bg-purple-500/20 text-purple-500">Expert</Badge>
-      case "Advanced":
-        return <Badge className="bg-blue-500/20 text-blue-500">Advanced</Badge>
-      case "Intermediate":
-        return <Badge className="bg-green-500/20 text-green-500">Intermediate</Badge>
-      default:
-        return <Badge variant="secondary">Beginner</Badge>
-    }
-  }
-
-  const getPlatformColor = (platform: string) => {
-    switch (platform) {
-      case "leetcode":
-        return "bg-[#FFA116]"
-      case "github":
-        return "bg-[#238636]"
-      case "codeforces":
-        return "bg-[#1890FF]"
-      case "codechef":
-        return "bg-[#5B4638]"
-      default:
-        return "bg-secondary"
-    }
-  }
-
-  const exportToCSV = () => {
+  const handleExport = () => {
+    const safeName = (college?.name || "college").replace(/[^a-z0-9]+/gi, "_").toLowerCase()
     const headers = [
-      "Name", "Email", "Roll Number", "Department", "Year", 
-      "Total Problems", "GitHub Contributions", "Contests", "Rating",
-      "Activity Level", "Rank", "Platforms", "Status"
+      "Name",
+      "Email",
+      "Roll Number",
+      "Department",
+      "Graduation Batch",
+      "Profile Completion (%)",
+      "Missing Profile Items",
+      "Skills",
+      "Coding Platforms Connected",
+      "Problems Solved",
+      "Highest Rating",
+      "Resume Uploaded",
+      "Placement Status",
+      "Placed Company",
+      "Package (LPA)",
     ]
-    
-    const csvData = students.map(student => [
-      student.name,
-      student.email,
-      student.rollNumber || "",
-      student.department,
-      student.year,
-      student.totalProblems,
-      student.githubContributions,
-      student.contestsAttended,
-      student.currentRating,
-      student.activityLevel,
-      student.overallRank,
-      student.linkedPlatforms.join("; "),
-      student.placementStatus
+    const rows = sorted.map((s) => [
+      s.name,
+      s.email,
+      s.rollNumber || "Not recorded",
+      s.department,
+      s.year ?? "Unspecified",
+      s.profileCompletionPct,
+      s.missingItems.join("; "),
+      s.skills.join("; "),
+      s.linkedPlatforms.join("; "),
+      s.totalProblems,
+      s.currentRating > 0 ? s.currentRating : "Not recorded",
+      s.hasResume ? "Yes" : "No",
+      s.placementStatus,
+      s.placedCompany || "",
+      s.packageLpa ?? "",
     ])
-
-    const csvContent = [headers, ...csvData]
-      .map(row => row.map(field => `"${field}"`).join(","))
-      .join("\n")
-
-    const blob = new Blob([csvContent], { type: "text/csv" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `${college?.name || 'college'}_students_${new Date().toISOString().split('T')[0]}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadCsvFile(`${safeName}_student_directory_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows)
   }
 
-  // Get unique departments and years from students
-  const departments = [...new Set(students.map(s => s.department))].sort()
-  const years = [...new Set(students.map(s => s.year))].sort((a, b) => b - a)
+  const connectedCount = students.filter((s) => s.platformCount > 0).length
+  const readyCount = students.filter((s) => s.profileCompletionPct >= 80).length
+  const supportCount = students.filter((s) => s.placementStatus !== "placed" && s.profileCompletionPct < 70).length
 
   return (
     <>
-    <Card className="bg-card">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <div>
-          <CardTitle className="flex items-center gap-2">
-            <Users className="h-5 w-5" />
-            Students from {college?.name || 'Your College'}
-          </CardTitle>
-          {college?.code && (
-            <p className="text-sm text-muted-foreground mt-1">
-              College Code: {college.code}
+      <div className="rounded-xl border border-border bg-card overflow-hidden">
+        {/* Directory header */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-border/70 px-5 py-4">
+          <div>
+            <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
+              <Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              Student Directory
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {college?.name ? `${college.name}` : "Institution directory"}
+              {college?.code ? ` (${college.code})` : ""}
+              {" · "}
+              {students.length} shown{unfilteredTotal !== students.length ? ` of ${unfilteredTotal} registered` : " registered"}
+              {" · "}
+              {connectedCount} with coding profiles · {readyCount} profile-ready · {supportCount} may benefit from guidance
             </p>
-          )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button variant="outline" size="sm" onClick={() => void fetchStudents()} disabled={loading} className="gap-1.5">
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              Refresh
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="gap-1.5">
+                  <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Columns
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuLabel className="text-xs">Visible columns</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {(
+                  [
+                    ["department", "Department"],
+                    ["batch", "Graduation Batch"],
+                    ["profile", "Profile Readiness"],
+                    ["platforms", "Coding Platforms"],
+                    ["coding", "Coding Summary"],
+                    ["skills", "Skills"],
+                    ["status", "Placement Status"],
+                  ] as Array<[keyof ColumnVisibility, string]>
+                ).map(([key, label]) => (
+                  <DropdownMenuCheckboxItem
+                    key={key}
+                    checked={columns[key]}
+                    onCheckedChange={(v) => setColumns((prev) => ({ ...prev, [key]: Boolean(v) }))}
+                    className="text-xs"
+                  >
+                    {label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExport}
+              disabled={sorted.length === 0}
+              className="gap-1.5"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Export CSV
+            </Button>
+          </div>
         </div>
-        <div className="flex gap-2">
-          <Button 
-            variant="outline" 
-            size="sm" 
-            onClick={fetchStudents}
-            disabled={loading}
-            className="gap-2"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
-          <Button 
-            variant="outline" 
-            size="sm" 
-            onClick={exportToCSV}
-            disabled={students.length === 0}
-            className="gap-2"
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+
+        {/* Filter bar */}
+        <div className="flex flex-col gap-3 border-b border-border/60 bg-muted/20 px-5 py-3.5 lg:flex-row lg:items-center">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
-              placeholder="Search students by name, email, or roll number..."
+              placeholder="Search by name, roll number, email, department, or skill..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
+              className="pl-9 h-9 bg-background text-sm"
+              aria-label="Search students"
             />
           </div>
-          <div className="flex gap-2">
+
+          <div className="flex flex-wrap items-center gap-2">
             <Select value={department} onValueChange={setDepartment}>
-              <SelectTrigger className="w-[150px]">
-                <Filter className="mr-2 h-4 w-4" />
+              <SelectTrigger className="h-9 w-[155px] bg-background text-xs" aria-label="Filter by department">
                 <SelectValue placeholder="Department" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Departments</SelectItem>
-                {departments.map(dept => (
-                  <SelectItem key={dept} value={dept}>{dept}</SelectItem>
+                {availableDepartments.map((d) => (
+                  <SelectItem key={d} value={d}>
+                    {d}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+
             <Select value={year} onValueChange={setYear}>
-              <SelectTrigger className="w-[120px]">
-                <SelectValue placeholder="Year" />
+              <SelectTrigger className="h-9 w-[130px] bg-background text-xs" aria-label="Filter by graduation batch">
+                <SelectValue placeholder="Batch" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Years</SelectItem>
-                {years.map(yr => (
-                  <SelectItem key={yr} value={yr.toString()}>{yr}</SelectItem>
+                <SelectItem value="all">All Batches</SelectItem>
+                {availableYears.map((yr) => (
+                  <SelectItem key={yr} value={String(yr)}>
+                    Batch {yr}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger className="h-9 w-[145px] bg-background text-xs" aria-label="Filter by placement status">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="placed">Placed</SelectItem>
+                <SelectItem value="interviewing">Interviewing</SelectItem>
+                <SelectItem value="searching">Awaiting Placement</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={connectivity} onValueChange={setConnectivity}>
+              <SelectTrigger className="h-9 w-[155px] bg-background text-xs" aria-label="Filter by platform connectivity">
+                <SelectValue placeholder="Platforms" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Profiles</SelectItem>
+                <SelectItem value="connected">Platforms Linked</SelectItem>
+                <SelectItem value="unconnected">No Platform Linked</SelectItem>
+              </SelectContent>
+            </Select>
+
+            {hasFilters && (
+              <Button variant="ghost" size="sm" onClick={resetFilters} className="h-9 gap-1 text-xs text-muted-foreground hover:text-foreground">
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reset
+              </Button>
+            )}
           </div>
         </div>
 
-        {loading ? (
-          <div className="text-center py-8">
-            <RefreshCw className="h-8 w-8 mx-auto animate-spin text-muted-foreground mb-4" />
-            <p className="text-muted-foreground">Loading students...</p>
+        {/* Body */}
+        {error ? (
+          <div role="alert" className="p-8 text-center space-y-3">
+            <AlertCircle className="h-8 w-8 mx-auto text-rose-600 dark:text-rose-400" aria-hidden="true" />
+            <p className="text-sm text-foreground">{error}</p>
+            <Button variant="outline" size="sm" onClick={() => void fetchStudents()}>
+              Retry
+            </Button>
           </div>
-        ) : students.length === 0 ? (
-          <div className="text-center py-8">
-            <Users className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-            <p className="text-muted-foreground">
-              {search || department !== "all" || year !== "all" 
-                ? "No students found matching your criteria" 
-                : "No students found from your college"}
+        ) : loading ? (
+          <div className="p-6 space-y-3" aria-busy="true" aria-label="Loading student records">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-12 w-full rounded-lg bg-muted/60 animate-pulse" />
+            ))}
+          </div>
+        ) : paginated.length === 0 ? (
+          <div className="py-12 px-6 text-center space-y-2">
+            <Users className="h-10 w-10 mx-auto text-muted-foreground/50" aria-hidden="true" />
+            <p className="text-sm font-medium text-foreground">
+              {hasFilters ? "No students match the selected filters" : "No student records registered yet"}
             </p>
+            <p className="text-xs text-muted-foreground max-w-md mx-auto">
+              {hasFilters
+                ? "Try clearing one or more filters to view the full institutional directory."
+                : "Students will appear automatically once they register using your institution code."}
+            </p>
+            {hasFilters && (
+              <Button variant="outline" size="sm" onClick={resetFilters} className="mt-2">
+                Clear filters
+              </Button>
+            )}
           </div>
         ) : (
-          <div className="rounded-lg border border-border">
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead>Student</TableHead>
-                  <TableHead>Department</TableHead>
-                  <TableHead>Year</TableHead>
-                  <TableHead>Problems</TableHead>
-                  <TableHead>Contributions</TableHead>
-                  <TableHead>Rating</TableHead>
-                  <TableHead>Activity</TableHead>
-                  <TableHead>Rank</TableHead>
-                  <TableHead>Platforms</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="w-[50px]" />
+                <TableRow className="bg-muted/30 hover:bg-muted/30">
+                  <TableHead>
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("name")}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                    >
+                      Student <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </TableHead>
+                  {columns.department && (
+                    <TableHead>
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("department")}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                      >
+                        Department <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </TableHead>
+                  )}
+                  {columns.batch && (
+                    <TableHead>
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("year")}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                      >
+                        Batch <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </TableHead>
+                  )}
+                  {columns.profile && (
+                    <TableHead>
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("profileCompletionPct")}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                      >
+                        Profile <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </TableHead>
+                  )}
+                  {columns.platforms && (
+                    <TableHead>
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("platformCount")}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                      >
+                        Platforms <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </TableHead>
+                  )}
+                  {columns.coding && (
+                    <TableHead className="text-right">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("totalProblems")}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground ml-auto"
+                      >
+                        Problems <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </TableHead>
+                  )}
+                  {columns.skills && <TableHead className="text-xs font-semibold text-muted-foreground">Skills</TableHead>}
+                  {columns.status && <TableHead className="text-xs font-semibold text-muted-foreground">Status</TableHead>}
+                  <TableHead className="w-[70px] text-right text-xs font-semibold text-muted-foreground">Details</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {students.map((student) => (
-                  <TableRow key={student.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <Avatar className="h-8 w-8">
-                          <AvatarFallback className="bg-primary/10 text-xs text-primary">
-                            {student.name
-                              .split(" ")
-                              .map((n) => n[0])
-                              .join("")}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <p className="font-medium text-foreground">
-                            {student.name}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {student.rollNumber || student.email}
-                          </p>
+                {paginated.map((student) => {
+                  const initials = student.name
+                    .split(" ")
+                    .map((n) => n[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()
+                  const readinessBarColor =
+                    student.profileCompletionPct >= 80
+                      ? "bg-emerald-600"
+                      : student.profileCompletionPct >= 50
+                        ? "bg-amber-500"
+                        : "bg-slate-400"
+
+                  return (
+                    <TableRow key={student.id} className="hover:bg-muted/30 transition-colors">
+                      <TableCell>
+                        <div className="flex items-center gap-3 min-w-[180px]">
+                          <Avatar className="h-8 w-8 shrink-0">
+                            <AvatarFallback className="bg-muted text-xs font-semibold text-foreground">
+                              {initials}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <p className="font-medium text-foreground text-sm truncate">{student.name}</p>
+                            <p className="text-xs text-muted-foreground truncate">
+                              {student.rollNumber || student.email}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>{student.department}</TableCell>
-                    <TableCell>{student.year}</TableCell>
-                    <TableCell className="font-medium">{student.totalProblems}</TableCell>
-                    <TableCell className="font-medium">{student.githubContributions}</TableCell>
-                    <TableCell className="font-medium">{student.currentRating}</TableCell>
-                    <TableCell>{getActivityBadge(student.activityLevel)}</TableCell>
-                    <TableCell>{getRankBadge(student.overallRank)}</TableCell>
-                    <TableCell>
-                      <div className="flex gap-1">
-                        {student.linkedPlatforms.map((platform) => (
-                          <div
-                            key={platform}
-                            className={`h-3 w-3 rounded-full ${getPlatformColor(platform)}`}
-                            title={platform}
+                      </TableCell>
+
+                      {columns.department && (
+                        <TableCell className="text-sm text-foreground whitespace-nowrap">{student.department}</TableCell>
+                      )}
+
+                      {columns.batch && (
+                        <TableCell className="text-sm tabular-nums text-muted-foreground whitespace-nowrap">
+                          {student.year ?? "—"}
+                        </TableCell>
+                      )}
+
+                      {columns.profile && (
+                        <TableCell>
+                          <div className="min-w-[100px] space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold tabular-nums text-foreground">
+                                {student.profileCompletionPct}%
+                              </span>
+                              <span className="text-muted-foreground">
+                                {student.profileCompletionPct >= 80
+                                  ? "Ready"
+                                  : student.profileCompletionPct >= 50
+                                    ? "In progress"
+                                    : "Needs guidance"}
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${readinessBarColor}`}
+                                style={{ width: `${student.profileCompletionPct}%` }}
+                              />
+                            </div>
+                          </div>
+                        </TableCell>
+                      )}
+
+                      {columns.platforms && (
+                        <TableCell>
+                          {student.platformCount > 0 ? (
+                            <div className="flex flex-wrap gap-1 max-w-[140px]">
+                              {student.linkedPlatforms.slice(0, 4).map((p) => (
+                                <span
+                                  key={p}
+                                  title={p}
+                                  className="rounded border border-border bg-muted/40 px-1.5 py-0.5 text-xs font-medium text-foreground"
+                                >
+                                  {PLATFORM_LABELS[p.toLowerCase()] ?? p.slice(0, 2).toUpperCase()}
+                                </span>
+                              ))}
+                              {student.linkedPlatforms.length > 4 && (
+                                <span className="text-xs text-muted-foreground">+{student.linkedPlatforms.length - 4}</span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Not linked</span>
+                          )}
+                        </TableCell>
+                      )}
+
+                      {columns.coding && (
+                        <TableCell className="text-right tabular-nums">
+                          <span className="font-semibold text-sm text-foreground">
+                            {student.platformCount > 0 ? student.totalProblems.toLocaleString("en-US") : "—"}
+                          </span>
+                          {student.currentRating > 0 && (
+                            <p className="text-xs text-muted-foreground">Rating {student.currentRating}</p>
+                          )}
+                        </TableCell>
+                      )}
+
+                      {columns.skills && (
+                        <TableCell>
+                          {student.skills.length > 0 ? (
+                            <div className="flex flex-wrap gap-1 max-w-[160px]">
+                              {student.skills.slice(0, 2).map((sk) => (
+                                <span
+                                  key={sk}
+                                  className="rounded border border-border/80 bg-background px-2 py-0.5 text-xs text-muted-foreground truncate max-w-[90px]"
+                                >
+                                  {sk}
+                                </span>
+                              ))}
+                              {student.skills.length > 2 && (
+                                <span className="text-xs text-muted-foreground">+{student.skills.length - 2}</span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Not added</span>
+                          )}
+                        </TableCell>
+                      )}
+
+                      {columns.status && (
+                        <TableCell>
+                          <StatusBadge
+                            status={student.placementStatus === "searching" ? "Awaiting Placement" : student.placementStatus}
                           />
-                        ))}
-                        {student.platformCount === 0 && (
-                          <span className="text-xs text-muted-foreground">None</span>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>{getStatusBadge(student.placementStatus)}</TableCell>
-                    <TableCell>
-                      <Button variant="ghost" size="icon" title="View Details" onClick={() => setSelectedStudent(student)}>
-                        <ExternalLink className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                        </TableCell>
+                      )}
+
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setSelectedStudent(student)}
+                          className="h-8 gap-1 text-xs"
+                          aria-label={`Inspect ${student.name}`}
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          View
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
               </TableBody>
             </Table>
           </div>
         )}
 
-        {students.length > 0 && (
-          <div className="text-sm text-muted-foreground">
-            Showing {students.length} student{students.length !== 1 ? 's' : ''} from {college?.name}
+        {/* Pagination footer */}
+        {!loading && sorted.length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-border/70 px-5 py-3 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <span>
+                Showing {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, sorted.length)} of {sorted.length}
+              </span>
+              <span aria-hidden="true">·</span>
+              <Select
+                value={String(pageSize)}
+                onValueChange={(v) => {
+                  setPageSize(Number(v))
+                  setPage(1)
+                }}
+              >
+                <SelectTrigger className="h-7 w-[92px] text-xs" aria-label="Rows per page">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="15">15 / page</SelectItem>
+                  <SelectItem value="25">25 / page</SelectItem>
+                  <SelectItem value="50">50 / page</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1 text-xs"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={safePage <= 1}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Previous
+              </Button>
+              <span className="px-2 tabular-nums font-medium text-foreground">
+                Page {safePage} of {totalPages}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1 text-xs"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safePage >= totalPages}
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
 
-    <StudentProfileModal
-      student={selectedStudent}
-      open={!!selectedStudent}
-      onClose={() => setSelectedStudent(null)}
-    />
+      <StudentProfileModal
+        student={selectedStudent as any}
+        open={Boolean(selectedStudent)}
+        onClose={() => setSelectedStudent(null)}
+      />
     </>
   )
 }

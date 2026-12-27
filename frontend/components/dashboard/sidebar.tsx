@@ -87,8 +87,8 @@ const COLLEGE_GROUPS: NavGroup[] = [
   {
     label: "Placements",
     items: [
-      { href: "/college/drives", label: "Drives", icon: Briefcase },
-      { href: "/college/companies", label: "Companies", icon: Handshake },
+      { href: "/college/drives", label: "Campus Drives", icon: Briefcase },
+      { href: "/college/companies", label: "Company Network", icon: Handshake },
       { href: "/college/announcements", label: "Announcements", icon: Megaphone },
       { href: "/college/reports", label: "Reports", icon: FileText },
     ],

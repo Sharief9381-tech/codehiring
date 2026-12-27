@@ -11,11 +11,14 @@ import {
   Briefcase,
   RefreshCw,
   AlertCircle,
-  Trophy,
   Megaphone,
   FileDown,
   ArrowRight,
   Building2,
+  RotateCcw,
+  IndianRupee,
+  TrendingUp,
+  Info,
 } from "lucide-react"
 import {
   BarChart,
@@ -25,50 +28,50 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
+  Legend,
 } from "recharts"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/frontend/components/ui/tabs"
 import { Button } from "@/frontend/components/ui/button"
 import { Badge } from "@/frontend/components/ui/badge"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/frontend/components/ui/select"
 import { MetricCard } from "@/frontend/components/dashboard/ui/metric-card"
 import { SectionCard, EmptyState } from "@/frontend/components/dashboard/ui/section-card"
 import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
-import { BatchAnalytics } from "@/frontend/components/college/batch-analytics"
+import {
+  INSTITUTIONAL_TOOLTIP_STYLE,
+  formatPackageLpa,
+  formatReadableDate,
+} from "@/shared/college-utils"
 import type { CollegeProfile } from "@/shared/types"
 
 interface DepartmentStat {
   name: string
   students: number
-  avgProblems: number
-  avgContributions: number
-  avgRating: number
+  eligible: number
   placed: number
   interviewing: number
   searching: number
+  avgProblems: number
+  avgRating: number | null
+  avgProfileCompletion: number
   placementRate: number
+  placementRateOfTotal: number
 }
 
 interface BatchStat {
   batch: string
   students: number
+  eligible: number
   placed: number
   interviewing: number
   searching: number
   avgProblems: number
   placementRate: number
-}
-
-interface TopPerformer {
-  id: string
-  name: string
-  rollNumber: string
-  branch: string
-  graduationYear: number | null
-  totalProblems: number
-  githubContributions: number
-  contestsAttended: number
-  currentRating: number
-  overallRank: string
-  placementStatus: string
 }
 
 interface SupportStudent {
@@ -76,8 +79,10 @@ interface SupportStudent {
   name: string
   rollNumber: string
   branch: string
+  graduationYear: number | null
   totalProblems: number
   platforms: number
+  profileCompletionPct: number
   reasons: string[]
   placementStatus: string
 }
@@ -98,11 +103,18 @@ interface AnnouncementItem {
   title: string
   message: string
   type: string
+  pinned?: boolean
   createdAt: string
 }
 
 interface CollegeDashboardPayload {
   college: { name: string; code: string; location?: string }
+  filters: {
+    department: string
+    batch: string
+    availableDepartments: string[]
+    availableBatches: string[]
+  }
   overview: {
     totalStudents: number
     activeStudents: number
@@ -110,56 +122,63 @@ interface CollegeDashboardPayload {
     incompleteProfiles: number
     lowActivityStudents: number
     registrationRate: number
-    avgProblems: number
-    avgContributions: number
-    avgRating: number
-    placementRate: number
+    avgProfileCompletion: number
+    avgProblems: number | null
+    avgContributions: number | null
+    avgRating: number | null
+    placementRate: number | null
+    placementRateOfTotal: number | null
     avgPackageLpa: number | null
+    highestPackageLpa: number | null
     packageSampleSize: number
+    activeDrivesCount: number
+    totalDrivesCount: number
   }
   placement: {
     total: number
+    eligible: number
     placed: number
     interviewing: number
     searching: number
-    placementRate: number
+    placementRate: number | null
+    placementRateOfTotal: number | null
   }
+  pipeline: Array<{ stage: string; count: number }>
   departments: DepartmentStat[]
   batches: BatchStat[]
   companyHiring: Array<{ company: string; hired: number }>
-  topPerformers: TopPerformer[]
   needsSupport: SupportStudent[]
   activeDrives: ActiveDrive[]
   announcements: AnnouncementItem[]
   lastUpdated: string
 }
 
-function formatDate(value: string | null | undefined): string | null {
-  if (!value) return null
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return null
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-}
+const PIPELINE_COLORS = ["#64748B", "#7C3AED", "#D97706", "#059669"]
 
 export function CollegeDashboardClient({ college }: { college: CollegeProfile }) {
   const [data, setData] = useState<CollegeDashboardPayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState("overview")
+  const [department, setDepartment] = useState("all")
+  const [batch, setBatch] = useState("all")
 
   const loadDashboard = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch("/api/college/dashboard")
+      const params = new URLSearchParams()
+      if (department !== "all") params.set("department", department)
+      if (batch !== "all") params.set("batch", batch)
+      const qs = params.toString()
+      const res = await fetch(`/api/college/dashboard${qs ? `?${qs}` : ""}`, { cache: "no-store" })
       if (!res.ok) throw new Error(`Failed (${res.status})`)
       setData(await res.json())
     } catch {
-      setError("Could not load college placement data. Please retry.")
+      setError("Unable to retrieve placement records right now. Please try again.")
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [department, batch])
 
   useEffect(() => {
     void loadDashboard()
@@ -169,18 +188,56 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
   const collegeCode = data?.college.code ?? college.collegeCode
   const overview = data?.overview
   const placement = data?.placement
+  const availableDepartments = data?.filters.availableDepartments ?? []
+  const availableBatches = data?.filters.availableBatches ?? []
+  const hasFilters = department !== "all" || batch !== "all"
+
+  const placementRateValue =
+    overview?.placementRate != null ? `${overview.placementRate}%` : "N/A"
+  const placementRateSub =
+    overview?.placementRate != null
+      ? `${placement?.placed ?? 0} of ${placement?.eligible ?? 0} eligible students`
+      : "No eligible student records yet"
+
+  const packageValue =
+    overview?.avgPackageLpa != null ? formatPackageLpa(overview.avgPackageLpa) : "Not recorded"
+  const packageSub =
+    overview?.avgPackageLpa != null
+      ? `Highest: ${formatPackageLpa(overview.highestPackageLpa)} (n=${overview.packageSampleSize})`
+      : "Record packages on placed students"
+
+  const maxPipeline = Math.max(1, ...(data?.pipeline ?? []).map((p) => p.count))
 
   return (
-    <div className="space-y-6 pb-8">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground truncate">
+    <div className="space-y-6 pb-10">
+      {/* ── INSTITUTIONAL HEADER ─────────────────────────────────── */}
+      <header className="flex flex-col gap-4 border-b border-border/80 pb-5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className="font-semibold uppercase tracking-wider text-foreground/80">
+              Placement Office Overview
+            </span>
+            {collegeCode && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>Institution Code: {collegeCode}</span>
+              </>
+            )}
+          </div>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground truncate">
             {collegeName}
           </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {[collegeCode, data?.college.location ?? college.location].filter(Boolean).join(" · ")}
-            {data?.lastUpdated && ` · Updated ${new Date(data.lastUpdated).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}`}
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            {[data?.college.location || college.location || "Campus Workspace"]
+              .filter(Boolean)
+              .join(" · ")}
+            {data?.lastUpdated &&
+              ` · Last updated ${new Date(data.lastUpdated).toLocaleString("en-US", {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}`}
           </p>
         </div>
 
@@ -194,30 +251,94 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
             className="gap-1.5"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            Refresh
+            Refresh Data
           </Button>
           <Button asChild size="sm" variant="outline" className="gap-1.5">
             <Link href="/college/reports">
               <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
-              Export reports
+              Export Reports
             </Link>
           </Button>
-          <Button asChild size="sm" className="gap-1.5">
+          <Button
+            asChild
+            size="sm"
+            className="gap-1.5 bg-violet-700 hover:bg-violet-800 text-[#ffffff] border-0"
+          >
             <Link href="/college/drives">
               <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
-              Manage drives
+              Manage Campus Drives
             </Link>
           </Button>
         </div>
+      </header>
+
+      {/* ── COHORT FILTERS ───────────────────────────────────────── */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Department</span>
+            <Select value={department} onValueChange={setDepartment}>
+              <SelectTrigger className="h-8 w-[165px] text-xs" aria-label="Filter by department">
+                <SelectValue placeholder="All Departments" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Departments</SelectItem>
+                {availableDepartments.map((d) => (
+                  <SelectItem key={d} value={d}>
+                    {d}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Graduation Batch</span>
+            <Select value={batch} onValueChange={setBatch}>
+              <SelectTrigger className="h-8 w-[140px] text-xs" aria-label="Filter by graduation batch">
+                <SelectValue placeholder="All Batches" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Batches</SelectItem>
+                {availableBatches.map((b) => (
+                  <SelectItem key={b} value={b}>
+                    Batch {b}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {hasFilters && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setDepartment("all")
+                setBatch("all")
+              }}
+              className="h-8 gap-1 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Reset filters
+            </Button>
+          )}
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          Placement rate = Placed ÷ Eligible students
+        </span>
       </div>
 
       {error && (
         <div
           role="alert"
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3"
         >
           <div className="flex items-center gap-2.5 text-sm text-foreground">
-            <AlertCircle className="h-4 w-4 text-destructive shrink-0" aria-hidden="true" />
+            <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" aria-hidden="true" />
             <span>{error}</span>
           </div>
           <Button type="button" size="sm" variant="outline" onClick={() => void loadDashboard()}>
@@ -226,214 +347,237 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
         </div>
       )}
 
-      {/* Overview KPI strip */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      {/* ── EXECUTIVE KPI GRID (4 × 2) ───────────────────────────── */}
+      <section aria-label="Executive placement metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
-          label="Registered"
+          label="Registered Students"
           value={(overview?.totalStudents ?? 0).toLocaleString("en-US")}
-          subtitle="Total students"
+          subtitle={`${overview?.activeStudents ?? 0} with linked coding profiles (${overview?.registrationRate ?? 0}%)`}
           icon={GraduationCap}
-          accentClassName="text-violet-700 dark:text-violet-400 bg-violet-500/10"
+          accentClassName="text-slate-700 dark:text-slate-300 bg-slate-500/12"
           loading={loading}
         />
         <MetricCard
-          label="Eligible"
+          label="Eligible Students"
           value={(overview?.eligibleStudents ?? 0).toLocaleString("en-US")}
-          subtitle="Active & open to work"
+          subtitle="Available and open for campus placement"
           icon={Users}
-          accentClassName="text-blue-700 dark:text-blue-400 bg-blue-500/10"
+          accentClassName="text-violet-700 dark:text-violet-400 bg-violet-500/12"
           loading={loading}
         />
         <MetricCard
-          label="Placed"
+          label="Students Placed"
           value={(placement?.placed ?? 0).toLocaleString("en-US")}
-          subtitle="Marked as placed"
+          subtitle="Confirmed placement offers recorded"
           icon={CheckCircle2}
-          accentClassName="text-emerald-700 dark:text-emerald-400 bg-emerald-500/10"
-          loading={loading}
-        />
-        <MetricCard
-          label="Interviewing"
-          value={(placement?.interviewing ?? 0).toLocaleString("en-US")}
-          subtitle="In active rounds"
-          icon={Clock}
-          accentClassName="text-amber-700 dark:text-amber-400 bg-amber-500/10"
-          loading={loading}
-        />
-        <MetricCard
-          label="Searching"
-          value={(placement?.searching ?? 0).toLocaleString("en-US")}
-          subtitle="Awaiting placement"
-          icon={Search}
-          accentClassName="text-muted-foreground bg-muted"
+          accentClassName="text-emerald-700 dark:text-emerald-400 bg-emerald-500/12"
           loading={loading}
         />
         <MetricCard
           label="Placement Rate"
-          value={`${overview?.placementRate ?? 0}%`}
-          subtitle={
-            overview?.avgPackageLpa != null
-              ? `Avg ${overview.avgPackageLpa} LPA (n=${overview.packageSampleSize})`
-              : "No salary data stored"
-          }
-          icon={Briefcase}
-          accentClassName="text-emerald-700 dark:text-emerald-400 bg-emerald-500/10"
+          value={placementRateValue}
+          subtitle={placementRateSub}
+          icon={TrendingUp}
+          accentClassName="text-emerald-700 dark:text-emerald-400 bg-emerald-500/12"
           loading={loading}
         />
+        <MetricCard
+          label="Awaiting Placement"
+          value={(placement?.searching ?? 0).toLocaleString("en-US")}
+          subtitle="Registered students currently seeking offers"
+          icon={Search}
+          accentClassName="text-slate-700 dark:text-slate-300 bg-slate-500/12"
+          loading={loading}
+        />
+        <MetricCard
+          label="Currently Interviewing"
+          value={(placement?.interviewing ?? 0).toLocaleString("en-US")}
+          subtitle="Participating in active recruitment rounds"
+          icon={Clock}
+          accentClassName="text-amber-700 dark:text-amber-400 bg-amber-500/12"
+          loading={loading}
+        />
+        <MetricCard
+          label="Active Campus Drives"
+          value={(overview?.activeDrivesCount ?? 0).toLocaleString("en-US")}
+          subtitle={`${overview?.totalDrivesCount ?? 0} total drives recorded`}
+          icon={Briefcase}
+          accentClassName="text-violet-700 dark:text-violet-400 bg-violet-500/12"
+          loading={loading}
+        />
+        <MetricCard
+          label="Average Package"
+          value={packageValue}
+          subtitle={packageSub}
+          icon={IndianRupee}
+          accentClassName="text-amber-700 dark:text-amber-400 bg-amber-500/12"
+          loading={loading}
+        />
+      </section>
+
+      {/* ── DEPARTMENT COMPARISON + RECRUITMENT PIPELINE ─────────── */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7 min-w-0">
+          <SectionCard
+            title="Department-wise Placement Comparison"
+            description="Normalized departments showing eligible pool, confirmed placements, and placement rate."
+            loading={loading}
+            error={error}
+            onRetry={() => void loadDashboard()}
+            action={
+              <Link
+                href="/college/analytics"
+                className="inline-flex items-center gap-1 text-xs font-medium text-violet-700 dark:text-violet-400 hover:underline"
+              >
+                Detailed analytics <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            }
+          >
+            {!data || data.departments.length === 0 ? (
+              <EmptyState
+                icon={Building2}
+                title="No department records available"
+                description="Once students register with their department name under your institution code, comparisons will appear here automatically."
+              />
+            ) : (
+              <div className="space-y-5">
+                <div className="relative h-60 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.departments} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" strokeOpacity={0.7} />
+                      <XAxis dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <Tooltip
+                        wrapperStyle={{ zIndex: 30 }}
+                        contentStyle={INSTITUTIONAL_TOOLTIP_STYLE}
+                        itemStyle={{ color: "var(--foreground)", fontWeight: 500 }}
+                        labelStyle={{ color: "var(--muted-foreground)", fontWeight: 600 }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: "12px" }} />
+                      <Bar dataKey="eligible" name="Eligible Students" fill="#7C3AED" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                      <Bar dataKey="placed" name="Students Placed" fill="#059669" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
+                        <th className="pb-2.5 pr-4">Department</th>
+                        <th className="pb-2.5 pr-4 text-right">Registered</th>
+                        <th className="pb-2.5 pr-4 text-right">Eligible</th>
+                        <th className="pb-2.5 pr-4 text-right">Placed</th>
+                        <th className="pb-2.5 pr-4 text-right">Avg. Solved</th>
+                        <th className="pb-2.5 text-right">Rate (Eligible)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60">
+                      {data.departments.map((d) => (
+                        <tr key={d.name} className="hover:bg-muted/30 transition-colors">
+                          <td className="py-2.5 pr-4 font-medium text-foreground">{d.name}</td>
+                          <td className="py-2.5 pr-4 text-right tabular-nums text-muted-foreground">{d.students}</td>
+                          <td className="py-2.5 pr-4 text-right tabular-nums text-muted-foreground">{d.eligible}</td>
+                          <td className="py-2.5 pr-4 text-right tabular-nums font-medium text-emerald-700 dark:text-emerald-400">
+                            {d.placed}
+                          </td>
+                          <td className="py-2.5 pr-4 text-right tabular-nums text-muted-foreground">{d.avgProblems}</td>
+                          <td className="py-2.5 text-right tabular-nums font-semibold text-foreground">
+                            {d.eligible > 0 ? `${d.placementRate}%` : "N/A"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </SectionCard>
+        </div>
+
+        <div className="lg:col-span-5 min-w-0">
+          <SectionCard
+            title="Recruitment Pipeline"
+            description="Student progression from registration through confirmed placement."
+            loading={loading}
+            action={
+              <Link
+                href="/college/students"
+                className="inline-flex items-center gap-1 text-xs font-medium text-violet-700 dark:text-violet-400 hover:underline"
+              >
+                Directory <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            }
+          >
+            {!data || data.overview.totalStudents === 0 ? (
+              <EmptyState
+                icon={Users}
+                title="No cohort pipeline yet"
+                description="Register students under your college code to monitor placement progression."
+              />
+            ) : (
+              <div className="space-y-4">
+                {data.pipeline.map((step, idx) => {
+                  const widthPct = Math.max(step.count > 0 ? 6 : 0, Math.round((step.count / maxPipeline) * 100))
+                  const shareOfTotal =
+                    data.overview.totalStudents > 0
+                      ? Math.round((step.count / data.overview.totalStudents) * 100)
+                      : 0
+                  return (
+                    <div key={step.stage} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-foreground">{step.stage}</span>
+                        <span className="tabular-nums text-muted-foreground">
+                          <strong className="text-foreground">{step.count.toLocaleString("en-US")}</strong>{" "}
+                          ({shareOfTotal}% of registered)
+                        </span>
+                      </div>
+                      <div className="h-3 w-full rounded-md bg-muted overflow-hidden">
+                        <div
+                          className="h-full rounded-md transition-all duration-300 motion-reduce:transition-none"
+                          style={{
+                            width: `${widthPct}%`,
+                            backgroundColor: PIPELINE_COLORS[idx] ?? "#64748B",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+
+                <div className="pt-4 mt-4 border-t border-border/70 grid grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-lg border border-border bg-muted/20 p-3">
+                    <p className="text-muted-foreground">Avg. Profile Completion</p>
+                    <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">
+                      {overview?.avgProfileCompletion ?? 0}%
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-muted/20 p-3">
+                    <p className="text-muted-foreground">Platform Adoption</p>
+                    <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">
+                      {overview?.registrationRate ?? 0}%
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </SectionCard>
+        </div>
       </div>
 
-      {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="h-10 flex-wrap">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="analytics">Analytics</TabsTrigger>
-          <TabsTrigger value="support">
-            Needs Attention
-            {!loading && (overview?.incompleteProfiles ?? 0) > 0 && (
-              <span className="ml-1.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
-                {overview?.incompleteProfiles}
-              </span>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="drives">Drives & Announcements</TabsTrigger>
-        </TabsList>
-
-        {/* ── OVERVIEW ─────────────────────────────────────────────── */}
-        <TabsContent value="overview" className="space-y-6">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Department chart */}
-            <div className="lg:col-span-7 min-w-0">
-              <SectionCard
-                title="Department placement comparison"
-                description="Registered students, placed count, and average coding problems solved."
-                loading={loading}
-                error={error}
-                onRetry={() => void loadDashboard()}
-              >
-                {!data || data.departments.length === 0 ? (
-                  <EmptyState
-                    icon={Building2}
-                    title="No department records yet"
-                    description="Department comparisons will appear once students with branch information register under your college code."
-                  />
-                ) : (
-                  <div className="space-y-6">
-                    <div className="h-64 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={data.departments} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                          <XAxis dataKey="name" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                          <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                          <Tooltip
-                            contentStyle={{
-                              backgroundColor: "hsl(var(--card))",
-                              border: "1px solid hsl(var(--border))",
-                              borderRadius: "8px",
-                              fontSize: "12px",
-                            }}
-                          />
-                          <Bar dataKey="students" name="Students" fill="#7c3aed" radius={[4, 4, 0, 0]} />
-                          <Bar dataKey="placed" name="Placed" fill="#10b981" radius={[4, 4, 0, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
-                            <th className="pb-2.5 pr-4">Department</th>
-                            <th className="pb-2.5 pr-4 text-right">Students</th>
-                            <th className="pb-2.5 pr-4 text-right">Placed</th>
-                            <th className="pb-2.5 pr-4 text-right">Avg Problems</th>
-                            <th className="pb-2.5 text-right">Rate</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border/60">
-                          {data.departments.map((d) => (
-                            <tr key={d.name}>
-                              <td className="py-2.5 pr-4 font-medium text-foreground">{d.name}</td>
-                              <td className="py-2.5 pr-4 text-right tabular-nums text-muted-foreground">{d.students}</td>
-                              <td className="py-2.5 pr-4 text-right tabular-nums text-emerald-700 dark:text-emerald-400 font-medium">{d.placed}</td>
-                              <td className="py-2.5 pr-4 text-right tabular-nums text-muted-foreground">{d.avgProblems}</td>
-                              <td className="py-2.5 text-right tabular-nums font-semibold text-foreground">{d.placementRate}%</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-              </SectionCard>
-            </div>
-
-            {/* Top performers */}
-            <div className="lg:col-span-5 min-w-0">
-              <SectionCard
-                title="Top performers"
-                description="Ranked by problems solved, contributions, and contests."
-                loading={loading}
-                error={error}
-                onRetry={() => void loadDashboard()}
-                action={
-                  <Link
-                    href="/college/students"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                  >
-                    View all <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                }
-              >
-                {!data || data.topPerformers.length === 0 ? (
-                  <EmptyState
-                    icon={Trophy}
-                    title="No synced student stats yet"
-                    description="Students appear here after linking and syncing their coding platforms."
-                  />
-                ) : (
-                  <ul className="space-y-2.5">
-                    {data.topPerformers.slice(0, 6).map((student, idx) => (
-                      <li
-                        key={student.id}
-                        className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/60 px-3.5 py-2.5"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold text-foreground">
-                            {idx + 1}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-foreground truncate">{student.name}</p>
-                            <p className="text-xs text-muted-foreground truncate">
-                              {student.rollNumber} · {student.branch}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2.5 shrink-0">
-                          <div className="text-right">
-                            <p className="text-sm font-semibold tabular-nums text-foreground">{student.totalProblems}</p>
-                            <p className="text-xs text-muted-foreground">solved</p>
-                          </div>
-                          <StatusBadge status={student.placementStatus} />
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </SectionCard>
-            </div>
-          </div>
-
-          {/* Batch comparison */}
+      {/* ── BATCH COMPARISON + TOP RECRUITING COMPANIES ──────────── */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7 min-w-0">
           <SectionCard
-            title="Batch-wise placement comparison"
-            description="Grouped by student graduation year stored in MongoDB."
+            title="Graduation Batch Comparison"
+            description="Current and historical cohorts kept separate for accurate institutional reporting."
             loading={loading}
           >
             {!data || data.batches.length === 0 ? (
               <EmptyState
                 icon={GraduationCap}
-                title="No batch data yet"
-                description="Batch metrics will appear once students with graduation years are registered."
+                title="No cohort records yet"
+                description="Batch-level summaries appear once student graduation years are recorded."
               />
             ) : (
               <div className="overflow-x-auto">
@@ -441,24 +585,30 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
                   <thead>
                     <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
                       <th className="pb-2.5 pr-4">Batch</th>
-                      <th className="pb-2.5 pr-4 text-right">Students</th>
+                      <th className="pb-2.5 pr-4 text-right">Registered</th>
+                      <th className="pb-2.5 pr-4 text-right">Eligible</th>
                       <th className="pb-2.5 pr-4 text-right">Placed</th>
                       <th className="pb-2.5 pr-4 text-right">Interviewing</th>
-                      <th className="pb-2.5 pr-4 text-right">Searching</th>
-                      <th className="pb-2.5 pr-4 text-right">Avg Problems</th>
                       <th className="pb-2.5 text-right">Placement Rate</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
                     {data.batches.map((b) => (
-                      <tr key={b.batch}>
-                        <td className="py-2.5 pr-4 font-medium text-foreground">{b.batch}</td>
+                      <tr key={b.batch} className="hover:bg-muted/30 transition-colors">
+                        <td className="py-2.5 pr-4 font-medium text-foreground">
+                          {b.batch === "Unspecified" ? "Unspecified" : `Class of ${b.batch}`}
+                        </td>
                         <td className="py-2.5 pr-4 text-right tabular-nums text-muted-foreground">{b.students}</td>
-                        <td className="py-2.5 pr-4 text-right tabular-nums text-emerald-700 dark:text-emerald-400 font-medium">{b.placed}</td>
-                        <td className="py-2.5 pr-4 text-right tabular-nums text-amber-700 dark:text-amber-400">{b.interviewing}</td>
-                        <td className="py-2.5 pr-4 text-right tabular-nums text-muted-foreground">{b.searching}</td>
-                        <td className="py-2.5 pr-4 text-right tabular-nums text-muted-foreground">{b.avgProblems}</td>
-                        <td className="py-2.5 text-right tabular-nums font-semibold text-foreground">{b.placementRate}%</td>
+                        <td className="py-2.5 pr-4 text-right tabular-nums text-muted-foreground">{b.eligible}</td>
+                        <td className="py-2.5 pr-4 text-right tabular-nums font-medium text-emerald-700 dark:text-emerald-400">
+                          {b.placed}
+                        </td>
+                        <td className="py-2.5 pr-4 text-right tabular-nums text-amber-700 dark:text-amber-400">
+                          {b.interviewing}
+                        </td>
+                        <td className="py-2.5 text-right tabular-nums font-semibold text-foreground">
+                          {b.eligible > 0 ? `${b.placementRate}%` : "N/A"}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -466,198 +616,185 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
               </div>
             )}
           </SectionCard>
-        </TabsContent>
+        </div>
 
-        {/* ── ANALYTICS (lazy-mounted) ─────────────────────────────── */}
-        <TabsContent value="analytics" className="space-y-6">
-          {data?.companyHiring && data.companyHiring.length > 0 && (
-            <SectionCard
-              title="Company-wise hiring"
-              description="Count of placed students grouped by recorded company name."
-            >
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.companyHiring} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                    <XAxis dataKey="company" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                    <YAxis allowDecimals={false} tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "hsl(var(--card))",
-                        border: "1px solid hsl(var(--border))",
-                        borderRadius: "8px",
-                        fontSize: "12px",
-                      }}
-                    />
-                    <Bar dataKey="hired" name="Hired" fill="#10b981" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </SectionCard>
-          )}
-          <BatchAnalytics college={college} />
-        </TabsContent>
-
-        {/* ── NEEDS ATTENTION ──────────────────────────────────────── */}
-        <TabsContent value="support" className="space-y-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <MetricCard
-              label="Incomplete profiles"
-              value={overview?.incompleteProfiles ?? 0}
-              subtitle="Missing platforms, skills, LinkedIn, or branch"
-              icon={Users}
-              accentClassName="text-amber-700 dark:text-amber-400 bg-amber-500/10"
-              loading={loading}
-            />
-            <MetricCard
-              label="Low coding activity"
-              value={overview?.lowActivityStudents ?? 0}
-              subtitle="No linked platforms or fewer than 50 solved"
-              icon={AlertCircle}
-              accentClassName="text-rose-700 dark:text-rose-400 bg-rose-500/10"
-              loading={loading}
-            />
-          </div>
-
+        <div className="lg:col-span-5 min-w-0">
           <SectionCard
-            title="Students requiring placement support"
-            description="Unplaced students with incomplete profiles or low synced coding activity."
+            title="Recruiting Outcomes by Company"
+            description="Confirmed hires grouped by recorded employer name."
             loading={loading}
             action={
-              <Button asChild size="sm" variant="outline">
-                <Link href="/college/students">Manage students</Link>
-              </Button>
+              <Link
+                href="/college/companies"
+                className="inline-flex items-center gap-1 text-xs font-medium text-violet-700 dark:text-violet-400 hover:underline"
+              >
+                Company network <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
             }
           >
-            {!data || data.needsSupport.length === 0 ? (
+            {!data || data.companyHiring.length === 0 ? (
               <EmptyState
-                icon={CheckCircle2}
-                title="No students flagged right now"
-                description="All registered students have completed profiles and active platform links, or no student records exist yet."
+                icon={Building2}
+                title="No employer hire counts recorded yet"
+                description="When students marked as Placed include their company name, hiring totals appear here."
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
-                      <th className="pb-2.5 pr-4">Student</th>
-                      <th className="pb-2.5 pr-4">Branch</th>
-                      <th className="pb-2.5 pr-4 text-right">Problems</th>
-                      <th className="pb-2.5 pr-4">Attention Needed</th>
-                      <th className="pb-2.5 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/60">
-                    {data.needsSupport.map((s) => (
-                      <tr key={s.id}>
-                        <td className="py-3 pr-4">
-                          <p className="font-medium text-foreground">{s.name}</p>
-                          <p className="text-xs text-muted-foreground">{s.rollNumber}</p>
-                        </td>
-                        <td className="py-3 pr-4 text-muted-foreground">{s.branch}</td>
-                        <td className="py-3 pr-4 text-right tabular-nums text-foreground">{s.totalProblems}</td>
-                        <td className="py-3 pr-4">
-                          <div className="flex flex-wrap gap-1.5">
-                            {s.reasons.map((r) => (
-                              <Badge key={r} variant="outline" className="text-xs font-normal">
-                                {r}
-                              </Badge>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="py-3 text-right">
-                          <StatusBadge status={s.placementStatus} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="space-y-3">
+                {data.companyHiring.slice(0, 6).map((c) => {
+                  const max = Math.max(1, ...data.companyHiring.map((x) => x.hired))
+                  const pct = Math.round((c.hired / max) * 100)
+                  return (
+                    <div key={c.company} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-foreground truncate">{c.company}</span>
+                        <span className="font-semibold tabular-nums text-foreground">
+                          {c.hired} {c.hired === 1 ? "hire" : "hires"}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                        <div className="h-full rounded-full bg-emerald-600" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
             )}
           </SectionCard>
-        </TabsContent>
+        </div>
+      </div>
 
-        {/* ── DRIVES & ANNOUNCEMENTS ───────────────────────────────── */}
-        <TabsContent value="drives" className="space-y-6">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <SectionCard
-              title="Active campus drives"
-              description="Current active drives linked to your college code."
-              loading={loading}
-              action={
-                <Button asChild size="sm" variant="outline">
-                  <Link href="/college/drives">Open drives</Link>
-                </Button>
-              }
-            >
-              {!data || data.activeDrives.length === 0 ? (
-                <EmptyState
-                  icon={Briefcase}
-                  title="No active drives"
-                  description="Create or invite companies to launch a campus recruitment drive."
-                />
-              ) : (
-                <ul className="space-y-2.5">
-                  {data.activeDrives.map((drive) => (
-                    <li
-                      key={drive._id}
-                      className="flex items-start justify-between gap-3 rounded-lg border border-border/70 bg-background/60 p-3.5"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-foreground truncate">{drive.title}</p>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {drive.companyName} · {drive.type}
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          {drive.applications} applicants
-                          {formatDate(drive.deadline) ? ` · Due ${formatDate(drive.deadline)}` : ""}
-                        </p>
-                      </div>
-                      <StatusBadge status={drive.status} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </SectionCard>
+      {/* ── UPCOMING DRIVES + RECENT ANNOUNCEMENTS ───────────────── */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <SectionCard
+          title="Active & Upcoming Campus Drives"
+          description="Live drives available to your institution's students."
+          loading={loading}
+          action={
+            <Button asChild size="sm" variant="outline">
+              <Link href="/college/drives">Open Campus Drives</Link>
+            </Button>
+          }
+        >
+          {!data || data.activeDrives.length === 0 ? (
+            <EmptyState
+              icon={Briefcase}
+              title="No active drives scheduled"
+              description="Publish a campus drive or coordinate with recruiting partners to open student applications."
+            />
+          ) : (
+            <ul className="divide-y divide-border/60">
+              {data.activeDrives.slice(0, 5).map((drive) => (
+                <li key={drive._id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground truncate">{drive.title}</p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {drive.companyName} · {drive.type} · {drive.location || "On Campus"}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {drive.applications} applicant{drive.applications === 1 ? "" : "s"}
+                      {drive.deadline ? ` · Deadline: ${formatReadableDate(drive.deadline)}` : ""}
+                    </p>
+                  </div>
+                  <StatusBadge status={drive.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
 
-            <SectionCard
-              title="Placement announcements"
-              description="Recent updates published to students."
-              loading={loading}
-              action={
-                <Button asChild size="sm" variant="outline">
-                  <Link href="/college/announcements">Post update</Link>
-                </Button>
-              }
-            >
-              {!data || data.announcements.length === 0 ? (
-                <EmptyState
-                  icon={Megaphone}
-                  title="No announcements yet"
-                  description="Share drive deadlines, prep workshops, or shortlists with your students."
-                />
-              ) : (
-                <ul className="space-y-2.5">
-                  {data.announcements.map((a) => (
-                    <li
-                      key={a._id}
-                      className="rounded-lg border border-border/70 bg-background/60 p-3.5"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm font-semibold text-foreground">{a.title}</p>
-                        <span className="text-xs text-muted-foreground shrink-0">
-                          {formatDate(a.createdAt) ?? ""}
-                        </span>
+        <SectionCard
+          title="Recent Announcements"
+          description="Official circulars and placement updates shared with students."
+          loading={loading}
+          action={
+            <Button asChild size="sm" variant="outline">
+              <Link href="/college/announcements">Manage Announcements</Link>
+            </Button>
+          }
+        >
+          {!data || data.announcements.length === 0 ? (
+            <EmptyState
+              icon={Megaphone}
+              title="No announcements published"
+              description="Post drive deadlines, training schedules, or shortlist updates for students."
+            />
+          ) : (
+            <ul className="divide-y divide-border/60">
+              {data.announcements.slice(0, 5).map((a) => (
+                <li key={a._id} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-foreground truncate">{a.title}</p>
+                    <span className="text-xs text-muted-foreground shrink-0">
+                      {formatReadableDate(a.createdAt)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{a.message}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+      </div>
+
+      {/* ── PLACEMENT SUPPORT & OUTREACH ─────────────────────────── */}
+      <SectionCard
+        title="Students Who May Benefit From Placement Support"
+        description="Unplaced students with incomplete profiles or limited recorded practice activity. Coding activity alone does not measure overall employability."
+        loading={loading}
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link href="/college/students">Review Student Directory</Link>
+          </Button>
+        }
+      >
+        {!data || data.needsSupport.length === 0 ? (
+          <EmptyState
+            icon={CheckCircle2}
+            title="All current records look ready"
+            description="No unplaced students currently have incomplete profiles or missing platform links."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
+                  <th className="pb-2.5 pr-4">Student</th>
+                  <th className="pb-2.5 pr-4">Department</th>
+                  <th className="pb-2.5 pr-4 text-right">Profile</th>
+                  <th className="pb-2.5 pr-4">Recommended Follow-up</th>
+                  <th className="pb-2.5 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {data.needsSupport.slice(0, 8).map((s) => (
+                  <tr key={s.id} className="hover:bg-muted/30 transition-colors">
+                    <td className="py-3 pr-4">
+                      <p className="font-medium text-foreground">{s.name}</p>
+                      <p className="text-xs text-muted-foreground">{s.rollNumber}</p>
+                    </td>
+                    <td className="py-3 pr-4 text-muted-foreground">{s.branch}</td>
+                    <td className="py-3 pr-4 text-right tabular-nums text-foreground">
+                      {s.profileCompletionPct}%
+                    </td>
+                    <td className="py-3 pr-4">
+                      <div className="flex flex-wrap gap-1.5">
+                        {s.reasons.map((r) => (
+                          <Badge key={r} variant="outline" className="text-xs font-normal">
+                            {r}
+                          </Badge>
+                        ))}
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{a.message}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </SectionCard>
+                    </td>
+                    <td className="py-3 text-right">
+                      <StatusBadge status={s.placementStatus} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </TabsContent>
-      </Tabs>
+        )}
+      </SectionCard>
     </div>
   )
 }

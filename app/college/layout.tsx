@@ -10,5 +10,9 @@ export default async function CollegeLayout({ children }: { children: React.Reac
   const user = await getCurrentUser()
   if (!user || user.role !== "college") redirect("/login")
 
-  return <DashboardShell user={serializeUser(user) as any}>{children}</DashboardShell>
+  return (
+    <DashboardShell user={serializeUser(user) as any}>
+      <div className="min-h-screen bg-zinc-50/70 dark:bg-[#0B0B10]">{children}</div>
+    </DashboardShell>
+  )
 }

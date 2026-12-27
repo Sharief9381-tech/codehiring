@@ -1,218 +1,443 @@
 "use client"
 
-import { useState } from "react"
-import { Card, CardContent } from "@/frontend/components/ui/card"
+import { useState, useEffect, useCallback } from "react"
 import { Button } from "@/frontend/components/ui/button"
 import { Input } from "@/frontend/components/ui/input"
 import { Label } from "@/frontend/components/ui/label"
-import { Badge } from "@/frontend/components/ui/badge"
 import { Textarea } from "@/frontend/components/ui/textarea"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/frontend/components/ui/dialog"
-import { Bell, Plus, Megaphone, GraduationCap, Building2, Clock, Pin, Trash2 } from "lucide-react"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/frontend/components/ui/select"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/frontend/components/ui/dialog"
+import { toast } from "sonner"
+import {
+  Plus,
+  Megaphone,
+  Pin,
+  Trash2,
+  RefreshCw,
+  AlertCircle,
+  Loader2,
+  Clock,
+} from "lucide-react"
+import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
+import { formatReadableDate } from "@/shared/college-utils"
 
 interface Announcement {
-  id: string; title: string; message: string; audience: string
-  branch: string | null; year: string | null; type: string
-  createdAt: string; pinned: boolean
+  id: string
+  title: string
+  message: string
+  type: "general" | "drive" | "training" | "alert"
+  audience: "all" | "branch" | "year"
+  branch: string | null
+  year: string | null
+  status: "published" | "draft"
+  pinned: boolean
+  createdAt: string
 }
 
-const MOCK: Announcement[] = [
-  { id: "1", title: "Google Campus Drive - Register Now", message: "Google visits Feb 20. Eligible: CSE/IT 2026, 7+ CGPA. Register by Feb 15.", audience: "all", branch: null, year: null, type: "drive", createdAt: "2026-01-18", pinned: true },
-  { id: "2", title: "Infosys Resume Deadline Extended", message: "Resume submission for Infosys drive extended to Feb 22.", audience: "branch", branch: "CSE", year: null, type: "alert", createdAt: "2026-01-17", pinned: false },
-  { id: "3", title: "Mock Interview Session - Jan 25", message: "Mock interviews for 4th year. Seminar Hall, 10 AM - 4 PM.", audience: "year", branch: null, year: "4th Year", type: "training", createdAt: "2026-01-16", pinned: false },
-  { id: "4", title: "DSA Workshop - Microsoft", message: "Microsoft is conducting a 2-day DSA workshop for all branches. Seats limited.", audience: "all", branch: null, year: null, type: "training", createdAt: "2026-01-15", pinned: false },
-  { id: "5", title: "Placement Brochure Submission", message: "Final placement brochure to be submitted by Jan 30. Contact TPO for format.", audience: "all", branch: null, year: null, type: "general", createdAt: "2026-01-14", pinned: false },
-]
+const CATEGORY_LABEL: Record<string, string> = {
+  drive: "Campus Drive",
+  alert: "Deadline Alert",
+  training: "Training & Workshop",
+  general: "General Circular",
+}
 
-const TYPE_CONFIG: Record<string, { gradient: string; badge: string; icon: any }> = {
-  drive:    { gradient: "from-violet-500/15 to-purple-500/5 border-violet-500/20",  badge: "bg-violet-500/15 text-violet-600",  icon: Building2   },
-  alert:    { gradient: "from-amber-500/15 to-orange-500/5 border-amber-500/20",    badge: "bg-amber-500/15 text-amber-600",    icon: Bell        },
-  training: { gradient: "from-blue-500/15 to-cyan-500/5 border-blue-500/20",        badge: "bg-blue-500/15 text-blue-600",      icon: GraduationCap },
-  general:  { gradient: "from-emerald-500/15 to-teal-500/5 border-emerald-500/20",  badge: "bg-emerald-500/15 text-emerald-600", icon: Megaphone   },
+const EMPTY_FORM = {
+  title: "",
+  message: "",
+  type: "general" as Announcement["type"],
+  audience: "all" as Announcement["audience"],
+  branch: "",
+  year: "",
+  status: "published" as Announcement["status"],
 }
 
 export function Announcements() {
-  const [list, setList] = useState<Announcement[]>(MOCK)
+  const [list, setList] = useState<Announcement[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ title: "", message: "", audience: "all", branch: "", year: "", type: "general" })
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null)
+  const [categoryFilter, setCategoryFilter] = useState("all")
 
-  const handleCreate = () => {
-    if (!form.title || !form.message) return
-    fetch("/api/college/announcements", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    }).catch(() => {})
-    setList(prev => [{
-      id: Date.now().toString(),
-      title: form.title, message: form.message,
-      audience: form.audience, branch: form.branch || null, year: form.year || null,
-      type: form.type, createdAt: new Date().toISOString().split("T")[0], pinned: false,
-    }, ...prev])
-    setForm({ title: "", message: "", audience: "all", branch: "", year: "", type: "general" })
-    setShowForm(false)
+  const loadAnnouncements = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch("/api/college/announcements", { cache: "no-store" })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json()
+      setList(Array.isArray(data.announcements) ? data.announcements : [])
+    } catch {
+      setError("Unable to load announcements right now. Please retry.")
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadAnnouncements()
+  }, [loadAnnouncements])
+
+  const handleCreate = async () => {
+    if (!form.title.trim() || !form.message.trim()) {
+      toast.error("Please enter both a title and announcement message.")
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await fetch("/api/college/announcements", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: form.title.trim(),
+          message: form.message.trim(),
+          type: form.type,
+          audience: form.audience,
+          branch: form.audience === "branch" ? form.branch.trim() : null,
+          year: form.audience === "year" ? form.year : null,
+          status: form.status,
+        }),
+      })
+      if (!res.ok) {
+        const d = await res.json().catch(() => null)
+        throw new Error(d?.error || "Failed to publish")
+      }
+      toast.success(form.status === "draft" ? "Saved as draft." : "Announcement published.")
+      setForm(EMPTY_FORM)
+      setShowForm(false)
+      void loadAnnouncements()
+    } catch (e: any) {
+      toast.error(e?.message || "Could not save announcement.")
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const togglePin = (id: string) => setList(prev => prev.map(a => a.id === id ? { ...a, pinned: !a.pinned } : a))
-  const del = (id: string) => setList(prev => prev.filter(a => a.id !== id))
+  const handleTogglePin = async (ann: Announcement) => {
+    const nextPinned = !ann.pinned
+    setList((prev) => prev.map((a) => (a.id === ann.id ? { ...a, pinned: nextPinned } : a)))
+    try {
+      const res = await fetch("/api/college/announcements", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: ann.id, pinned: nextPinned }),
+      })
+      if (!res.ok) throw new Error("Failed")
+      toast.success(nextPinned ? "Announcement pinned to top." : "Announcement unpinned.")
+    } catch {
+      setList((prev) => prev.map((a) => (a.id === ann.id ? { ...a, pinned: !nextPinned } : a)))
+      toast.error("Could not update pin status.")
+    }
+  }
 
-  const sorted = [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned))
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    setDeleteTarget(null)
+    try {
+      const res = await fetch(`/api/college/announcements?id=${encodeURIComponent(target.id)}`, {
+        method: "DELETE",
+      })
+      if (!res.ok) throw new Error("Failed")
+      setList((prev) => prev.filter((a) => a.id !== target.id))
+      toast.success("Announcement deleted.")
+    } catch {
+      toast.error("Could not delete announcement.")
+    }
+  }
+
+  const visible = [...list]
+    .filter((a) => categoryFilter === "all" || a.type === categoryFilter)
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned))
+
+  const audienceLabel = (a: Announcement) => {
+    if (a.audience === "branch" && a.branch) return `Department: ${a.branch}`
+    if (a.audience === "year" && a.year) return `Batch: ${a.year}`
+    return "All Students"
+  }
 
   return (
-    <div className="space-y-6">
-
-      {/* Header */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 pb-10">
+      <header className="flex flex-col gap-4 border-b border-border/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold">Announcements</h2>
-          <p className="text-sm text-muted-foreground">Send updates and alerts to students</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Institutional Communications
+          </p>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground mt-0.5 flex items-center gap-2.5">
+            <Megaphone className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+            Announcements
+          </h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Publish official circulars, campus drive notices, deadlines, and training schedules to students.
+          </p>
         </div>
-        <Button onClick={() => setShowForm(true)} className="gap-2">
-          <Plus className="h-4 w-4" /> New
-        </Button>
-      </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button variant="outline" size="sm" onClick={() => void loadAnnouncements()} disabled={loading} className="gap-1.5">
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            Refresh
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => setShowForm(true)}
+            className="gap-1.5 bg-violet-700 hover:bg-violet-800 text-[#ffffff] border-0"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New Announcement
+          </Button>
+        </div>
+      </header>
 
-      {/* Inline stat pills */}
-      <div className="flex items-center gap-1 flex-wrap">
-        {[
-          { label: "Total",    value: list.length,                                   color: "bg-primary/10 text-primary" },
-          { label: "Pinned",   value: list.filter(a => a.pinned).length,             color: "bg-amber-500/10 text-amber-600" },
-          { label: "Drives",   value: list.filter(a => a.type === "drive").length,   color: "bg-violet-500/10 text-violet-600" },
-          { label: "Training", value: list.filter(a => a.type === "training").length, color: "bg-blue-500/10 text-blue-600" },
-          { label: "Alerts",   value: list.filter(a => a.type === "alert").length,   color: "bg-amber-500/10 text-amber-600" },
-        ].map(s => (
-          <span key={s.label} className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${s.color}`}>
-            <span className="text-sm font-black">{s.value}</span> {s.label}
-          </span>
-        ))}
-      </div>
-
-      {/* 3-column grid */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {sorted.map(ann => {
-          const cfg = TYPE_CONFIG[ann.type] ?? TYPE_CONFIG.general
-          const Icon = cfg.icon
-          return (
-            <Card
-              key={ann.id}
-              className={`bg-gradient-to-br ${cfg.gradient} border overflow-hidden group hover:shadow-md transition-all ${ann.pinned ? "ring-1 ring-primary/30" : ""}`}
+      {/* Category Filter */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { key: "all", label: "All" },
+            { key: "drive", label: "Campus Drive" },
+            { key: "alert", label: "Deadline Alert" },
+            { key: "training", label: "Training & Workshop" },
+            { key: "general", label: "General Circular" },
+          ].map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              onClick={() => setCategoryFilter(c.key)}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                categoryFilter === c.key
+                  ? "border-violet-700 bg-violet-700 text-[#ffffff]"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/50"
+              }`}
             >
-              <CardContent className="p-4 flex flex-col gap-3 h-full">
-                {/* Icon + type + pin */}
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-background/60 backdrop-blur shrink-0">
-                      <Icon className={`h-4 w-4 ${cfg.badge.replace("bg-", "text-").replace("/15", "/90")}`} />
-                    </div>
-                    <Badge className={`text-[10px] px-2 py-0.5 ${cfg.badge}`}>{ann.type}</Badge>
-                    {ann.pinned && <Pin className="h-3 w-3 text-primary" />}
-                  </div>
-                  <Badge variant="secondary" className="text-[10px] px-2 py-0.5 shrink-0">
-                    {ann.audience === "all" ? "All" : ann.audience === "branch" ? ann.branch : ann.year}
-                  </Badge>
-                </div>
-
-                {/* Title + message */}
-                <div className="flex-1">
-                  <p className="font-semibold text-sm text-foreground leading-snug line-clamp-2">{ann.title}</p>
-                  <p className="text-xs text-muted-foreground mt-1 line-clamp-3">{ann.message}</p>
-                </div>
-
-                {/* Footer */}
-                <div className="flex items-center justify-between pt-2 border-t border-border/40 mt-auto">
-                  <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-                    <Clock className="h-3 w-3" />{ann.createdAt}
-                  </span>
-                  <div className="flex gap-1">
-                    <Button
-                      variant="ghost" size="sm"
-                      className={`h-6 w-6 p-0 ${ann.pinned ? "text-primary" : "text-muted-foreground"}`}
-                      onClick={() => togglePin(ann.id)}
-                    >
-                      <Pin className="h-3 w-3" />
-                    </Button>
-                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-destructive hover:text-destructive" onClick={() => del(ann.id)}>
-                      <Trash2 className="h-3 w-3" />
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )
-        })}
-
-        {/* "+" add card */}
-        <button
-          onClick={() => setShowForm(true)}
-          className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border hover:border-primary/50 hover:bg-primary/5 transition-all min-h-[180px] text-muted-foreground hover:text-primary"
-        >
-          <Plus className="h-8 w-8 opacity-40" />
-          <span className="text-sm font-medium">New Announcement</span>
-        </button>
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <span className="text-xs text-muted-foreground">
+          {visible.length} announcement{visible.length === 1 ? "" : "s"} · {list.filter((a) => a.pinned).length} pinned
+        </span>
       </div>
 
-      {/* Dialog */}
+      {error && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm">
+          <span className="inline-flex items-center gap-2 text-foreground">
+            <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" aria-hidden="true" />
+            {error}
+          </span>
+          <Button size="sm" variant="outline" onClick={() => void loadAnnouncements()}>
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {/* Announcement List */}
+      <div className="rounded-xl border border-border bg-card overflow-hidden">
+        {loading ? (
+          <div className="p-6 space-y-3" aria-busy="true">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-20 w-full rounded-lg bg-muted/60 animate-pulse" />
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="py-14 px-6 text-center space-y-2.5">
+            <Megaphone className="h-10 w-10 mx-auto text-muted-foreground/45" aria-hidden="true" />
+            <p className="text-sm font-medium text-foreground">
+              {categoryFilter !== "all" ? "No announcements in this category" : "No announcements published yet"}
+            </p>
+            <p className="text-xs text-muted-foreground max-w-md mx-auto">
+              Create your first official placement circular to keep students informed about drives, deadlines, and preparation sessions.
+            </p>
+            <Button size="sm" onClick={() => setShowForm(true)} className="mt-2 gap-1.5">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New Announcement
+            </Button>
+          </div>
+        ) : (
+          <ul className="divide-y divide-border/70">
+            {visible.map((ann) => (
+              <li key={ann.id} className="p-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between hover:bg-muted/20 transition-colors">
+                <div className="space-y-1.5 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {ann.pinned && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-400">
+                        <Pin className="h-3 w-3" aria-hidden="true" />
+                        Pinned
+                      </span>
+                    )}
+                    <span className="rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-xs font-medium text-foreground">
+                      {CATEGORY_LABEL[ann.type] ?? ann.type}
+                    </span>
+                    <StatusBadge status={ann.status} />
+                    <span className="text-xs text-muted-foreground">{audienceLabel(ann)}</span>
+                  </div>
+                  <h2 className="text-base font-semibold text-foreground">{ann.title}</h2>
+                  <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-line">
+                    {ann.message}
+                  </p>
+                  <p className="text-xs text-muted-foreground inline-flex items-center gap-1.5 pt-1">
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    Posted {formatReadableDate(ann.createdAt)}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void handleTogglePin(ann)}
+                    className="h-8 gap-1 text-xs"
+                  >
+                    <Pin className="h-3.5 w-3.5" aria-hidden="true" />
+                    {ann.pinned ? "Unpin" : "Pin"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDeleteTarget(ann)}
+                    className="h-8 gap-1 text-xs text-rose-700 dark:text-rose-400 hover:bg-rose-500/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Delete
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Create Dialog */}
       <Dialog open={showForm} onOpenChange={setShowForm}>
         <DialogContent className="max-w-lg">
-          <DialogHeader><DialogTitle>New Announcement</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>New Institutional Announcement</DialogTitle>
+            <DialogDescription>
+              Compose an official notice for your students. Published notices appear on the student dashboard immediately.
+            </DialogDescription>
+          </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label className="text-xs">Title *</Label>
-              <Input placeholder="Announcement title" value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} />
+              <Label htmlFor="ann-title" className="text-xs font-medium">Title *</Label>
+              <Input
+                id="ann-title"
+                placeholder="e.g., Campus Drive Registration Open — 2026 Batch"
+                value={form.title}
+                onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+              />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Message *</Label>
-              <Textarea placeholder="Write your announcement..." rows={3} value={form.message} onChange={e => setForm(p => ({ ...p, message: e.target.value }))} />
+              <Label htmlFor="ann-msg" className="text-xs font-medium">Message *</Label>
+              <Textarea
+                id="ann-msg"
+                placeholder="Include eligibility requirements, reporting venue, deadline, and contact instructions..."
+                rows={4}
+                value={form.message}
+                onChange={(e) => setForm((p) => ({ ...p, message: e.target.value }))}
+              />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">Type</Label>
-                <Select value={form.type} onValueChange={v => setForm(p => ({ ...p, type: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Label className="text-xs font-medium">Category</Label>
+                <Select value={form.type} onValueChange={(v) => setForm((p) => ({ ...p, type: v as Announcement["type"] }))}>
+                  <SelectTrigger className="text-xs"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="general">General</SelectItem>
-                    <SelectItem value="drive">Drive</SelectItem>
-                    <SelectItem value="training">Training</SelectItem>
-                    <SelectItem value="alert">Alert</SelectItem>
+                    <SelectItem value="general">General Circular</SelectItem>
+                    <SelectItem value="drive">Campus Drive</SelectItem>
+                    <SelectItem value="training">Training &amp; Workshop</SelectItem>
+                    <SelectItem value="alert">Deadline Alert</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Audience</Label>
-                <Select value={form.audience} onValueChange={v => setForm(p => ({ ...p, audience: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Label className="text-xs font-medium">Audience</Label>
+                <Select value={form.audience} onValueChange={(v) => setForm((p) => ({ ...p, audience: v as Announcement["audience"] }))}>
+                  <SelectTrigger className="text-xs"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Students</SelectItem>
-                    <SelectItem value="branch">By Branch</SelectItem>
-                    <SelectItem value="year">By Year</SelectItem>
+                    <SelectItem value="branch">Specific Department</SelectItem>
+                    <SelectItem value="year">Graduation Batch</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              {form.audience === "branch" && (
-                <div className="space-y-1.5 col-span-2">
-                  <Label className="text-xs">Branch</Label>
-                  <Input placeholder="e.g. CSE" value={form.branch} onChange={e => setForm(p => ({ ...p, branch: e.target.value }))} />
-                </div>
-              )}
-              {form.audience === "year" && (
-                <div className="space-y-1.5 col-span-2">
-                  <Label className="text-xs">Year</Label>
-                  <Select value={form.year} onValueChange={v => setForm(p => ({ ...p, year: v }))}>
-                    <SelectTrigger><SelectValue placeholder="Select year" /></SelectTrigger>
-                    <SelectContent>
-                      {["1st Year","2nd Year","3rd Year","4th Year"].map(y => (
-                        <SelectItem key={y} value={y}>{y}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Status</Label>
+                <Select value={form.status} onValueChange={(v) => setForm((p) => ({ ...p, status: v as Announcement["status"] }))}>
+                  <SelectTrigger className="text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="published">Publish Now</SelectItem>
+                    <SelectItem value="draft">Save as Draft</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <div className="flex gap-2 pt-2">
-              <Button onClick={handleCreate} className="flex-1">Send Announcement</Button>
+            {form.audience === "branch" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="ann-branch" className="text-xs font-medium">Target Department</Label>
+                <Input
+                  id="ann-branch"
+                  placeholder="e.g., CSE"
+                  value={form.branch}
+                  onChange={(e) => setForm((p) => ({ ...p, branch: e.target.value }))}
+                />
+              </div>
+            )}
+            {form.audience === "year" && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Target Batch</Label>
+                <Select value={form.year} onValueChange={(v) => setForm((p) => ({ ...p, year: v }))}>
+                  <SelectTrigger className="text-xs"><SelectValue placeholder="Select batch" /></SelectTrigger>
+                  <SelectContent>
+                    {["2025", "2026", "2027", "2028", "2029"].map((y) => (
+                      <SelectItem key={y} value={y}>Batch {y}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2 border-t border-border">
               <Button variant="outline" onClick={() => setShowForm(false)}>Cancel</Button>
+              <Button
+                onClick={handleCreate}
+                disabled={saving}
+                className="gap-1.5 bg-violet-700 hover:bg-violet-800 text-[#ffffff] border-0"
+              >
+                {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {form.status === "draft" ? "Save Draft" : "Publish Announcement"}
+              </Button>
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete announcement?</DialogTitle>
+            <DialogDescription>
+              &ldquo;{deleteTarget?.title}&rdquo; will be permanently removed and will no longer be visible to students.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+            <Button
+              onClick={handleConfirmDelete}
+              className="bg-rose-600 hover:bg-rose-700 text-[#ffffff] border-0"
+            >
+              Confirm Delete
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

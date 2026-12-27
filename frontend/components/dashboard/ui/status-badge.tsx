@@ -9,7 +9,14 @@ const STATUS_STYLES: Record<string, string> = {
   "offer received": "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25",
   "offer sent": "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25",
   active: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25",
+  published: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25",
   synced: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25",
+  completed: "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/25",
+  upcoming: "bg-violet-500/10 text-violet-700 dark:text-violet-400 border-violet-500/25",
+  assessment: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25",
+  assessments: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25",
+  interviews: "bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/25",
+  offers: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25",
 
   // In progress (purple, orange, pink, yellow — zero blue)
   interviewing: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25",
