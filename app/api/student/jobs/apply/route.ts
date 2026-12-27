@@ -54,6 +54,19 @@ export async function POST(request: Request) {
     const student = await UserModel.findById(user._id as string)
     if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 })
 
+    // Enforce college scoping on application submission
+    const studentCollegeCode = String((student as any).collegeCode || "").trim().toUpperCase()
+    const jobCollegeCode = String(job.collegeCode || "").trim().toUpperCase()
+    if (job.postedByRole === "college" && jobCollegeCode && studentCollegeCode !== jobCollegeCode) {
+      return NextResponse.json({ error: "This on-campus job is restricted to students of that college." }, { status: 403 })
+    }
+    const allowedColleges: string[] = Array.isArray(job.allowedCollegeCodes)
+      ? job.allowedCollegeCodes.map((c: string) => String(c).trim().toUpperCase()).filter(Boolean)
+      : []
+    if (allowedColleges.length > 0 && (!studentCollegeCode || !allowedColleges.includes(studentCollegeCode))) {
+      return NextResponse.json({ error: "This job is restricted to selected partner colleges." }, { status: 403 })
+    }
+
     const stats = getStudentStats(student)
     const platforms = Object.keys((student as any).linkedPlatforms || {}).filter(
       k => (student as any).linkedPlatforms[k]

@@ -1,16 +1,12 @@
 /**
- * HackerEarth scraper
+ * HackerEarth public profile fetcher.
  *
- * HackerEarth migrated to a pure client-side React app (Next.js App Router) in 2024.
- * Their old REST API (/api/user/<username>/) now redirects to /login/.
- * Their GraphQL endpoint returns 403 without a CSRF token + session cookie.
- *
- * Strategy:
- *  1. Fetch the profile page HTML -> parse OG meta tags and any inline JSON fragments
- *     that contain username, full_name, rating, problems_solved.
- *  2. If the page RSC route returns the username in the flight payload, the profile exists.
- *  3. If neither yields stats, mark _apiLimited = true so the UI shows a
- *     "Connected - stats limited" badge rather than "failed".
+ * Pulls 100% real public data from HackerEarth's live endpoints in parallel:
+ *  1. /@{u}/?_rsc=1                         -> Points (global_badge_progress.current_score), badges, skills
+ *  2. /profiles/api/{u}/submission-activity/ -> Solutions Submitted (activity_summary.lifetime_submissions), dated heatMap
+ *  3. /profiles/api/{u}/challenge-activity/  -> Contest Ratings (contest_data.ratings_graph)
+ *  4. /users/pagelets/{u}/coding-data/       -> Problems Solved, rating, globalRank
+ *  5. /@{u}/ HTML fallback                   -> name, avatar, country, verification
  */
 export interface HackerEarthStats {
   username: string
@@ -24,6 +20,10 @@ export interface HackerEarthStats {
   globalRank: number
   countryRank: number
   problemsSolved: number
+  points?: number
+  solutionsSubmitted?: number
+  totalScore?: number
+  heatMap?: Record<string, number>
   contests: { name: string; rank: number; score: number; participants: number }[]
   badges: { name: string; type: string; earned_date: string }[]
   skills: string[]
@@ -31,11 +31,10 @@ export interface HackerEarthStats {
   _profileVerified?: boolean
 }
 
-/** Pull a value from multiple regex patterns, return 0 if not found */
 function extractNumber(html: string, ...patterns: RegExp[]): number {
   for (const p of patterns) {
     const m = html.match(p)
-    if (m) return parseInt(m[1] ?? m[2] ?? '0', 10)
+    if (m) return parseInt((m[1] ?? m[2] ?? "0").replace(/,/g, ""), 10)
   }
   return 0
 }
@@ -43,113 +42,212 @@ function extractNumber(html: string, ...patterns: RegExp[]): number {
 function extractString(html: string, ...patterns: RegExp[]): string {
   for (const p of patterns) {
     const m = html.match(p)
-    if (m) return (m[1] ?? m[2] ?? '').trim()
+    if (m) return (m[1] ?? m[2] ?? "").trim()
   }
-  return ''
+  return ""
+}
+
+const BROWSER_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
+  "Accept-Language": "en-US,en;q=0.9",
 }
 
 export async function fetchHackerEarthStats(username: string): Promise<HackerEarthStats | null> {
   try {
-    // -- 1. Normalise username --------------------------------------------
-    let u = username.trim().replace(/^@/, '')
+    let u = username.trim().replace(/^@/, "")
     const urlMatch = u.match(/(?:https?:\/\/)?(?:www\.)?hackerearth\.com\/@?([^\/\?\s#]+)/i)
     if (urlMatch) u = urlMatch[1]
-    u = u.replace(/\/+$/, '').trim()
+    u = u.replace(/\/+$/, "").trim()
     if (!u || !/^[a-zA-Z0-9_.-]+$/.test(u)) return null
 
+    const encoded = encodeURIComponent(u)
 
-    // -- 2. Fetch profile HTML --------------------------------------------
-    const profileUrl = `https://www.hackerearth.com/@${u}/`
-    const htmlRes = await fetch(profileUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml',
-        'Accept-Language': 'en-US,en;q=0.9',
-        'Cache-Control': 'no-cache',
-      },
-      signal: AbortSignal.timeout(15000),
-    }).catch(e => { console.error('[HackerEarth] HTML fetch error:', e.message); return null })
+    const [rscRes, subRes, chalRes, pageletRes] = await Promise.allSettled([
+      fetch(`https://www.hackerearth.com/@${encoded}/?_rsc=1`, {
+        headers: { ...BROWSER_HEADERS, Accept: "*/*", RSC: "1" },
+        signal: AbortSignal.timeout(10000),
+      }),
+      fetch(`https://www.hackerearth.com/profiles/api/${encoded}/submission-activity/`, {
+        headers: { ...BROWSER_HEADERS, Accept: "application/json" },
+        signal: AbortSignal.timeout(10000),
+      }),
+      fetch(`https://www.hackerearth.com/profiles/api/${encoded}/challenge-activity/`, {
+        headers: { ...BROWSER_HEADERS, Accept: "application/json" },
+        signal: AbortSignal.timeout(10000),
+      }),
+      fetch(`https://www.hackerearth.com/users/pagelets/${encoded}/coding-data/`, {
+        headers: { ...BROWSER_HEADERS, Accept: "text/html" },
+        signal: AbortSignal.timeout(10000),
+      }),
+    ])
 
-    if (!htmlRes) return null
-    if (htmlRes.status === 404) { return null }
-    if (!htmlRes.ok) { return null }
+    let verified = false
+    let name = u
+    let country = ""
+    let avatar = ""
+    let points: number | undefined
+    let skills: string[] = []
+    let badges: { name: string; type: string; earned_date: string }[] = []
 
-    const html = await htmlRes.text()
+    // 1. Parse RSC payload (Points, Badges, Skills, Location)
+    if (rscRes.status === "fulfilled" && rscRes.value.ok) {
+      const rsc = await rscRes.value.text().catch(() => "")
+      if (rsc && (rsc.includes("global_badge_progress") || rsc.toLowerCase().includes(u.toLowerCase()))) {
+        verified = true
+        const scoreMatch = rsc.match(/"global_badge_progress"\s*:\s*\{\s*"current_score"\s*:\s*(\d+)/)
+        if (scoreMatch) points = Number(scoreMatch[1])
 
-    // -- 3. Check for "not found" signals --------------------------------
-    const lower = html.toLowerCase()
-    if (
-      lower.includes('page not found') ||
-      lower.includes('user not found') ||
-      lower.includes('does not exist') ||
-      html.length < 5000
-    ) {
-      return null
+        const locMatch = rsc.match(/"location"\s*:\s*"([^"]+)"/)
+        if (locMatch) country = locMatch[1]
+
+        const skillsMatch = rsc.match(/"skills"\s*:\s*(\[[^\]]*\])/)
+        if (skillsMatch) {
+          try {
+            const parsed = JSON.parse(skillsMatch[1])
+            if (Array.isArray(parsed)) skills = parsed.map(String).filter(Boolean)
+          } catch {
+            // Ignore malformed JSON snippet
+          }
+        }
+
+        const badgeMatches = rsc.matchAll(
+          /"badge"\s*:\s*\{[^}]*"name"\s*:\s*"([^"]+)"[^}]*"b_type"\s*:\s*"([^"]+)"[^}]*\}[^}]*"timestamp"\s*:\s*"([^"]+)"/g,
+        )
+        for (const bm of badgeMatches) {
+          badges.push({ name: bm[1], type: bm[2], earned_date: bm[3] })
+        }
+      }
     }
 
-    // -- 4. Parse OG / meta tags -----------------------------------------
-    const ogTitle    = extractString(html, /<meta\s+property="og:title"\s+content="([^"]+)"/i, /<meta\s+name="title"\s+content="([^"]+)"/i)
-    const ogImage    = extractString(html, /<meta\s+property="og:image"\s+content="([^"]+)"/i)
-    const ogDesc     = extractString(html, /<meta\s+property="og:description"\s+content="([^"]+)"/i)
-    const metaName   = extractString(html, /<title[^>]*>([^<|]+)/i)
-
-
-    // -- 5. Parse inline JSON fragments ----------------------------------
-    // HackerEarth embeds some user data in script tags as serialised props
-    let name         = ogTitle.replace(/\s*\|\s*HackerEarth.*/i, '').replace(/\s*-\s*HackerEarth.*/i, '').trim() || u
-    let rating       = extractNumber(html,
-      /"rating"\s*:\s*(\d+)/,
-      /"current_rating"\s*:\s*(\d+)/,
-      /rating['":\s]+(\d{3,5})/i,
-    )
-    let problemsSolved = extractNumber(html,
-      /"problems_solved"\s*:\s*(\d+)/,
-      /"total_problems_solved"\s*:\s*(\d+)/,
-      /"solved"\s*:\s*(\d+)/,
-      /(\d+)\s+problems?\s+solved/i,
-    )
-    let country      = extractString(html, /"country"\s*:\s*"([^"]+)"/)
-    let avatar       = ogImage
-
-    // -- 6. Verify profile via RSC flight data ----------------------------
-    // The RSC route returns a small JSON with the username confirming it exists
-    let profileVerified = html.includes(u) || ogTitle.toLowerCase().includes(u.toLowerCase())
-
-    // -- 7. Try OG description for numeric data ---------------------------
-    // e.g. "Solved 120 problems . Rating 1820 . Rank 5342"
-    if (ogDesc) {
-      const solvedInDesc = ogDesc.match(/solved\s+(\d+)\s+problems?/i) || ogDesc.match(/(\d+)\s+problems?\s+solved/i)
-      const ratingInDesc = ogDesc.match(/rating[:\s]+(\d+)/i) || ogDesc.match(/(\d{4,5})\s+rating/i)
-      if (solvedInDesc) problemsSolved = parseInt(solvedInDesc[1], 10)
-      if (ratingInDesc) rating = parseInt(ratingInDesc[1], 10)
+    // 2. Parse submission-activity JSON (Solutions Submitted + real dated heatMap)
+    let solutionsSubmitted: number | undefined
+    const heatMap: Record<string, number> = {}
+    if (subRes.status === "fulfilled" && subRes.value.ok) {
+      const subData = await subRes.value.json().catch(() => null)
+      if (subData && typeof subData === "object") {
+        verified = true
+        const lifetime = subData.activity_summary?.lifetime_submissions
+        if (typeof lifetime === "number" && Number.isFinite(lifetime)) {
+          solutionsSubmitted = lifetime
+        }
+        if (Array.isArray(subData.submission_activity)) {
+          let sumFallback = 0
+          for (const entry of subData.submission_activity) {
+            const date = typeof entry?.date === "string" ? entry.date.slice(0, 10) : ""
+            const total = Number(entry?.total ?? 0)
+            if (date && Number.isFinite(total) && total > 0) {
+              heatMap[date] = (heatMap[date] ?? 0) + total
+              sumFallback += total
+            }
+          }
+          if (solutionsSubmitted === undefined && sumFallback > 0) {
+            solutionsSubmitted = sumFallback
+          }
+        }
+      }
     }
 
+    // 3. Parse challenge-activity JSON (Contest Ratings)
+    let contestRating = 0
+    let maxRating = 0
+    const contests: { name: string; rank: number; score: number; participants: number }[] = []
+    if (chalRes.status === "fulfilled" && chalRes.value.ok) {
+      const chalData = await chalRes.value.json().catch(() => null)
+      const graph = chalData?.contest_data?.ratings_graph
+      if (Array.isArray(graph)) {
+        verified = true
+        if (graph.length > 0) {
+          const ratings = graph
+            .map((g: any) => Number(g?.rating ?? g?.new_rating ?? g?.value ?? 0))
+            .filter((n: number) => Number.isFinite(n) && n > 0)
+          if (ratings.length > 0) {
+            contestRating = Math.round(ratings[ratings.length - 1])
+            maxRating = Math.round(Math.max(...ratings))
+          }
+          for (const g of graph) {
+            contests.push({
+              name: String(g?.name ?? g?.title ?? "Contest"),
+              rank: Number(g?.rank ?? 0),
+              score: Number(g?.score ?? 0),
+              participants: Number(g?.participants ?? 0),
+            })
+          }
+        }
+      }
+    }
 
-    // If we can't confirm the profile exists at all, bail
-    if (!profileVerified && !ogTitle) {
-      return null
+    // 4. Parse coding-data pagelet (Problems Solved, optional Rating / Global Rank)
+    let problemsSolved = 0
+    let globalRank = 0
+    let pageletPoints = 0
+    if (pageletRes.status === "fulfilled" && pageletRes.value.ok) {
+      const pHtml = await pageletRes.value.text().catch(() => "")
+      if (pHtml.includes("coding-data") || pHtml.includes("score-card")) {
+        verified = true
+        problemsSolved = extractNumber(
+          pHtml,
+          /Problems\s+Solved<\/span>\s*<span[^>]*>\s*([\d,]+)/i,
+          /Problems\s+Solved[^<0-9]{0,20}([\d,]+)/i,
+        )
+        const pRating = extractNumber(
+          pHtml,
+          /Rating<\/span>\s*<span[^>]*>\s*([\d,]+)/i,
+          /Current\s+Rating<\/span>\s*<span[^>]*>\s*([\d,]+)/i,
+        )
+        const pMaxRating = extractNumber(pHtml, /Max(?:imum)?\s+Rating<\/span>\s*<span[^>]*>\s*([\d,]+)/i)
+        globalRank = extractNumber(pHtml, /Global\s+Rank<\/span>\s*<span[^>]*>\s*#?([\d,]+)/i)
+        pageletPoints = extractNumber(pHtml, /Points<\/span>\s*<span[^>]*>\s*([\d,]+)/i)
+        if (!contestRating && pRating > 0) contestRating = pRating
+        if (!maxRating && pMaxRating > 0) maxRating = pMaxRating
+      }
+    }
+
+    if (points === undefined && pageletPoints > 0) {
+      points = pageletPoints
+    }
+
+    // 5. Fallback check on full profile HTML if none of the structured sources confirmed the user
+    if (!verified) {
+      const htmlRes = await fetch(`https://www.hackerearth.com/@${encoded}/`, {
+        headers: { ...BROWSER_HEADERS, Accept: "text/html,application/xhtml+xml" },
+        signal: AbortSignal.timeout(12000),
+      }).catch(() => null)
+      if (!htmlRes || !htmlRes.ok || htmlRes.status === 404) return null
+      const html = await htmlRes.text()
+      const lower = html.toLowerCase()
+      if (lower.includes("page not found") || lower.includes("user not found") || html.length < 5000) {
+        return null
+      }
+      const ogTitle = extractString(html, /<meta\s+property="og:title"\s+content="([^"]+)"/i)
+      avatar = extractString(html, /<meta\s+property="og:image"\s+content="([^"]+)"/i)
+      name = ogTitle.replace(/\s*\|\s*HackerEarth.*/i, "").trim() || u
+      verified = html.toLowerCase().includes(u.toLowerCase()) || Boolean(ogTitle)
+      if (!verified) return null
     }
 
     return {
       username: u,
-      name:     name || u,
+      name,
       country,
-      school:   '',
-      company:  '',
+      school: "",
+      company: "",
       avatar,
-      rating,
-      maxRating: rating,
-      globalRank: 0,
+      rating: contestRating,
+      maxRating: maxRating || contestRating,
+      globalRank,
       countryRank: 0,
       problemsSolved,
-      contests: [],
-      badges:   [],
-      skills:   [],
-      _apiLimited:     true,   // signal to UI that full stats aren't available
-      _profileVerified: profileVerified,
+      ...(points !== undefined ? { points, totalScore: points } : {}),
+      ...(solutionsSubmitted !== undefined ? { solutionsSubmitted } : {}),
+      ...(Object.keys(heatMap).length > 0 ? { heatMap } : {}),
+      contests,
+      badges,
+      skills,
+      _apiLimited: points === undefined && solutionsSubmitted === undefined && problemsSolved === 0,
+      _profileVerified: verified,
     }
   } catch (error) {
-    console.error('[HackerEarth] Unexpected error:', error)
+    console.error("[HackerEarth] Unexpected error:", error)
     return null
   }
 }

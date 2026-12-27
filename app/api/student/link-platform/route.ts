@@ -15,6 +15,12 @@ export async function POST(request: Request) {
     }
 
     const userId = user._id as string
+    if (!ObjectId.isValid(userId)) {
+      return NextResponse.json(
+        { error: "Sign in with a student account to save connected platforms." },
+        { status: 401 },
+      )
+    }
     await UserModel.update(userId, {
       [`linkedPlatforms.${platform.toLowerCase()}`]: {
         username,
@@ -39,6 +45,12 @@ export async function DELETE(request: Request) {
     if (!platform) return NextResponse.json({ error: "Platform is required" }, { status: 400 })
 
     const userId = user._id as string
+    if (!ObjectId.isValid(userId)) {
+      return NextResponse.json(
+        { error: "Sign in with a student account to unlink platforms." },
+        { status: 401 },
+      )
+    }
     const db = await getDatabase()
     await db.collection("users").updateOne(
       { _id: new ObjectId(userId) },

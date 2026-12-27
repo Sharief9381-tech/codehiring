@@ -9,11 +9,44 @@
  *   150 - Contests         (maxes at 20)
  *   100 - Profile complete (5 checklist items × 20pts each)
  */
-export function computeCodeHiringScore(student: any): number {
+
+export interface ScorePart {
+  key: "problems" | "rating" | "github" | "contests" | "profile"
+  label: string
+  points: number
+  maxPoints: number
+  currentValue: number
+  targetValue: number
+  unit: string
+  tip: string
+}
+
+export interface ProfileChecklistItem {
+  key: string
+  label: string
+  done: boolean
+  points: number
+  href: string
+}
+
+export interface CodeHiringScoreBreakdown {
+  total: number
+  parts: ScorePart[]
+  checklist: ProfileChecklistItem[]
+  profileCompletionPct: number
+  totalProblems: number
+  highestRating: number
+  highestRatingPlatform: string | null
+  githubContributions: number
+  contestsAttended: number
+}
+
+export function getCodeHiringScoreBreakdown(student: any): CodeHiringScoreBreakdown {
   const linkedPlatforms: Record<string, any> = student?.linkedPlatforms || {}
 
   let totalProblems = 0
   let highestRating = 0
+  let highestRatingPlatform: string | null = null
   let githubContributions = 0
   let contestsAttended = 0
 
@@ -29,13 +62,16 @@ export function computeCodeHiringScore(student: any): number {
     }
 
     const rating = Math.max(
-      s.rating         || 0,
-      s.currentRating  || 0,
-      s.highestRating  || 0,
-      s.contestRating  || 0,
-      s.codingScore    || 0,
+      s.rating || 0,
+      s.currentRating || 0,
+      s.highestRating || 0,
+      s.contestRating || 0,
+      s.codingScore || 0,
     )
-    if (rating > highestRating) highestRating = rating
+    if (rating > highestRating) {
+      highestRating = rating
+      highestRatingPlatform = pid
+    }
 
     contestsAttended +=
       s.contests?.length ||
@@ -44,23 +80,109 @@ export function computeCodeHiringScore(student: any): number {
       0
   })
 
-  // Profile completeness: 5 items × 20 pts = max 100 pts
-  const platformCount = Object.keys(linkedPlatforms).filter(k => linkedPlatforms[k]).length
-  const checklistDone = [
-    platformCount > 0,
-    !!student?.linkedinUrl,
-    (student?.skills?.length ?? 0) > 0,
-    !!student?.isOpenToWork,
-    !!linkedPlatforms?.github,
-  ].filter(Boolean).length
+  const platformCount = Object.keys(linkedPlatforms).filter((k) => linkedPlatforms[k]).length
+  const checklist: ProfileChecklistItem[] = [
+    { key: "platform", label: "Link a coding platform", done: platformCount > 0, points: 20, href: "/student/platforms" },
+    { key: "linkedin", label: "Add LinkedIn URL", done: !!student?.linkedinUrl, points: 20, href: "/student/profile" },
+    { key: "skills", label: "Add at least one skill", done: (student?.skills?.length ?? 0) > 0, points: 20, href: "/student/profile" },
+    { key: "openToWork", label: "Turn on Open to Work", done: !!student?.isOpenToWork, points: 20, href: "/student/profile" },
+    { key: "github", label: "Link GitHub account", done: !!linkedPlatforms?.github, points: 20, href: "/student/platforms" },
+  ]
 
-  const profileComplete = checklistDone * 20  // 0-100
+  const checklistDone = checklist.filter((item) => item.done).length
+  const profilePoints = checklistDone * 20
 
-  return Math.min(1000, Math.round(
-    Math.min((totalProblems     / 500)  * 400, 400) +
-    Math.min((highestRating     / 1600) * 200, 200) +
-    Math.min((githubContributions / 365) * 150, 150) +
-    Math.min((contestsAttended  / 20)   * 150, 150) +
-    profileComplete,
-  ))
+  const problemsPoints = Math.min((totalProblems / 500) * 400, 400)
+  const ratingPoints = Math.min((highestRating / 1600) * 200, 200)
+  const githubPoints = Math.min((githubContributions / 365) * 150, 150)
+  const contestsPoints = Math.min((contestsAttended / 20) * 150, 150)
+
+  const total = Math.min(
+    1000,
+    Math.round(problemsPoints + ratingPoints + githubPoints + contestsPoints + profilePoints),
+  )
+
+  const parts: ScorePart[] = [
+    {
+      key: "problems",
+      label: "Problems solved",
+      points: Math.round(problemsPoints),
+      maxPoints: 400,
+      currentValue: totalProblems,
+      targetValue: 500,
+      unit: "problems",
+      tip:
+        totalProblems >= 500
+          ? "Maximum reached."
+          : `Solve ${500 - totalProblems} more problems to max out this section.`,
+    },
+    {
+      key: "rating",
+      label: "Highest rating",
+      points: Math.round(ratingPoints),
+      maxPoints: 200,
+      currentValue: highestRating,
+      targetValue: 1600,
+      unit: "rating",
+      tip:
+        highestRating >= 1600
+          ? "Maximum reached."
+          : `Reach a 1600 rating on a linked judge (${1600 - highestRating} to go).`,
+    },
+    {
+      key: "github",
+      label: "GitHub contributions",
+      points: Math.round(githubPoints),
+      maxPoints: 150,
+      currentValue: githubContributions,
+      targetValue: 365,
+      unit: "contributions",
+      tip:
+        githubContributions >= 365
+          ? "Maximum reached."
+          : `Add ${365 - githubContributions} more annual GitHub contributions.`,
+    },
+    {
+      key: "contests",
+      label: "Contests attended",
+      points: Math.round(contestsPoints),
+      maxPoints: 150,
+      currentValue: contestsAttended,
+      targetValue: 20,
+      unit: "contests",
+      tip:
+        contestsAttended >= 20
+          ? "Maximum reached."
+          : `Participate in ${20 - contestsAttended} more rated contests.`,
+    },
+    {
+      key: "profile",
+      label: "Profile completeness",
+      points: profilePoints,
+      maxPoints: 100,
+      currentValue: checklistDone,
+      targetValue: 5,
+      unit: "items",
+      tip:
+        checklistDone >= 5
+          ? "All 5 checklist items complete."
+          : `Complete ${5 - checklistDone} remaining profile checklist item${5 - checklistDone === 1 ? "" : "s"}.`,
+    },
+  ]
+
+  return {
+    total,
+    parts,
+    checklist,
+    profileCompletionPct: profilePoints,
+    totalProblems,
+    highestRating,
+    highestRatingPlatform,
+    githubContributions,
+    contestsAttended,
+  }
+}
+
+export function computeCodeHiringScore(student: any): number {
+  return getCodeHiringScoreBreakdown(student).total
 }

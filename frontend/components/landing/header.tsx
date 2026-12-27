@@ -13,26 +13,16 @@ export function Header() {
   const { theme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
   const [scrolled, setScrolled] = useState(false)
-  const [loggedInUser, setLoggedInUser] = useState<{ role: string; email: string } | null>(null)
 
   useEffect(() => {
     setMounted(true)
     const onScroll = () => setScrolled(window.scrollY > 20)
     window.addEventListener("scroll", onScroll)
-    // Check if user is already logged in
-    fetch("/api/auth/user")
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.user) setLoggedInUser(d.user) })
-      .catch(() => {})
     return () => window.removeEventListener("scroll", onScroll)
   }, [])
 
   const isDark = theme === "dark"
-  const dashboardHref = loggedInUser
-    ? (loggedInUser.role === "admin"
-        ? "/admin"
-        : `/${loggedInUser.role}/dashboard`)
-    : "/student/dashboard"
+  const dashboardHref = "/student/dashboard"
 
   return (
     <header className={`fixed top-0 left-0 right-0 z-50 h-14 transition-all duration-300 ${

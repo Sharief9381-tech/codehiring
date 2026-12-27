@@ -194,35 +194,70 @@ export async function fetchGitHubStats(username: string): Promise<GitHubStats | 
       }
     }
 
-    // Fallback: use public events API to estimate contributions when no token
+    // Fallback when no GITHUB_TOKEN is set: read GitHub's own public contributions calendar HTML
+    // (real rolling 1-year total and real daily cells — never the capped 100-event estimate).
     if (contributionCalendar.totalContributions === 0) {
       try {
-        const eventsRes = await fetch(
-          `https://api.github.com/users/${cleanUsername}/events/public?per_page=100`,
+        const contribRes = await fetch(
+          `https://github.com/users/${encodeURIComponent(cleanUsername)}/contributions`,
           {
             headers: {
-              Accept: "application/vnd.github.v3+json",
-              "User-Agent": "CodeTrack/1.0",
-              ...(process.env.GITHUB_TOKEN && process.env.GITHUB_TOKEN !== 'your-github-token'
-                ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
-                : {}),
+              Accept: "text/html",
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
             },
+            signal: AbortSignal.timeout(12000),
           }
         )
-        if (eventsRes.ok) {
-          const events: any[] = await eventsRes.json()
-          // Count push events (commits) + PR events + issue events as contributions
-          const contributionTypes = ['PushEvent', 'PullRequestEvent', 'IssuesEvent', 'CreateEvent', 'CommitCommentEvent']
-          const count = events.filter((e: any) => contributionTypes.includes(e.type)).length
-          // PushEvent can have multiple commits - sum them up
-          const pushCount = events
-            .filter((e: any) => e.type === 'PushEvent')
-            .reduce((sum: number, e: any) => sum + (e.payload?.commits?.length || 1), 0)
-          const nonPushCount = events.filter((e: any) => e.type !== 'PushEvent' && contributionTypes.includes(e.type)).length
-          contributionCalendar.totalContributions = pushCount + nonPushCount
+        if (contribRes.ok) {
+          const html = await contribRes.text()
+          const headingMatch = html.match(/([\d,]+)\s+contributions?\s+in\s+the\s+last\s+year/i)
+          const headingTotal = headingMatch
+            ? Number(headingMatch[1].replace(/,/g, ""))
+            : 0
+
+          // Map each day cell's DOM id -> YYYY-MM-DD
+          const idToDate = new Map<string, string>()
+          for (const td of html.matchAll(/<td\b[^>]*>/g)) {
+            const tag = td[0]
+            const dateMatch = tag.match(/data-date="(\d{4}-\d{2}-\d{2})"/)
+            const idMatch = tag.match(/id="([^"]+)"/)
+            if (dateMatch && idMatch) {
+              idToDate.set(idMatch[1], dateMatch[1])
+            }
+          }
+
+          // Map each <tool-tip for="id">N contribution(s) on ...</tool-tip> -> exact daily count
+          const dayCounts = new Map<string, number>()
+          let summedTotal = 0
+          for (const tip of html.matchAll(/<tool-tip\b[^>]*for="([^"]+)"[^>]*>([^<]+)<\/tool-tip>/g)) {
+            const date = idToDate.get(tip[1])
+            if (!date) continue
+            const countMatch = tip[2].trim().match(/^(\d+)\s+contributions?\b/i)
+            const count = countMatch ? Number(countMatch[1]) : 0
+            dayCounts.set(date, count)
+            summedTotal += count
+          }
+
+          // Build chronological weeks array from the real daily counts
+          const sortedDays = Array.from(dayCounts.entries())
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([date, contributionCount]) => ({ date, contributionCount }))
+
+          const weeks: { contributionDays: { date: string; contributionCount: number }[] }[] = []
+          for (let i = 0; i < sortedDays.length; i += 7) {
+            weeks.push({ contributionDays: sortedDays.slice(i, i + 7) })
+          }
+
+          const finalTotal = Number.isFinite(headingTotal) && headingTotal > 0 ? headingTotal : summedTotal
+          if (finalTotal > 0 || sortedDays.length > 0) {
+            contributionCalendar = {
+              totalContributions: finalTotal,
+              weeks,
+            }
+          }
         }
-      } catch (_) {
-        // events API failed, leave at 0
+      } catch {
+        // Leave at 0 if GitHub public contributions page is unavailable
       }
     }
 

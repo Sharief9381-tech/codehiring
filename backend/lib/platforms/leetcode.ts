@@ -7,6 +7,12 @@ export interface LeetCodeStats {
   ranking: number
   contributionPoints: number
   reputation: number
+  contestRating?: number
+  contestGlobalRanking?: number
+  attendedContestsCount?: number
+  totalSubmissions?: number
+  acceptedSubmissions?: number
+  acceptanceRate?: number
   submissionCalendar?: Record<string, number>  // unix timestamp (day) -> count
 }
 
@@ -26,10 +32,20 @@ export async function fetchLeetCodeStats(username: string): Promise<LeetCodeStat
     // Using the public LeetCode GraphQL API
     const query = `
       query getUserProfile($username: String!) {
+        userContestRanking(username: $username) {
+          rating
+          globalRanking
+          attendedContestsCount
+        }
         matchedUser(username: $username) {
           username
           submitStats: submitStatsGlobal {
             acSubmissionNum {
+              difficulty
+              count
+              submissions
+            }
+            totalSubmissionNum {
               difficulty
               count
               submissions
@@ -77,11 +93,22 @@ export async function fetchLeetCodeStats(username: string): Promise<LeetCodeStat
     }
 
     const user = data.data.matchedUser
-    const submissions = user.submitStats?.acSubmissionNum || []
+    const contest = data.data.userContestRanking
+    const acList = user.submitStats?.acSubmissionNum || []
+    const totalList = user.submitStats?.totalSubmissionNum || []
     
-    const easySolved = submissions.find((s: { difficulty: string }) => s.difficulty === "Easy")?.count || 0
-    const mediumSolved = submissions.find((s: { difficulty: string }) => s.difficulty === "Medium")?.count || 0
-    const hardSolved = submissions.find((s: { difficulty: string }) => s.difficulty === "Hard")?.count || 0
+    const easySolved = acList.find((s: { difficulty: string }) => s.difficulty === "Easy")?.count || 0
+    const mediumSolved = acList.find((s: { difficulty: string }) => s.difficulty === "Medium")?.count || 0
+    const hardSolved = acList.find((s: { difficulty: string }) => s.difficulty === "Hard")?.count || 0
+
+    const acceptedSubmissions = acList.find((s: { difficulty: string }) => s.difficulty === "All")?.submissions ?? 0
+    const totalSubmissions = totalList.find((s: { difficulty: string }) => s.difficulty === "All")?.submissions ?? 0
+    const acceptanceRate =
+      totalSubmissions > 0 ? Math.round((acceptedSubmissions / totalSubmissions) * 1000) / 10 : undefined
+
+    const contestRating = typeof contest?.rating === "number" && contest.rating > 0 ? Math.round(contest.rating) : undefined
+    const contestGlobalRanking = typeof contest?.globalRanking === "number" && contest.globalRanking > 0 ? contest.globalRanking : undefined
+    const attendedContestsCount = typeof contest?.attendedContestsCount === "number" ? contest.attendedContestsCount : undefined
 
     return {
       username: cleanUsername,
@@ -92,6 +119,10 @@ export async function fetchLeetCodeStats(username: string): Promise<LeetCodeStat
       ranking: user.profile?.ranking || 0,
       contributionPoints: user.contributions?.points || 0,
       reputation: 0,
+      ...(contestRating !== undefined ? { contestRating } : {}),
+      ...(contestGlobalRanking !== undefined ? { contestGlobalRanking } : {}),
+      ...(attendedContestsCount !== undefined ? { attendedContestsCount } : {}),
+      ...(totalSubmissions > 0 ? { totalSubmissions, acceptedSubmissions, acceptanceRate } : {}),
       // submissionCalendar: JSON string like '{"1735689600":3,"1735776000":1,...}'
       // Keys are unix timestamps (day start), values are submission counts
       submissionCalendar: user.submissionCalendar

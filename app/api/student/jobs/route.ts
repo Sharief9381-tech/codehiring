@@ -5,6 +5,7 @@
  * Returns ONLY jobs the student is eligible for (meets ALL recruiter requirements).
  * Sorted by match score descending.
  */
+import { ObjectId } from "mongodb"
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { JobModel } from "@/backend/lib/models/job"
@@ -41,7 +42,9 @@ export async function GET(request: Request) {
     let student: any = null
 
     try {
-      student = await UserModel.findById(userId)
+      if (ObjectId.isValid(userId)) {
+        student = await UserModel.findById(userId)
+      }
       if (student) {
         const realStats = getStudentStats(student)
         totalProblems = realStats.totalProblems
@@ -52,6 +55,9 @@ export async function GET(request: Request) {
         ).length
         isOpenToWork = (student as any).isOpenToWork ?? true
         minCGPA = (student as any).cgpa || 0
+      } else {
+        const skillsParam = searchParams.get("skills") || ""
+        skills = skillsParam ? skillsParam.split(",").map(s => s.trim()).filter(Boolean) : []
       }
     } catch {
       const skillsParam = searchParams.get("skills") || ""
@@ -67,12 +73,42 @@ export async function GET(request: Request) {
 
     const allJobs = await JobModel.findAll({ status: "active" })
 
-    // -- Eligibility filter: student must meet ALL recruiter requirements ------
-    const studentBranch = ((student as any)?.branch || "").toUpperCase()
-    const studentGradYear = Number((student as any)?.graduationYear) || 0
-    const studentDegree = ((student as any)?.degree || "").trim()
+    // -- Eligibility filter: enforce college scoping + recruiter/college criteria ------
+    const isRealUser = Boolean(student)
+    const studentCollegeCode = String(
+      isRealUser
+        ? (student as any)?.collegeCode ?? ""
+        : searchParams.get("collegeCode") ?? (user as any)?.collegeCode ?? "",
+    ).trim().toUpperCase()
+    const studentBranch = String(
+      isRealUser
+        ? (student as any)?.branch ?? ""
+        : searchParams.get("branch") ?? (user as any)?.branch ?? "",
+    ).trim().toUpperCase()
+    const studentGradYear = Number(
+      isRealUser
+        ? (student as any)?.graduationYear
+        : searchParams.get("graduationYear") ?? (user as any)?.graduationYear,
+    ) || 0
+    const studentDegree = String(
+      isRealUser
+        ? (student as any)?.degree ?? ""
+        : searchParams.get("degree") ?? (user as any)?.degree ?? "",
+    ).trim()
 
     const eligibleJobs = allJobs.filter((job: any) => {
+      // College-posted jobs: ONLY visible to students of that exact college
+      const jobCollegeCode = String(job.collegeCode ?? "").trim().toUpperCase()
+      if (job.postedByRole === "college" && jobCollegeCode) {
+        if (!studentCollegeCode || studentCollegeCode !== jobCollegeCode) return false
+      }
+      // Recruiter-posted jobs with target college restriction
+      const allowedColleges: string[] = Array.isArray(job.allowedCollegeCodes)
+        ? job.allowedCollegeCodes.map((c: string) => String(c).trim().toUpperCase()).filter(Boolean)
+        : []
+      if (allowedColleges.length > 0) {
+        if (!studentCollegeCode || !allowedColleges.includes(studentCollegeCode)) return false
+      }
       // Minimum problems check
       if ((job.minProblems ?? 0) > 0 && totalProblems < (job.minProblems ?? 0)) return false
       // Minimum rating check
@@ -95,8 +131,18 @@ export async function GET(request: Request) {
       }
       return true
     })
-    // Compute match scores for eligible jobs only
-    const matched = matchJobsToStudent(studentProfile, eligibleJobs)
+    // Compute match scores for eligible jobs only and strip other applicants' PII
+    const matched = matchJobsToStudent(studentProfile, eligibleJobs).map((job: any) => {
+      const list = Array.isArray(job.applicants) ? job.applicants : []
+      const mine = list.find((a: any) => String(a?.studentId ?? "") === userId)
+      const { applicants: _removed, ...safeJob } = job
+      return {
+        ...safeJob,
+        hasApplied: Boolean(mine),
+        myStatus: mine?.status ?? null,
+        myAppliedAt: mine?.appliedAt ?? null,
+      }
+    })
 
     return NextResponse.json({
       jobs: matched,

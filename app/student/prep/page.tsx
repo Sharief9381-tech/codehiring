@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import dynamic from "next/dynamic"
 import {
@@ -1744,7 +1744,7 @@ function CompanyAssessmentGrid({ onSelect, onBack }: { onSelect: (c: any) => voi
 }
 
 // --- MAIN PAGE ----------------------------------------------------------------
-export default function PrepHubPage() {
+function PrepHubContent() {
   const [activePath, setActivePath] = useState<Path | null>(null)
   const [activeCompany, setActiveCompany] = useState<typeof ALL_COMPANIES[0] | null>(null)
   const [activeTopic, setActiveTopic] = useState<{ id: string; name: string } | null>(null)
@@ -1753,7 +1753,7 @@ export default function PrepHubPage() {
   const [aptCategory, setAptCategory] = useState<string | null>(null)
   const [aptDifficulty, setAptDifficulty] = useState<"Medium+Hard"|"Medium"|"Hard"|"Easy">("Medium+Hard")
   const [showPracticeMenu, setShowPracticeMenu] = useState(false)
-  const [studentYear, setStudentYear] = useState<number | null>(null)
+  const [studentYear, setStudentYear] = useState<number>(4)
   const [fromPractice, setFromPractice] = useState(false)
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -1763,11 +1763,12 @@ export default function PrepHubPage() {
   const [roleCompany, setRoleCompany]     = useState("")
   const [roleName, setRoleName]           = useState("")
 
-  // Detect student year
+  // Detect student year (defaults to 4 so Prep Track never hangs if /api/auth/user fails or lacks graduationYear)
   useEffect(() => {
     fetch("/api/auth/user", { credentials: "include", cache: "no-store" })
       .then(r => r.ok ? r.json() : null)
       .then(d => {
+        if (d?.user?.role !== "student") return
         const gy = d?.user?.graduationYear
         if (!gy) return
         const now = new Date()
@@ -1819,7 +1820,7 @@ export default function PrepHubPage() {
   // null = loading, 1 = first year (no company grids), 2-4 = show company grids
   const isFirstYear = studentYear === 1
   const isSecondYear = studentYear === 2
-  const yearLoaded  = studentYear !== null
+  const yearLoaded  = studentYear > 0
 
   // Block 1st and 2nd year students from seeing Prep Track
   // Show loading until year is confirmed, then redirect if needed
@@ -2677,6 +2678,23 @@ export default function PrepHubPage() {
         </div>
       )}
     </div>
+  )
+}
+
+export default function PrepHubPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex-1 flex items-center justify-center min-h-[60vh]">
+          <div className="flex flex-col items-center gap-3 text-muted-foreground">
+            <div className="h-6 w-6 rounded-full border-2 border-t-transparent border-primary animate-spin" />
+            <p className="text-sm">Loading…</p>
+          </div>
+        </div>
+      }
+    >
+      <PrepHubContent />
+    </Suspense>
   )
 }
 

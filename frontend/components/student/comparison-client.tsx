@@ -249,7 +249,7 @@ export function ComparisonClient({ studentId }: { studentId: string }) {
           </div>
         </div>
         <button onClick={() => setSwapped(s => !s)}
-          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition">
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-[#ffffff] dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 shadow-sm transition">
           <ArrowLeftRight className="h-3.5 w-3.5" /><span className="hidden sm:inline">Swap</span>
         </button>
       </header>

@@ -5,6 +5,7 @@
  *   - offCampus: posted by recruiters (postedByRole === "recruiter")
  * Filtered to only jobs the student is eligible for.
  */
+import { ObjectId } from "mongodb"
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { JobModel } from "@/backend/lib/models/job"
@@ -22,22 +23,38 @@ export async function GET() {
     const { user: user, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
 
-    const student = await UserModel.findById(user._id as string)
+    const student = ObjectId.isValid(String(user._id ?? ""))
+      ? await UserModel.findById(user._id as string)
+      : user
     if (!student) return NextResponse.json({ onCampus: [], offCampus: [] })
 
-    const collegeCode = (student as any).collegeCode || ""
+    const collegeCode = String((student as any).collegeCode || "").trim().toUpperCase()
     const allJobs = await JobModel.findAll({ status: "active" })
 
-    // On-campus: posted by a college, matching the student's college code
-    const onCampus = allJobs.filter((j: any) =>
-      j.postedByRole === "college" &&
-      (!j.collegeCode || j.collegeCode === collegeCode)
-    )
+    // On-campus: posted by a college, matching the student's exact college code
+    const onCampus = allJobs
+      .filter((j: any) => {
+        if (j.postedByRole !== "college") return false
+        const jobCollegeCode = String(j.collegeCode || "").trim().toUpperCase()
+        if (!jobCollegeCode) return true
+        return Boolean(collegeCode) && jobCollegeCode === collegeCode
+      })
+      .map(({ applicants: _removed, ...safe }: any) => safe)
 
-    // Off-campus: posted by recruiters
-    const offCampus = allJobs.filter((j: any) =>
-      j.postedByRole === "recruiter" || (!j.postedByRole && j.recruiterId)
-    )
+    // Off-campus: posted by recruiters (respecting optional allowedCollegeCodes targeting)
+    const offCampus = allJobs
+      .filter((j: any) => {
+        const isRecruiter = j.postedByRole === "recruiter" || (!j.postedByRole && j.recruiterId)
+        if (!isRecruiter) return false
+        const allowedColleges: string[] = Array.isArray(j.allowedCollegeCodes)
+          ? j.allowedCollegeCodes.map((c: string) => String(c).trim().toUpperCase()).filter(Boolean)
+          : []
+        if (allowedColleges.length > 0) {
+          return Boolean(collegeCode) && allowedColleges.includes(collegeCode)
+        }
+        return true
+      })
+      .map(({ applicants: _removed, ...safe }: any) => safe)
 
     // Fetch college info + announcements for the student
     let collegeInfo: any = null

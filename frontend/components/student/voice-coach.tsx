@@ -580,7 +580,7 @@ export function VoiceCoach({ defaultMode = "practice" }: { defaultMode?: Mode })
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold text-blue-400">✨ Improved version</p>
             <button onClick={() => speak(feedback.improvedVersion)}
-              className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 transition-colors">
+              className="flex items-center gap-1 text-xs text-foreground hover:text-muted-foreground transition-colors">
               <Volume2 className="h-3 w-3" /> Listen
             </button>
           </div>

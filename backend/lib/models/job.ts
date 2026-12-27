@@ -14,6 +14,11 @@ export interface JobDocument {
   companyWebsite?: string
   postedByRole?: "recruiter" | "college"  // distinguishes on-campus vs off-campus
   collegeCode?: string                     // set when postedByRole === "college"
+  allowedCollegeCodes?: string[]           // optional target colleges when posted by recruiter
+  allowedBranches?: string[]
+  allowedGradYears?: number[]
+  allowedDegrees?: string[]
+  applyUrl?: string
 
   // Job details
   title: string

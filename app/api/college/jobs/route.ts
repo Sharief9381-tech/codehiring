@@ -37,6 +37,7 @@ export async function POST(request: Request) {
       skills, deadline, minProblems, minRating, minCGPA,
       status = "active",
       applyUrl = "",
+      allowedBranches, allowedGradYears, allowedDegrees,
     } = body
 
     if (!title || !type || !description) {
@@ -46,6 +47,8 @@ export async function POST(request: Request) {
       )
     }
 
+    const collegeCode = String(college.collegeCode ?? "").trim().toUpperCase()
+
     const jobData = {
       recruiterId: college._id?.toString() ?? "",
       recruiterName: college.name,
@@ -53,7 +56,7 @@ export async function POST(request: Request) {
       companyWebsite: college.website ?? "",
       applyUrl: applyUrl || undefined,
       postedByRole: "college" as const,
-      collegeCode: college.collegeCode ?? "",
+      collegeCode,
       title,
       type,
       location: location || college.location || "On Campus",
@@ -66,6 +69,15 @@ export async function POST(request: Request) {
       minProblems: minProblems ? Number(minProblems) : 0,
       minRating: minRating ? Number(minRating) : 0,
       minCGPA: minCGPA ? Number(minCGPA) : 0,
+      allowedBranches: allowedBranches
+        ? (Array.isArray(allowedBranches) ? allowedBranches : String(allowedBranches).split(",").map((s: string) => s.trim()).filter(Boolean))
+        : [],
+      allowedGradYears: allowedGradYears
+        ? (Array.isArray(allowedGradYears) ? allowedGradYears : String(allowedGradYears).split(",").map((s: string) => Number(s.trim())).filter(Boolean))
+        : [],
+      allowedDegrees: allowedDegrees
+        ? (Array.isArray(allowedDegrees) ? allowedDegrees : String(allowedDegrees).split(",").map((s: string) => s.trim()).filter(Boolean))
+        : [],
       status,
     }
 

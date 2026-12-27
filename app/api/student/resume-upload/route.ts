@@ -11,6 +11,7 @@
  * Also maintains `resumeFiles` array for history / limit tracking.
  */
 import { NextResponse } from "next/server"
+import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { UserModel } from "@/backend/lib/models/user"
 import { getDatabase } from "@/backend/lib/database"
@@ -29,6 +30,13 @@ export async function POST(request: Request) {
   try {
     const { user: user, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
+
+    if (!ObjectId.isValid(String((user as any)._id ?? ""))) {
+      return NextResponse.json(
+        { error: "Sign in with a student account to store resumes on the server.", guestMode: true },
+        { status: 400 },
+      )
+    }
 
     // Check current upload count directly from DB (source of truth)
     const db      = await getDatabase()
@@ -114,6 +122,10 @@ export async function DELETE() {
   try {
     const { user: user, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
+
+    if (!ObjectId.isValid(String((user as any)._id ?? ""))) {
+      return NextResponse.json({ success: true, guestMode: true })
+    }
 
     const db = await getDatabase()
     await db.collection("users").updateOne(

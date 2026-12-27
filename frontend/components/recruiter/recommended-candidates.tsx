@@ -1,100 +1,197 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
+import { useEffect, useState, useCallback, useMemo } from "react"
+import Link from "next/link"
+import { Search, Star, ArrowRight, Code2, Sparkles } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
 import { Badge } from "@/frontend/components/ui/badge"
+import { Input } from "@/frontend/components/ui/input"
 import { Avatar, AvatarFallback } from "@/frontend/components/ui/avatar"
-import { Sparkles, Star, ExternalLink, Loader2, ArrowRight, Code2, Trophy } from "lucide-react"
-import Link from "next/link"
+import { SectionCard, EmptyState } from "@/frontend/components/dashboard/ui/section-card"
 
 interface Candidate {
-  _id: string; name: string; college: string; branch: string
-  year: number | null; matchScore: number; problems: number
-  rating: number; skills: string[]; platforms: string[]; isOpenToWork: boolean
+  _id: string
+  name: string
+  college: string
+  branch: string
+  year: number | null
+  matchScore: number
+  problems: number
+  rating: number
+  skills: string[]
+  platforms: string[]
+  isOpenToWork: boolean
 }
 
 export function RecommendedCandidates() {
   const [candidates, setCandidates] = useState<Candidate[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [query, setQuery] = useState("")
+  const [yearFilter, setYearFilter] = useState("all")
 
-  useEffect(() => {
-    fetch("/api/recruiter/search?sort=match&openToWork=true")
-      .then((r) => r.json())
-      .then((d) => setCandidates((d.candidates ?? []).slice(0, 4)))
-      .catch(() => {})
-      .finally(() => setLoading(false))
+  const loadCandidates = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch("/api/recruiter/search?sort=match&openToWork=true")
+      if (!res.ok) throw new Error(`Failed (${res.status})`)
+      const data = await res.json()
+      setCandidates(Array.isArray(data.candidates) ? data.candidates : [])
+    } catch {
+      setError("Could not load recommended candidates. Please retry.")
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
+  useEffect(() => {
+    void loadCandidates()
+  }, [loadCandidates])
+
+  const years = useMemo(
+    () =>
+      Array.from(new Set(candidates.map((c) => c.year).filter((y): y is number => typeof y === "number"))).sort(
+        (a, b) => a - b,
+      ),
+    [candidates],
+  )
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return candidates
+      .filter((c) => {
+        if (yearFilter !== "all" && String(c.year) !== yearFilter) return false
+        if (!q) return true
+        return (
+          c.name.toLowerCase().includes(q) ||
+          c.college.toLowerCase().includes(q) ||
+          c.branch.toLowerCase().includes(q) ||
+          c.skills.some((s) => s.toLowerCase().includes(q))
+        )
+      })
+      .slice(0, 6)
+  }, [candidates, query, yearFilter])
+
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between pb-4">
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10">
-            <Sparkles className="h-4 w-4 text-primary" />
-          </div>
-          <CardTitle className="text-base">Top Candidates</CardTitle>
-        </div>
-        <Link href="/recruiter/search">
-          <Button variant="ghost" size="sm" className="gap-1 text-xs text-muted-foreground hover:text-foreground">
-            View all <ArrowRight className="h-3 w-3" />
-          </Button>
-        </Link>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {loading ? (
-          <div className="space-y-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="skeleton h-16 rounded-xl" />
-            ))}
-          </div>
-        ) : candidates.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 py-10 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary">
-              <Sparkles className="h-6 w-6 text-muted-foreground" />
+    <SectionCard
+      title="Candidate discovery"
+      description="Open-to-work candidates ranked by coding activity and skill score."
+      loading={loading}
+      error={error}
+      onRetry={() => void loadCandidates()}
+      action={
+        <Button asChild variant="outline" size="sm" className="gap-1">
+          <Link href="/recruiter/search">
+            Full search <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </Button>
+      }
+    >
+      {candidates.length === 0 ? (
+        <EmptyState
+          icon={Sparkles}
+          title="No open-to-work candidates yet"
+          description="Students appear here once they register, connect platforms, and enable Open to Work."
+        />
+      ) : (
+        <div className="space-y-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Filter by name, skill, or college..."
+                aria-label="Filter recommended candidates"
+                className="pl-9 h-9 text-sm"
+              />
             </div>
-            <p className="text-sm text-muted-foreground">No candidates yet</p>
-            <p className="text-xs text-muted-foreground">Students need to register and connect platforms</p>
+            {years.length > 0 && (
+              <select
+                value={yearFilter}
+                onChange={(e) => setYearFilter(e.target.value)}
+                aria-label="Filter by graduation year"
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+              >
+                <option value="all">All years</option>
+                {years.map((y) => (
+                  <option key={y} value={String(y)}>
+                    Class of {y}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
-        ) : (
-          candidates.map((c) => (
-            <div key={c._id} className="group flex items-center gap-3 rounded-xl border border-border/60 bg-card p-3 hover:border-primary/30 hover:bg-primary/5 transition-all">
-              <Avatar className="h-10 w-10 shrink-0">
-                <AvatarFallback className="bg-primary/10 text-primary text-sm font-bold">
-                  {c.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
-                </AvatarFallback>
-              </Avatar>
 
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1">
-                  <p className="text-sm font-semibold text-foreground truncate">{c.name}</p>
-                  <Badge className="shrink-0 gap-0.5 text-[10px] px-1.5 py-0 bg-primary/15 text-primary border-primary/20">
-                    <Star className="h-2.5 w-2.5" />{c.matchScore}%
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground truncate">
-                  {c.college}{c.branch ? ` . ${c.branch}` : ""}{c.year ? ` . ${c.year}` : ""}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3 shrink-0">
-                <div className="text-right hidden sm:block">
-                  <div className="flex items-center gap-1 justify-end">
-                    <Code2 className="h-3 w-3 text-muted-foreground" />
-                    <p className="text-xs font-semibold text-foreground">{c.problems}</p>
+          {filtered.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              No candidates match your filter. Try clearing the search box.
+            </p>
+          ) : (
+            <ul className="space-y-2.5">
+              {filtered.map((c) => (
+                <li
+                  key={c._id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/60 p-3.5 hover:border-primary/40 transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Avatar className="h-10 w-10 shrink-0">
+                      <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
+                        {c.name
+                          .split(" ")
+                          .map((n) => n[0])
+                          .join("")
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-foreground truncate">{c.name}</p>
+                        <Badge variant="outline" className="gap-1 text-xs border-primary/30 text-primary">
+                          <Star className="h-3 w-3" aria-hidden="true" />
+                          {c.matchScore}%
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground truncate mt-0.5">
+                        {[c.college, c.branch, c.year ? `Class of ${c.year}` : null].filter(Boolean).join(" · ")}
+                      </p>
+                      {c.skills.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {c.skills.slice(0, 4).map((skill) => (
+                            <span
+                              key={skill}
+                              className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <p className="text-[10px] text-muted-foreground">solved</p>
-                </div>
-                <Link href={`/recruiter/search`}>
-                  <Button variant="ghost" size="icon-sm" className="opacity-0 group-hover:opacity-100 transition-opacity">
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </Button>
-                </Link>
-              </div>
-            </div>
-          ))
-        )}
-      </CardContent>
-    </Card>
+
+                  <div className="flex items-center gap-4 shrink-0">
+                    <div className="text-right">
+                      <div className="flex items-center gap-1 justify-end text-sm font-semibold text-foreground tabular-nums">
+                        <Code2 className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                        {c.problems}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {c.rating > 0 ? `Rating ${c.rating}` : "solved"}
+                      </p>
+                    </div>
+                    <Button asChild size="sm" variant="outline">
+                      <Link href="/recruiter/search">View</Link>
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </SectionCard>
   )
 }

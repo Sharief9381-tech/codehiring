@@ -328,7 +328,7 @@ export function LeaderboardClient() {
 
       <Tabs defaultValue="global">
         <TabsList className="bg-card border border-border">
-          <TabsTrigger value="global" className="data-[state=active]:bg-blue-600 data-[state=active]:text-foreground gap-2">
+          <TabsTrigger value="global" className="data-[state=active]:bg-zinc-900 data-[state=active]:text-[#ffffff] dark:data-[state=active]:bg-zinc-100 dark:data-[state=active]:text-zinc-950 gap-2">
             <Globe className="h-4 w-4" />Global
           </TabsTrigger>
           {!isGraduate && (

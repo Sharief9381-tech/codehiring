@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic"
 export default async function ResumePage({
   searchParams,
 }: {
-  searchParams: { analyze?: string }
+  searchParams: Promise<{ analyze?: string }>
 }) {
   const user = await getCurrentUser()
   if (!user || user.role !== "student") redirect("/login")
@@ -25,7 +25,8 @@ export default async function ResumePage({
     safe.resumeFile = fileMeta
   }
 
-  const autoAnalyze = searchParams?.analyze === "1"
+  const sp = await searchParams
+  const autoAnalyze = sp?.analyze === "1"
 
   return <ResumeClient student={serializeDocument(safe)} autoAnalyze={autoAnalyze} />
 }

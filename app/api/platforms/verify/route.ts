@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   try {
     
     const body = await request.json()
-    const { platform, username } = body
+    const { platform, username, includeStats } = body
 
     if (!platform || !username) {
       return NextResponse.json(
@@ -75,7 +75,8 @@ export async function POST(request: Request) {
             // Return basic stats for verification feedback
             username: stats.username,
             hasData: Object.keys(stats).length > 1 // More than just username
-          }
+          },
+          ...(includeStats ? { fullStats: stats } : {}),
         })
       } else {
         return NextResponse.json({

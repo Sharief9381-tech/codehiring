@@ -59,6 +59,20 @@ function hasSession(request: NextRequest): boolean {
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
+  // TEMPORARY: disable /login and /signup screens (keep /login?admin=1 or /login?redirect=/admin for admin sign-in)
+  const isAdminLogin =
+    request.nextUrl.searchParams.get("admin") === "1" ||
+    (request.nextUrl.searchParams.get("redirect") ?? "").startsWith("/admin")
+  if (
+    (pathname === "/login" && !isAdminLogin) ||
+    pathname === "/signup"
+  ) {
+    const url = request.nextUrl.clone()
+    url.pathname = "/student/dashboard"
+    url.search = ""
+    return NextResponse.redirect(url)
+  }
+
   // TEMPORARY: allow student, college, and recruiter routes without login (remove to re-enable login)
   const requestHeaders = new Headers(request.headers)
   if (pathname.startsWith("/college") || pathname.startsWith("/api/college/")) {
@@ -69,10 +83,19 @@ export function middleware(request: NextRequest) {
     requestHeaders.set("x-demo-role", "recruiter")
     return NextResponse.next({ request: { headers: requestHeaders } })
   }
-  if (pathname.startsWith("/student") || pathname.startsWith("/api/student/")) {
+  if (
+    pathname.startsWith("/student") ||
+    pathname.startsWith("/api/student/") ||
+    pathname.startsWith("/api/platforms/") ||
+    pathname.startsWith("/api/analytics") ||
+    pathname.startsWith("/api/stats")
+  ) {
     requestHeaders.set("x-demo-role", "student")
     return NextResponse.next({ request: { headers: requestHeaders } })
   }
+
+  // Strip any client-supplied x-demo-role header on non-bypassed routes (incl. /admin, /api/admin/*)
+  requestHeaders.delete("x-demo-role")
 
   // ── Page route protection ──────────────────────────────────────────────────
   for (const { prefix, roles } of PROTECTED) {
@@ -91,7 +114,7 @@ export function middleware(request: NextRequest) {
         url.searchParams.delete("redirect")
         return NextResponse.redirect(url)
       }
-      return NextResponse.next()
+      return NextResponse.next({ request: { headers: requestHeaders } })
     }
   }
 
@@ -99,7 +122,7 @@ export function middleware(request: NextRequest) {
   if (pathname.startsWith("/api/")) {
     // Always allow public API routes
     if (PUBLIC_API_PREFIXES.some(p => pathname.startsWith(p))) {
-      return NextResponse.next()
+      return NextResponse.next({ request: { headers: requestHeaders } })
     }
     // Require session for protected API routes
     if (PROTECTED_API_PREFIXES.some(p => pathname.startsWith(p))) {
@@ -109,7 +132,7 @@ export function middleware(request: NextRequest) {
     }
   }
 
-  return NextResponse.next()
+  return NextResponse.next({ request: { headers: requestHeaders } })
 }
 
 export const config = {

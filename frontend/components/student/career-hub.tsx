@@ -731,7 +731,7 @@ function StudentDrivesInline({ student }: { student?: any }) {
               className={`shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg border transition-colors ${
                 type === "on"
                   ? "border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/5"
-                  : "border-blue-500/30 text-blue-600 hover:bg-blue-500/5"
+                  : "border-border text-foreground hover:bg-muted"
               }`}>
               Apply �'
             </a>

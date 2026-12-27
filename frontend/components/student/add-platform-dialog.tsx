@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/frontend/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/frontend/components/ui/dialog"
 import { Button } from "@/frontend/components/ui/button"
 import { Input } from "@/frontend/components/ui/input"
 import { Label } from "@/frontend/components/ui/label"
@@ -12,6 +12,8 @@ import { toast } from "sonner"
 
 interface AddPlatformDialogProps {
   onPlatformAdded?: () => void
+  onGuestPlatformAdded?: (platformId: string, username: string, stats: Record<string, any> | null) => void
+  guestMode?: boolean
   connectedPlatforms?: string[]
 }
 
@@ -119,7 +121,13 @@ const predefinedPlatforms: Platform[] = [
   },
 ]
 
-export function AddPlatformDialog({ onPlatformAdded, connectedPlatforms = [] }: AddPlatformDialogProps) {
+export function AddPlatformDialog({
+  onPlatformAdded,
+  onGuestPlatformAdded,
+  guestMode = false,
+  connectedPlatforms = [],
+}: AddPlatformDialogProps) {
+  const [verifiedStats, setVerifiedStats] = useState<Record<string, any> | null>(null)
   const [open, setOpen] = useState(false)
   const [selectedPlatform, setSelectedPlatform] = useState<Platform | null>(null)
   const [username, setUsername] = useState("")
@@ -219,6 +227,7 @@ export function AddPlatformDialog({ onPlatformAdded, connectedPlatforms = [] }: 
         body: JSON.stringify({
           platform: selectedPlatform.id,
           username: extractedUsername,
+          includeStats: guestMode,
         }),
       })
 
@@ -226,12 +235,14 @@ export function AddPlatformDialog({ onPlatformAdded, connectedPlatforms = [] }: 
 
       if (response.ok && data.success && data.verified) {
         setVerificationStatus('success')
-        toast.success(`✅ Profile verified! Found ${selectedPlatform.name} profile for "${extractedUsername}"`)
+        setVerifiedStats(data.fullStats ?? null)
+        toast.success(`Profile verified! Found ${selectedPlatform.name} profile for "${extractedUsername}"`)
         // Update the username field with the extracted username
         setUsername(extractedUsername)
       } else {
         setVerificationStatus('error')
-        toast.error(`❌ Profile not found. Please check the username or URL for ${selectedPlatform.name}`)
+        setVerifiedStats(null)
+        toast.error(data.error || data.message || `Profile not found. Please check the username or URL for ${selectedPlatform.name}`)
       }
     } catch (error) {
       console.error("Verification error:", error)
@@ -258,6 +269,32 @@ export function AddPlatformDialog({ onPlatformAdded, connectedPlatforms = [] }: 
     
     try {
       const extractedUsername = extractUsername(username, selectedPlatform.id)
+
+      // When login is bypassed (no MongoDB user), save verified real stats in browser storage
+      if (guestMode && onGuestPlatformAdded) {
+        let statsToSave = verifiedStats
+        if (!statsToSave) {
+          const verifyRes = await fetch("/api/platforms/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              platform: selectedPlatform.id,
+              username: extractedUsername,
+              includeStats: true,
+            }),
+          })
+          const verifyData = await verifyRes.json().catch(() => null)
+          statsToSave = verifyData?.fullStats ?? null
+        }
+        onGuestPlatformAdded(selectedPlatform.id, extractedUsername, statsToSave)
+        toast.success(`Connected ${selectedPlatform.name} with live stats!`)
+        setOpen(false)
+        setSelectedPlatform(null)
+        setUsername("")
+        setVerificationStatus('idle')
+        setVerifiedStats(null)
+        return
+      }
       
       const response = await fetch("/api/platforms/link", {
         method: "POST",
@@ -300,12 +337,13 @@ export function AddPlatformDialog({ onPlatformAdded, connectedPlatforms = [] }: 
     setUsername("")
     setSearchQuery("")
     setVerificationStatus('idle')
+    setVerifiedStats(null)
   }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="gap-2">
+        <Button className="gap-2 bg-violet-600 hover:bg-violet-700 text-[#ffffff] border-0 rounded-xl shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-violet-500/25">
           <Plus className="h-4 w-4" />
           Add Platform
         </Button>
@@ -315,6 +353,11 @@ export function AddPlatformDialog({ onPlatformAdded, connectedPlatforms = [] }: 
           <DialogTitle>
             {selectedPlatform ? `Connect ${selectedPlatform.name}` : "Add Coding Platform"}
           </DialogTitle>
+          <DialogDescription>
+            {selectedPlatform
+              ? `Verify your public ${selectedPlatform.name} username or profile URL.`
+              : "Choose a coding platform to connect using your public username."}
+          </DialogDescription>
         </DialogHeader>
 
         {!selectedPlatform ? (
@@ -452,7 +495,7 @@ export function AddPlatformDialog({ onPlatformAdded, connectedPlatforms = [] }: 
                   <Button
                     onClick={verifyProfile}
                     disabled={isVerifying || isConnecting || !username.trim()}
-                    className="gap-2 whitespace-nowrap min-w-[100px] flex items-center justify-center"
+                    className="gap-2 whitespace-nowrap min-w-[100px] flex items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 text-[#ffffff] dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 border-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md disabled:opacity-60"
                   >
                     {isVerifying ? (
                       <>
@@ -482,7 +525,7 @@ export function AddPlatformDialog({ onPlatformAdded, connectedPlatforms = [] }: 
                 )}
               </div>
 
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+              <div className="bg-violet-50 border border-violet-200 dark:bg-violet-500/10 dark:border-violet-500/30 rounded-xl p-3">
                 <h5 className="font-medium text-sm mb-1">How to find your profile:</h5>
                 <p className="text-xs text-muted-foreground">
                   You can enter either your username or copy the full profile URL from your {selectedPlatform.name} profile page.
@@ -495,14 +538,14 @@ export function AddPlatformDialog({ onPlatformAdded, connectedPlatforms = [] }: 
                 variant="outline"
                 onClick={handleBack}
                 disabled={isConnecting}
-                className="flex-1"
+                className="flex-1 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-100 border-0 transition-all duration-200 hover:-translate-y-0.5"
               >
                 Back
               </Button>
               <Button
                 onClick={handleConnect}
                 disabled={isConnecting || isVerifying || !username.trim() || verificationStatus !== 'success'}
-                className="flex-1 gap-2"
+                className="flex-1 gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-[#ffffff] border-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-emerald-500/25 disabled:opacity-60"
               >
                 {isConnecting ? (
                   <>

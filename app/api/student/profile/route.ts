@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { ObjectId } from "mongodb"
 import { sanitizeUser } from "@/backend/lib/auth"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { UserModel } from "@/backend/lib/models/user"
@@ -26,6 +27,20 @@ export async function PATCH(request: Request) {
       if (body[field] !== undefined) {
         updates[field] = body[field]
       }
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json({ error: "No valid fields to update" }, { status: 400 })
+    }
+
+    // When login is bypassed (non-ObjectId demo user), validate & return updates for client localStorage persistence
+    if (!ObjectId.isValid(String(user._id))) {
+      return NextResponse.json({
+        success: true,
+        guestMode: true,
+        updates,
+        message: "Profile saved in browser storage",
+      })
     }
 
     // Prevent overwriting graduationYear if already set
@@ -56,6 +71,11 @@ export async function GET() {
   try {
     const { user: user, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
+
+    // When login is bypassed (non-ObjectId demo user), return sanitized demo user without failing DB lookup
+    if (!ObjectId.isValid(String(user._id))) {
+      return NextResponse.json({ user: sanitizeUser(user as any), guestMode: true })
+    }
 
     const student = await UserModel.findById(user._id as string)
     if (!student) return NextResponse.json({ error: "User not found" }, { status: 404 })

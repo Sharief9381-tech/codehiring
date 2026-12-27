@@ -1,637 +1,851 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
-import { RefreshCw, ChevronRight, Users, Brain, TrendingUp, ArrowUpRight } from "lucide-react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import Link from "next/link"
-import type { StudentProfile } from "@/shared/types"
 import { toast } from "sonner"
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from "recharts"
+import {
+  RefreshCw,
+  Code2,
+  Activity,
+  CheckCircle2,
+  TrendingUp,
+  Trophy,
+  Award,
+  Flame,
+  CalendarDays,
+  ExternalLink,
+  AlertCircle,
+  FileCode2,
+  Info,
+} from "lucide-react"
+import { Button } from "@/frontend/components/ui/button"
+import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
+import { PlatformLogo } from "@/frontend/components/student/platform-logo"
+import {
+  extractDashboardMetrics,
+  formatDateTime,
+} from "@/frontend/components/student/dashboard/helpers"
+import {
+  DATE_RANGE_LABELS,
+  buildActivitySeries,
+  computeDsaTopics,
+  computeOverallKpis,
+  computePeriodMetrics,
+  extractDatedData,
+  type DateRangeKey,
+} from "@/frontend/components/student/analytics/helpers"
+import type { StudentProfile } from "@/shared/types"
 
-interface Props { student: StudentProfile }
+const GUEST_PLATFORMS_KEY = "codehiring-guest-platforms"
+const GUEST_PROFILE_KEY = "codehiring-guest-profile"
+const MONGO_ID_RE = /^[a-f0-9]{24}$/i
 
-const MONTHS_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
-
-// ── Section label ─────────────────────────────────────────────────────────────
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-gray-400 dark:text-gray-500 mb-2">{children}</p>
-  )
+const PLATFORM_LEFT_ACCENT: Record<string, string> = {
+  leetcode: "border-l-[4px] border-l-orange-500",
+  hackerrank: "border-l-[4px] border-l-emerald-500",
+  geeksforgeeks: "border-l-[4px] border-l-lime-600",
+  codechef: "border-l-[4px] border-l-amber-800 dark:border-l-amber-600",
+  codeforces: "border-l-[4px] border-l-rose-500",
+  atcoder: "border-l-[4px] border-l-violet-500",
+  hackerearth: "border-l-[4px] border-l-fuchsia-500",
+  github: "border-l-[4px] border-l-zinc-700 dark:border-l-zinc-300",
 }
 
-// ── Card ──────────────────────────────────────────────────────────────────────
-function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return (
-    <div className={`rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 p-5 ${className}`}>
-      {children}
-    </div>
-  )
+const TOOLTIP_STYLE = {
+  backgroundColor: "var(--card)",
+  border: "1px solid var(--border)",
+  borderRadius: "10px",
+  fontSize: "12px",
+  color: "var(--foreground)",
 }
 
-// ── Stat block ────────────────────────────────────────────────────────────────
-function StatBlock({ label, value, sub, change }: { label: string; value: string | number; sub?: string; change?: string }) {
-  return (
-    <div className="space-y-0.5">
-      <p className="text-xs text-gray-400">{label}</p>
-      <p className="text-3xl font-black text-gray-900 dark:text-white leading-none">{value}</p>
-      {sub && <p className="text-xs text-gray-400">{sub}</p>}
-      {change && <p className="text-xs text-emerald-500 font-medium">{change}</p>}
-    </div>
-  )
-}
+export function AnalyticsDashboard({ student: initialStudent }: { student: StudentProfile }) {
+  const isGuestMode = !MONGO_ID_RE.test(String(initialStudent?._id ?? ""))
+  const [student, setStudent] = useState<any>(initialStudent)
+  const [dailyActivity, setDailyActivity] = useState<Record<string, number>>({})
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [syncing, setSyncing] = useState(false)
+  const [range, setRange] = useState<DateRangeKey>("30d")
+  const [granularity, setGranularity] = useState<"daily" | "monthly">("daily")
 
-// ── Pillar row ────────────────────────────────────────────────────────────────
-function PillarAccordion({ label, pct, attempts, correct, icon }: {
-  label: string; pct: number; attempts: number; correct: number; icon: string
-}) {
-  const statusColor = pct >= 80 ? "#10b981" : pct >= 60 ? "#f59e0b" : "#ef4444"
-  return (
-    <div className="border border-gray-100 dark:border-gray-800 rounded-xl p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="text-base">{icon}</span>
-          <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">{label}</span>
-        </div>
-        <span className="text-xs text-gray-400">{attempts > 0 ? `${attempts} attempts` : "No data"}</span>
-      </div>
-      <div className="grid grid-cols-3 gap-3">
-        <div>
-          <p className="text-2xl font-black" style={{ color: statusColor }}>{pct > 0 ? `${pct}%` : "—"}</p>
-          <p className="text-[10px] text-gray-400">Accuracy</p>
-        </div>
-        <div>
-          <p className="text-2xl font-black text-gray-800 dark:text-gray-200">{correct > 0 ? correct : "—"}</p>
-          <p className="text-[10px] text-gray-400">Correct</p>
-        </div>
-        <div>
-          <p className="text-2xl font-black text-gray-800 dark:text-gray-200">—</p>
-          <p className="text-[10px] text-gray-400">Avg. time</p>
-        </div>
-      </div>
-      <div className="h-1.5 rounded-full bg-gray-100 dark:bg-gray-800">
-        <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: statusColor }} />
-      </div>
-    </div>
-  )
-}
-
-// ── Topic skill row ───────────────────────────────────────────────────────────
-function TopicSkillRow({ subject, label, pct, attempts }: { subject: string; label: string; pct: number; attempts?: number }) {
-  const status = pct >= 80 ? "Strong" : pct >= 60 ? "Average" : "Needs work"
-  const statusColor = pct >= 80 ? "#10b981" : pct >= 60 ? "#f59e0b" : "#ef4444"
-  return (
-    <div className="flex items-center gap-4 py-2 border-b border-gray-50 dark:border-gray-800/50 last:border-0">
-      <div className="shrink-0">
-        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ background: `${statusColor}15`, color: statusColor }}>{status}</span>
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{label}</p>
-        <p className="text-[10px] text-gray-400">{subject}{attempts ? ` · ${attempts} attempted` : ""}</p>
-      </div>
-      <div className="flex items-center gap-3 shrink-0">
-        <div className="w-24 h-1.5 rounded-full bg-gray-100 dark:bg-gray-800">
-          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: statusColor }} />
-        </div>
-        <span className="text-sm font-bold w-10 text-right" style={{ color: statusColor }}>{pct}%</span>
-      </div>
-    </div>
-  )
-}
-
-// ── Company tracker row ───────────────────────────────────────────────────────
-function CompanyTrackerRow({ name, abbr, color, score, cleared, attempts, tier, category }: {
-  name: string; abbr: string; color: string; score: number | null;
-  cleared: boolean; attempts: number; tier: string; category: string;
-}) {
-  const status = attempts === 0 ? "Not attempted" : cleared ? "Cleared" : "In progress"
-  const sc = attempts === 0 ? "#9ca3af" : cleared ? "#10b981" : "#f59e0b"
-  return (
-    <div className="flex items-center gap-3 py-3 border-b border-gray-50 dark:border-gray-800 last:border-0">
-      <div className="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-black text-white shrink-0"
-        style={{ background: color }}>{abbr}</div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{name}</p>
-        <p className="text-xs text-gray-400">{tier} · {category} · {attempts > 0 ? `${attempts} attempt${attempts > 1 ? "s" : ""}` : "No assessment history"}</p>
-      </div>
-      <div className="text-right shrink-0 space-y-0.5">
-        <p className="text-xs text-gray-400">Readiness</p>
-        <p className="text-sm font-black" style={{ color: sc }}>{score != null ? `${score}%` : "—"}</p>
-        <p className="text-[10px] font-semibold" style={{ color: sc }}>{status}</p>
-      </div>
-    </div>
-  )
-}
-
-// ── Peer row ──────────────────────────────────────────────────────────────────
-function PeerRow({ rank, initials, name, detail, score, isMe, compareId }: {
-  rank: number; initials: string; name: string; detail: string; score: number; isMe?: boolean; compareId?: string;
-}) {
-  const color = isMe ? "#4f46e5" : score >= 85 ? "#10b981" : "#6b7280"
-  return (
-    <div className={`flex items-center gap-3 p-3 rounded-xl transition-all ${isMe ? "bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800" : "border border-transparent"}`}>
-      <span className="text-sm text-gray-400 w-4 text-right shrink-0">{rank}</span>
-      <div className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-black text-white shrink-0"
-        style={{ background: color }}>{initials}</div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-          {name} {isMe && <span className="text-[10px] font-bold text-indigo-500">You</span>}
-        </p>
-        <p className="text-[10px] text-gray-400 truncate">{detail}</p>
-      </div>
-      <span className="text-sm font-black shrink-0" style={{ color }}>{score}%</span>
-      {!isMe && compareId && (
-        <Link href={`/student/compare/${compareId}`}
-          className="shrink-0 px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-[10px] font-semibold text-gray-500 hover:text-indigo-600 hover:border-indigo-300 dark:hover:border-indigo-600 transition-all">
-          Compare
-        </Link>
-      )}
-    </div>
-  )
-}
-
-// ── Recommendation card ───────────────────────────────────────────────────────
-function RecoCard({ title, desc, action, href, timeframe, count }: {
-  title: string; desc: string; action: string; href: string; timeframe: string; count?: string;
-}) {
-  return (
-    <div className="border border-gray-100 dark:border-gray-800 rounded-xl p-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{title}</p>
-          <p className="text-[10px] text-gray-400 mt-0.5 italic">Based on your data</p>
-          <p className="text-xs text-gray-500 mt-1">{desc}</p>
-          <div className="flex items-center gap-3 mt-2 text-[10px] text-gray-400">
-            {count && <span>{count}</span>}
-            <span>{timeframe}</span>
-          </div>
-        </div>
-        <Link href={href}
-          className="shrink-0 px-3 py-1.5 rounded-lg bg-gray-900 dark:bg-gray-100 hover:bg-gray-800 dark:hover:bg-white text-white dark:text-gray-900 text-xs font-semibold transition-colors whitespace-nowrap">
-          {action}
-        </Link>
-      </div>
-    </div>
-  )
-}
-
-// ── Activity heatmap (simplified) ─────────────────────────────────────────────
-function ActivityGrid({ data }: { data: number[] }) {
-  const weeks = 18
-  const days = 7
-  const max = Math.max(...data, 1)
-  return (
-    <div className="flex gap-1">
-      {Array.from({ length: weeks }, (_, w) => (
-        <div key={w} className="flex flex-col gap-1">
-          {Array.from({ length: days }, (_, d) => {
-            const idx = w * days + d
-            const val = data[idx] ?? 0
-            const opacity = val === 0 ? 0.08 : Math.max(0.2, val / max)
-            return (
-              <div key={d} className="h-3 w-3 rounded-sm"
-                style={{ background: `rgba(79,70,229,${opacity})` }} />
-            )
-          })}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-// ── Main ──────────────────────────────────────────────────────────────────────
-export function AnalyticsDashboard({ student }: Props) {
-  const [analytics, setAnalytics]     = useState<any>(null)
-  const [assessments, setAssessments] = useState<any[]>([])
-  const [ranking, setRanking]         = useState<any>(null)
-  const [monthly, setMonthly]         = useState<any>(null)
-  const [cohort, setCohort]           = useState<any[]>([])
-  const [loading, setLoading]         = useState(true)
-  const [syncing, setSyncing]         = useState(false)
-  const [range, setRange]             = useState<"7d"|"30d"|"3m">("30d")
-  const [benchMetric, setBenchMetric] = useState<"readiness"|"score">("readiness")
-  const [benchCo, setBenchCo]         = useState("")
-
-  const fetchAll = useCallback(async () => {
-    setLoading(true)
+  // Hydrate guest-connected platforms & profile edits so Analytics stays in sync with Dashboard & Profile
+  useEffect(() => {
+    if (!isGuestMode) return
     try {
-      const [aR, hR, rR, mR] = await Promise.allSettled([
-        fetch("/api/student/analytics",          { cache:"no-store" }),
-        fetch("/api/student/assessment-history", { cache:"no-store" }),
-        fetch("/api/student/ranking",            { cache:"no-store" }),
-        fetch("/api/student/monthly-stats",      { cache:"no-store" }),
-      ])
-      if (aR.status==="fulfilled" && aR.value.ok) setAnalytics(await aR.value.json())
-      let history: any[] = []
-      if (hR.status==="fulfilled" && hR.value.ok) {
-        const d = await hR.value.json(); history = d.history??[]; setAssessments(history)
+      const rawProfile = window.localStorage.getItem(GUEST_PROFILE_KEY)
+      const guestProfile = rawProfile ? JSON.parse(rawProfile) : null
+      const rawPlatforms = window.localStorage.getItem(GUEST_PLATFORMS_KEY)
+      const guestPlatforms = rawPlatforms ? JSON.parse(rawPlatforms) : null
+
+      if ((guestProfile && typeof guestProfile === "object") || (guestPlatforms && typeof guestPlatforms === "object")) {
+        setStudent((prev: any) => ({
+          ...prev,
+          ...(guestProfile && typeof guestProfile === "object" ? guestProfile : {}),
+          linkedPlatforms: {
+            ...(prev?.linkedPlatforms || {}),
+            ...(guestPlatforms && typeof guestPlatforms === "object" ? guestPlatforms : {}),
+          },
+        }))
       }
-      if (rR.status==="fulfilled" && rR.value.ok) setRanking(await rR.value.json())
-      if (mR.status==="fulfilled" && mR.value.ok) setMonthly(await mR.value.json())
-      if (history.length > 0) {
-        const compCount: Record<string,number> = {}
-        for (const a of history) { compCount[a.company]=(compCount[a.company]??0)+1 }
-        const topCo = Object.entries(compCount).sort((a,b)=>b[1]-a[1])[0]?.[0]
-        if (topCo) {
-          setBenchCo(topCo)
-          const lr = await fetch(`/api/student/assessment-leaderboard?company=${topCo}`, {cache:"no-store"})
-          if (lr.ok) { const d=await lr.json(); setCohort(d.leaderboard??[]) }
+    } catch {
+      // Ignore malformed storage
+    }
+  }, [isGuestMode])
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch("/api/student/first-year-progress", { cache: "no-store" })
+      if (res.ok) {
+        const json = await res.json().catch(() => null)
+        if (json?.dailyActivity && typeof json.dailyActivity === "object") {
+          setDailyActivity(json.dailyActivity)
         }
+      } else if (res.status >= 500) {
+        setError("Could not load backend activity history. Showing connected platform data only.")
       }
-    } catch {}
-    finally { setLoading(false) }
+    } catch {
+      setError("Network error loading activity history. Showing connected platform data only.")
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
-  useEffect(() => { fetchAll() }, [fetchAll])
+  useEffect(() => {
+    void loadData()
+  }, [loadData])
 
   const handleSync = async () => {
+    const entries = Object.entries(student?.linkedPlatforms || {}).filter(
+      ([, data]) => data && typeof data === "object" && (data as any).username,
+    )
+    if (entries.length === 0) return
+
     setSyncing(true)
+    setError(null)
     try {
-      const r = await fetch("/api/platforms/sync",{method:"POST"})
-      if (r.ok) { toast.success("Synced!"); await fetchAll() } else toast.error("Sync failed")
-    } catch { toast.error("Sync failed") }
-    finally { setSyncing(false) }
-  }
-
-  // ── Derived ─────────────────────────────────────────────────────────────────
-  const ag           = analytics?.aggregatedStats ?? {}
-  const totalProblems= ag.totalProblems ?? 0
-  const streak       = ag.currentStreak ?? 0
-  const longestStreak= ag.longestStreak ?? streak
-  const platforms    = analytics?.linkedPlatforms ?? []
-
-  const now = new Date()
-  const monthlyData = Array.from({length:12},(_,i)=>{
-    const d = new Date(now.getFullYear(), now.getMonth()-11+i, 1)
-    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`
-    return { month:MONTHS_SHORT[d.getMonth()], value:monthly?.monthly?.[key]??0 }
-  })
-  const thisMonth = monthlyData[11].value
-
-  // Topic/section scores from assessments
-  const topicMap: Record<string,number[]> = {}
-  for (const a of assessments) {
-    for (const [sec,score] of Object.entries(a.sectionScores??{})) {
-      if (!topicMap[sec]) topicMap[sec]=[]
-      topicMap[sec].push(Number(score))
+      if (isGuestMode) {
+        const updated: Record<string, any> = { ...(student?.linkedPlatforms || {}) }
+        let okCount = 0
+        await Promise.all(
+          entries.map(async ([pid, data]) => {
+            const username = (data as any).username
+            try {
+              const res = await fetch("/api/platforms/verify", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ platform: pid, username, includeStats: true }),
+              })
+              const json = await res.json().catch(() => null)
+              if (res.ok && json?.verified && json?.fullStats) {
+                updated[pid] = {
+                  ...(data as any),
+                  stats: json.fullStats,
+                  lastSync: new Date().toISOString(),
+                  error: undefined,
+                }
+                okCount++
+              }
+            } catch {
+              // Keep existing stats
+            }
+          }),
+        )
+        try {
+          window.localStorage.setItem(GUEST_PLATFORMS_KEY, JSON.stringify(updated))
+        } catch {
+          // Ignore storage errors
+        }
+        setStudent((prev: any) => ({ ...prev, linkedPlatforms: updated }))
+        if (okCount > 0) {
+          toast.success(`Synced ${okCount}/${entries.length} platform${entries.length === 1 ? "" : "s"}.`)
+        } else {
+          setError("Could not refresh platform stats right now.")
+        }
+      } else {
+        const res = await fetch("/api/platforms/sync", { method: "POST" })
+        if (!res.ok) throw new Error("failed")
+        const freshRes = await fetch("/api/student/profile", { cache: "no-store" })
+        const fresh = await freshRes.json().catch(() => null)
+        if (fresh?.user) setStudent(fresh.user)
+        await loadData()
+        toast.success("Platform stats synced!")
+      }
+    } catch {
+      setError("Failed to sync platform statistics. Please try again.")
+    } finally {
+      setSyncing(false)
     }
   }
-  const avg = (keys: string[]) => {
-    const vals: number[] = []
-    for (const k of keys) { if (topicMap[k]) vals.push(...topicMap[k]) }
-    return vals.length>0 ? Math.round(vals.reduce((a,b)=>a+b,0)/vals.length) : 0
-  }
-  const cnt = (keys: string[]) => { let n=0; for(const k of keys){if(topicMap[k]) n+=topicMap[k].length}; return n }
 
-  const pillars = [
-    { key:"quant",   label:"Quantitative Aptitude", icon:"🧮", color:"#4f46e5", keys:["quantitative"],    pct:avg(["quantitative"]),    attempts:cnt(["quantitative"]),    correct:Math.round(cnt(["quantitative"])*avg(["quantitative"])/100) },
-    { key:"logical", label:"Logical Reasoning",      icon:"🧠", color:"#8b5cf6", keys:["advanced-aptitude","logical"], pct:avg(["advanced-aptitude","logical"]), attempts:cnt(["advanced-aptitude","logical"]), correct:Math.round(cnt(["advanced-aptitude","logical"])*avg(["advanced-aptitude","logical"])/100) },
-    { key:"verbal",  label:"Verbal Ability",          icon:"🎤", color:"#06b6d4", keys:["verbal"],           pct:avg(["verbal"]),           attempts:cnt(["verbal"]),           correct:Math.round(cnt(["verbal"])*avg(["verbal"])/100) },
-    { key:"coding",  label:"Coding & DSA",            icon:"💻", color:"#10b981", keys:["advanced-coding","basic-coding","coding"], pct:avg(["advanced-coding","basic-coding","coding"]), attempts:cnt(["advanced-coding","basic-coding","coding"]), correct:Math.round(cnt(["advanced-coding","basic-coding","coding"])*avg(["advanced-coding","basic-coding","coding"])/100) },
-  ]
+  const lp = (student?.linkedPlatforms || {}) as Record<string, any>
+  const metrics = useMemo(() => extractDashboardMetrics(student), [student])
+  const kpis = useMemo(() => computeOverallKpis(lp), [lp])
+  const dated = useMemo(() => extractDatedData(lp, dailyActivity), [lp, dailyActivity])
+  const period = useMemo(() => computePeriodMetrics(dated.allDaily, range), [dated.allDaily, range])
+  const activitySeries = useMemo(
+    () => buildActivitySeries(dated.allDaily, range, granularity),
+    [dated.allDaily, range, granularity],
+  )
+  const dsaTopics = useMemo(() => computeDsaTopics(lp), [lp])
+  const lastSyncLabel = formatDateTime(metrics.lastSyncedAt)
 
-  const activePillars = pillars.filter(p=>p.pct>0)
-  const readiness = activePillars.length>0 ? Math.round(activePillars.reduce((s,p)=>s+p.pct,0)/activePillars.length) : 0
-  const readinessLabel = readiness>=85?"Tier 1 ready":readiness>=70?"Strong":readiness>=55?"Developing":"Early stage"
-  const readinessColor = readiness>=85?"#10b981":readiness>=70?"#4f46e5":readiness>=55?"#f59e0b":"#ef4444"
+  // Real Easy / Medium / Hard statistics (LeetCode)
+  const difficulty = useMemo(() => {
+    const lc = lp.leetcode?.stats
+    if (!lc) return null
+    const easy = Number(lc.easySolved ?? 0)
+    const medium = Number(lc.mediumSolved ?? 0)
+    const hard = Number(lc.hardSolved ?? 0)
+    const total = easy + medium + hard
+    if (total === 0) return null
+    return {
+      total,
+      items: [
+        { label: "Easy", count: easy, pct: Math.round((easy / total) * 100), bar: "bg-emerald-500" },
+        { label: "Medium", count: medium, pct: Math.round((medium / total) * 100), bar: "bg-violet-400" },
+        { label: "Hard", count: hard, pct: Math.round((hard / total) * 100), bar: "bg-violet-600" },
+      ],
+    }
+  }, [lp])
 
-  // Company bests
-  const compBests: Record<string,{score:number;readiness:number;name:string;attempts:number}> = {}
-  for (const a of assessments) {
-    if (!compBests[a.company]) compBests[a.company]={score:0,readiness:0,name:a.companyName??a.company,attempts:0}
-    compBests[a.company].attempts++
-    if (a.overallScore>compBests[a.company].score) compBests[a.company].score=a.overallScore
-    if ((a.readinessScore??0)>compBests[a.company].readiness) compBests[a.company].readiness=a.readinessScore??0
-  }
-  const clearedCount = Object.values(compBests).filter(v=>v.score>=85).length
-  const avgAccuracy  = assessments.length>0 ? Math.round(assessments.reduce((s,a)=>s+(a.overallScore??0),0)/assessments.length) : 0
-
-  // Topic list for skill map
-  const PILLAR_LABEL: Record<string,string> = {
-    quantitative:"Quantitative Aptitude","advanced-aptitude":"Logical Reasoning",
-    verbal:"Verbal Ability","basic-coding":"Coding & DSA","advanced-coding":"Coding & DSA",
-    logical:"Logical Reasoning",coding:"Coding & DSA",
-  }
-  const topicList = Object.entries(topicMap).map(([k,v])=>({
-    key:k, subject:PILLAR_LABEL[k]??k,
-    label: k.replace(/-/g," ").replace(/\b\w/g,c=>c.toUpperCase()),
-    pct:Math.round(v.reduce((a,b)=>a+b,0)/v.length),
-    attempts:v.length,
-  })).sort((a,b)=>b.pct-a.pct)
-
-  // Cohort data
-  const myEntry = cohort.find((e:any)=>e.isCurrentUser)
-  const getValue=(e:any)=>benchMetric==="score"?(e.bestScore??0):(e.readinessScore??0)
-  const cohortVals = cohort.map(getValue).filter((v:any)=>v>0)
-  const cohortAvg = cohortVals.length>0?Math.round(cohortVals.reduce((a:number,b:number)=>a+b,0)/cohortVals.length):0
-  const myVal = myEntry ? getValue(myEntry) : null
-  const myRank = myEntry?.rank ?? null
-
-  // AI recommendations
-  const weakest = [...topicList].sort((a,b)=>a.pct-b.pct)[0]
-  const recs: Array<{title:string;desc:string;action:string;href:string;timeframe:string;count?:string}> = []
-  if (weakest && weakest.pct > 0 && weakest.pct < 70) {
-    recs.push({ title:`Close the ${weakest.label} gap`, desc:`Your ${weakest.pct}% accuracy is the lowest topic with enough attempts to be reliable.`, action:"Practice now", href:"/student/prep", timeframe:"This week", count:"Focus area" })
-  }
-  const nearThreshold = Object.entries(compBests).find(([,v])=>v.score>=65&&v.score<85)
-  if (nearThreshold) {
-    recs.push({ title:`Run a ${nearThreshold[1].name} mock`, desc:`Your current ${nearThreshold[1].score}% readiness leaves a clear path to the 85% clearance threshold.`, action:"Attempt", href:"/student/prep", timeframe:"This weekend", count:"1 full assessment" })
-  }
-  if (recs.length === 0) recs.push({ title:"Start your first company assessment", desc:"Take a company simulation to unlock personalized recommendations based on your data.", action:"Start now", href:"/student/prep", timeframe:"Today" })
-
-  // Activity heatmap data
-  const activityData = Array.from({length:18*7},(_,i)=>{
-    const val = monthly?.daily?.[i] ?? 0
-    return val
-  })
-
-  if (loading) return (
-    <div className="animate-pulse space-y-4">
-      {[1,2,3].map(i=><div key={i} className="h-32 rounded-2xl bg-gray-100 dark:bg-gray-800"/>)}
-    </div>
+  // Topics that actually have verified solved/attempted data
+  const activeTopics = useMemo(
+    () => dsaTopics.filter((t) => t.solved !== null && t.attempted !== null),
+    [dsaTopics],
+  )
+  const strongestTopics = useMemo(
+    () => [...activeTopics].sort((a, b) => (b.solved ?? 0) - (a.solved ?? 0)).slice(0, 3),
+    [activeTopics],
+  )
+  const weakestTopics = useMemo(
+    () =>
+      [...activeTopics]
+        .sort((a, b) => (a.successRatePct ?? 0) - (b.successRatePct ?? 0))
+        .slice(0, 3),
+    [activeTopics],
   )
 
-  const studentName = (student as any).name ?? "Student"
-  const studentCollege = (student as any).college ?? (student as any).collegeCode ?? ""
-  const studentBatch = (student as any).graduationYear ?? ""
+  // Coding platforms only (GitHub gets its own dedicated section 5 below)
+  const codingPlatforms = useMemo(
+    () => metrics.platforms.filter((p) => p.id !== "github"),
+    [metrics.platforms],
+  )
+
+  // Real GitHub statistics
+  const githubStats = useMemo(() => {
+    const s = lp.github?.stats
+    if (!s) return null
+    const langs =
+      s.languages && typeof s.languages === "object"
+        ? Object.entries(s.languages)
+            .map(([name, count]) => ({ name, count: Number(count) }))
+            .filter((x) => x.count > 0)
+            .sort((a, b) => b.count - a.count)
+        : []
+    const totalLangRepos = langs.reduce((sum, l) => sum + l.count, 0)
+    // Only report commits separately if explicitly present; never pass contributions off as commits
+    const commitsCount = typeof s.totalCommits === "number" ? s.totalCommits : null
+    return {
+      username: metrics.platforms.find((p) => p.id === "github")?.username ?? s.username ?? "",
+      profileUrl: metrics.platforms.find((p) => p.id === "github")?.profileUrl ?? null,
+      publicRepos: typeof s.publicRepos === "number" ? s.publicRepos : null,
+      totalContributions: typeof s.totalContributions === "number" ? s.totalContributions : null,
+      commitsCount,
+      followers: typeof s.followers === "number" ? s.followers : null,
+      langs,
+      totalLangRepos,
+    }
+  }, [lp, metrics.platforms])
+
+  if (loading && metrics.platformCount === 0) {
+    return (
+      <div className="max-w-screen-2xl mx-auto w-full space-y-4">
+        <div className="h-12 w-64 rounded-xl bg-muted/60 animate-pulse" />
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-24 rounded-xl bg-muted/60 animate-pulse" />
+          ))}
+        </div>
+        <div className="h-64 rounded-2xl bg-muted/60 animate-pulse" />
+      </div>
+    )
+  }
 
   return (
-    <div className="w-full space-y-6 pb-8">
-
-      {/* ── Profile header ───────────────────────────────────────────────────── */}
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-black text-gray-900 dark:text-white">{studentName}'s analytics</h1>
-          <p className="text-sm text-gray-400 mt-0.5">Track placement preparation, verified coding activity and the next best practice move.</p>
-          <div className="flex items-center gap-2 mt-2 flex-wrap">
-            {studentCollege&&<span className="text-xs text-gray-500">{studentCollege}</span>}
-            {studentCollege&&studentBatch&&<span className="text-gray-300">·</span>}
-            {studentBatch&&<span className="text-xs text-gray-500">Batch {studentBatch}</span>}
-          </div>
+    <div className="max-w-screen-2xl mx-auto w-full space-y-5 pb-8">
+      {/* ══ HEADER + DATE RANGE FILTER ══════════════════════════════ */}
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between px-1">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            {student?.name ?? "Student"}
+            {lastSyncLabel ? ` · Last synced ${lastSyncLabel}` : " · Not synced yet"}
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-0.5">
-            {(["7d","30d","3m"] as const).map(r=>(
-              <button key={r} onClick={()=>setRange(r)}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${range===r?"bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm":"text-gray-500 dark:text-gray-400"}`}>
-                {r==="7d"?"7 days":r==="30d"?"30 days":"3 months"}
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div
+            className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5 gap-0.5"
+            role="group"
+            aria-label="Date range"
+          >
+            {(["7d", "30d", "3m", "6m", "1y"] as DateRangeKey[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setRange(key)}
+                aria-pressed={range === key}
+                className={`h-8 px-2.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
+                  range === key
+                    ? "bg-zinc-900 text-[#ffffff] dark:bg-zinc-100 dark:text-zinc-950 shadow-xs"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                }`}
+              >
+                {key}
               </button>
             ))}
           </div>
-          <button onClick={handleSync} disabled={syncing}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:border-gray-300 transition-all disabled:opacity-50">
-            <RefreshCw className={`h-3.5 w-3.5 ${syncing?"animate-spin":""}`}/>
-            Sync
-          </button>
+
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleSync}
+            disabled={syncing || metrics.platformCount === 0}
+            className="gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-[#ffffff] border-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-emerald-500/25 disabled:opacity-60 disabled:hover:translate-y-0"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} aria-hidden="true" />
+            {syncing ? "Syncing..." : "Sync Stats"}
+          </Button>
         </div>
-      </div>
+      </header>
 
-      {/* ── 4 headline stats ─────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
-          <StatBlock label="Assessments completed" value={assessments.length} sub="Across company tracks" change={assessments.length>0?undefined:undefined}/>
-        </Card>
-        <Card>
-          <StatBlock label="Avg. assessment accuracy" value={avgAccuracy>0?`${avgAccuracy}%`:"—"} sub="Current connected history"/>
-        </Card>
-        <Card>
-          <StatBlock label="Coding problems solved" value={totalProblems.toLocaleString()} sub="Unique accepted problems"/>
-        </Card>
-        <Card>
-          <StatBlock label="Companies cleared" value={clearedCount} sub="85% threshold applied"/>
-        </Card>
-      </div>
+      {/* Error banner (non-blocking) */}
+      {error && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-xs text-foreground">
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 text-destructive shrink-0" aria-hidden="true" />
+            {error}
+          </span>
+          <Button size="sm" variant="outline" onClick={() => void loadData()} className="h-7 text-xs shrink-0">
+            Retry
+          </Button>
+        </div>
+      )}
 
-      {/* ── PREPARATION INDICATOR ───────────────────────────────────────────── */}
-      <div>
-        <SectionLabel>Preparation Indicator</SectionLabel>
-        <Card>
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <p className="font-bold text-gray-900 dark:text-white">Placement readiness</p>
-              <p className="text-sm font-semibold mt-0.5" style={{ color: readinessColor }}>{readinessLabel}</p>
+      {/* Empty state when zero platforms linked */}
+      {metrics.platformCount === 0 ? (
+        <section className="rounded-2xl border border-dashed border-border bg-card p-10 text-center space-y-3">
+          <Code2 className="h-8 w-8 text-violet-600 dark:text-violet-400 mx-auto" aria-hidden="true" />
+          <div>
+            <h2 className="text-base font-bold text-foreground">No coding platforms connected yet</h2>
+            <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
+              Connect LeetCode, HackerRank, CodeChef, GeeksforGeeks, or GitHub to populate your analytics with real data.
+            </p>
+          </div>
+          <Button
+            asChild
+            size="sm"
+            className="rounded-xl bg-zinc-900 hover:bg-zinc-800 text-[#ffffff] dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 border-0"
+          >
+            <Link href="/student/platforms">Connect Platforms</Link>
+          </Button>
+        </section>
+      ) : (
+        <>
+          {/* ══ 1. PERFORMANCE SUMMARY ════════════════════════════════ */}
+          <section className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <h2 className="text-base font-bold text-foreground">Performance Summary</h2>
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Info className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+                Cross-platform totals may overlap; missing API data shows Unavailable.
+              </span>
             </div>
-            {/* Circular score */}
-            <div className="relative h-20 w-20 shrink-0">
-              <svg className="h-20 w-20 -rotate-90" viewBox="0 0 36 36">
-                <circle cx="18" cy="18" r="15" fill="none" stroke="#f1f5f9" strokeWidth="3"/>
-                <circle cx="18" cy="18" r="15" fill="none" stroke={readinessColor} strokeWidth="3"
-                  strokeDasharray={`${readiness} ${100-readiness}`} strokeLinecap="round"/>
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-xl font-black text-gray-900 dark:text-white">{readiness}</span>
-                <span className="text-[8px] text-gray-400">OUT OF 100</span>
+
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+              {[
+                {
+                  label: "Total Solved",
+                  value: kpis.totalProblemsSolved !== null ? kpis.totalProblemsSolved.toLocaleString("en-US") : "Unavailable",
+                  sub: `${codingPlatforms.length} coding platform${codingPlatforms.length === 1 ? "" : "s"}`,
+                  icon: Code2,
+                  iconColor: "text-violet-600 dark:text-violet-400",
+                  hoverCls: "hover:border-violet-500/45 hover:bg-violet-500/[0.06]",
+                  leftAccent: "border-l-[4px] border-l-violet-500",
+                },
+                {
+                  label: "Submissions",
+                  value: kpis.totalSubmissions !== null ? kpis.totalSubmissions.toLocaleString("en-US") : "Unavailable",
+                  sub: kpis.totalSubmissions !== null ? "Codeforces feed" : "Not provided",
+                  icon: Activity,
+                  iconColor: "text-amber-600 dark:text-amber-400",
+                  hoverCls: "hover:border-amber-500/45 hover:bg-amber-500/[0.06]",
+                  leftAccent: "border-l-[4px] border-l-amber-500",
+                },
+                {
+                  label: "Successful",
+                  value: kpis.successfulSubmissions !== null ? kpis.successfulSubmissions.toLocaleString("en-US") : "Unavailable",
+                  sub: kpis.successfulSubmissions !== null ? "Verdict OK" : "Not provided",
+                  icon: CheckCircle2,
+                  iconColor: "text-emerald-600 dark:text-emerald-400",
+                  hoverCls: "hover:border-emerald-500/45 hover:bg-emerald-500/[0.06]",
+                  leftAccent: "border-l-[4px] border-l-emerald-500",
+                },
+                {
+                  label: "Success Rate",
+                  value: kpis.successRatePct !== null ? `${kpis.successRatePct}%` : "Unavailable",
+                  sub: kpis.successRatePct !== null ? "OK / total" : "Needs attempts",
+                  icon: TrendingUp,
+                  iconColor: "text-teal-600 dark:text-teal-400",
+                  hoverCls: "hover:border-teal-600/45 hover:bg-teal-500/[0.06]",
+                  leftAccent: "border-l-[4px] border-l-teal-600",
+                },
+                {
+                  label: "Coding Rating",
+                  value: kpis.peakRating !== null ? kpis.peakRating.toLocaleString("en-US") : "Unavailable",
+                  sub: kpis.peakRatingPlatform ?? "No rated account",
+                  icon: Award,
+                  iconColor: "text-rose-600 dark:text-rose-400",
+                  hoverCls: "hover:border-rose-500/45 hover:bg-rose-500/[0.06]",
+                  leftAccent: "border-l-[4px] border-l-rose-500",
+                },
+                {
+                  label: "Contests",
+                  value: kpis.totalContests !== null ? kpis.totalContests.toLocaleString("en-US") : "Unavailable",
+                  sub: kpis.contestSources.length > 0 ? kpis.contestSources.join(", ") : "Not provided",
+                  icon: Trophy,
+                  iconColor: "text-fuchsia-600 dark:text-fuchsia-400",
+                  hoverCls: "hover:border-fuchsia-500/45 hover:bg-fuchsia-500/[0.06]",
+                  leftAccent: "border-l-[4px] border-l-fuchsia-500",
+                },
+              ].map((tile) => {
+                const Icon = tile.icon
+                const isUnavailable = tile.value === "Unavailable"
+                return (
+                  <div
+                    key={tile.label}
+                    className={`rounded-xl border border-border ${tile.leftAccent} bg-card p-3.5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm ${tile.hoverCls}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-muted-foreground truncate">{tile.label}</span>
+                      <Icon
+                        className={`h-3.5 w-3.5 shrink-0 ${tile.iconColor}`}
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <p
+                      className={`mt-2 tabular-nums leading-tight ${
+                        isUnavailable ? "text-sm font-semibold text-muted-foreground" : "text-xl font-extrabold text-foreground"
+                      }`}
+                    >
+                      {tile.value}
+                    </p>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">{tile.sub}</p>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+
+          {/* ══ 2. CODING ACTIVITY ════════════════════════════════════ */}
+          <section className="rounded-2xl border border-border bg-card p-4 md:p-5 shadow-xs transition-all duration-200 hover:border-violet-500/45 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-foreground">Coding Activity</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {dated.sources.length > 0
+                    ? `Real dated activity from ${dated.sources.join(", ")} (${DATE_RANGE_LABELS[range]}).`
+                    : "Sync platforms with dated history to view daily and monthly activity."}
+                </p>
               </div>
-            </div>
-          </div>
-          <div className="space-y-2">
-            {pillars.map(p=>(
-              <div key={p.key} className="flex items-center gap-3">
-                <span className="text-xs text-gray-600 dark:text-gray-400 w-36 shrink-0">{p.label}</span>
-                <div className="flex-1 h-2 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
-                  <div className="h-full rounded-full transition-all" style={{width:`${p.pct}%`,background:p.color}}/>
-                </div>
-                <span className="text-xs font-bold w-10 text-right" style={{color:p.color}}>{p.pct>0?`${p.pct}%`:"—"}</span>
-              </div>
-            ))}
-          </div>
-          <p className="text-[10px] text-gray-300 dark:text-gray-600 mt-4">Preparation indicator only — not a prediction of employment or placement selection.</p>
-        </Card>
-      </div>
-
-      {/* ── MOMENTUM ────────────────────────────────────────────────────────── */}
-      <div>
-        <SectionLabel>Momentum</SectionLabel>
-        <Card>
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <p className="font-bold text-gray-900 dark:text-white">Performance trend</p>
-              <p className="text-xs text-gray-400 mt-0.5">Assessment accuracy and coding activity across your selected window.</p>
-            </div>
-          </div>
-          <div className="flex items-end gap-[2px] h-20 w-full">
-            {monthlyData.map((d,i)=>{
-              const max = Math.max(...monthlyData.map(x=>x.value),1)
-              const h = Math.max(2,Math.round((d.value/max)*100))
-              return (
-                <div key={i} className="flex flex-col items-center flex-1 min-w-0 gap-1">
-                  <div className="w-full rounded-sm" style={{height:`${h}%`,background:i===11?"#4f46e5":"#e0e7ff",minHeight:3}}/>
-                </div>
-              )
-            })}
-          </div>
-          <div className="flex justify-between mt-2">
-            {monthlyData.filter((_,i)=>i%2===0).map((d,i)=>(
-              <span key={i} className="text-[9px] text-gray-400">{d.month}</span>
-            ))}
-          </div>
-        </Card>
-      </div>
-
-      {/* ── TRANSPARENT BENCHMARKING ────────────────────────────────────────── */}
-      <div>
-        <SectionLabel>Transparent Benchmarking</SectionLabel>
-        <Card>
-          <p className="font-bold text-gray-900 dark:text-white mb-1">Where you stand</p>
-          <p className="text-xs text-gray-400 mb-4">Use peer context to choose your next preparation milestone.</p>
-
-          <div className="border border-gray-100 dark:border-gray-800 rounded-xl p-4 mb-4">
-            <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-              <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">Cohort comparison</p>
-              <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-0.5">
-                {(["readiness","score"] as const).map(m=>(
-                  <button key={m} onClick={()=>setBenchMetric(m)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${benchMetric===m?"bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm":"text-gray-500"}`}>
-                    {m==="readiness"?"Readiness":"CodeHiring score"}
+              <div
+                className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5 gap-0.5"
+                role="group"
+                aria-label="Activity granularity"
+              >
+                {(["daily", "monthly"] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setGranularity(g)}
+                    aria-pressed={granularity === g}
+                    className={`h-7 px-3 rounded-lg text-xs font-semibold capitalize transition-all duration-200 ${
+                      granularity === g
+                        ? "bg-zinc-900 text-[#ffffff] dark:bg-zinc-100 dark:text-zinc-950 shadow-xs"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    }`}
+                  >
+                    {g}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Company filter removed — benchmark always shows most-attempted company */}
-
-            {cohort.length === 0 ? (
-              <p className="text-sm text-gray-400 py-4 text-center">Complete a company assessment to see cohort data</p>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 gap-4 mb-4">
-                  <div>
-                    <p className="text-[10px] text-gray-400 uppercase tracking-wide">Current rank</p>
-                    <p className="text-3xl font-black text-indigo-600 dark:text-indigo-400">#{myRank??"—"}<span className="text-sm text-gray-400 font-normal"> / {cohort.length}</span></p>
-                    <p className="text-[10px] text-gray-400">{benchMetric} cohort</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] text-gray-400 uppercase tracking-wide">Cohort average</p>
-                    <p className="text-3xl font-black text-emerald-500">{cohortAvg}%</p>
-                    {myVal!=null&&cohortAvg>0&&<p className="text-[10px] text-gray-400">{myVal>cohortAvg?"+":""}{myVal-cohortAvg} pts vs average</p>}
-                  </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-border/80 border-l-[3px] border-l-orange-500 bg-muted/20 px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all duration-200 hover:bg-orange-500/[0.06]">
+                <div>
+                  <p className="text-xs text-muted-foreground">Current Streak</p>
+                  <p className="text-lg font-extrabold tabular-nums text-foreground">
+                    {period.hasDataInWindow ? `${period.currentStreak} days` : "Unavailable"}
+                  </p>
                 </div>
-                <div className="space-y-1">
-                  {cohort.slice(0,5).map((e:any)=>{
-                    const val = getValue(e)
-                    const initials = (e.userName??"ST").split(" ").map((w:string)=>w[0]).join("").slice(0,2).toUpperCase()
-                    return (
-                      <PeerRow key={e.userId??e.rank} rank={e.rank} initials={initials}
-                        name={e.userName??"Student"} detail={[e.collegeCode,"Batch 2025"].filter(Boolean).join(" · ")}
-                        score={val} isMe={e.isCurrentUser} compareId={e.isCurrentUser ? undefined : e.userId}/>
-                    )
-                  })}
+                <Flame className="h-4 w-4 text-orange-500 shrink-0" aria-hidden="true" />
+              </div>
+              <div className="rounded-xl border border-border/80 border-l-[3px] border-l-lime-600 bg-muted/20 px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all duration-200 hover:bg-lime-500/[0.06]">
+                <div>
+                  <p className="text-xs text-muted-foreground">Active Days ({range})</p>
+                  <p className="text-lg font-extrabold tabular-nums text-foreground">
+                    {period.hasDataInWindow ? period.activeDays : "Unavailable"}
+                  </p>
                 </div>
-              </>
-            )}
-          </div>
-          <p className="text-[10px] text-gray-300 dark:text-gray-600">Comparison uses only profiles with a recorded readiness percentage. It is directional context, not a selection or employment prediction.</p>
-        </Card>
-      </div>
-
-      {/* ── FOUR PILLARS ────────────────────────────────────────────────────── */}
-      {activePillars.length > 0 && (
-        <div>
-          <SectionLabel>Four Pillars</SectionLabel>
-          <div className="mb-3">
-            <p className="font-bold text-gray-900 dark:text-white">Subject performance</p>
-            <p className="text-xs text-gray-400">See where your preparation is compounding and where it needs a reset.</p>
-          </div>
-          <div className="grid md:grid-cols-2 gap-3">
-            {pillars.map(p=><PillarAccordion key={p.key} label={p.label} pct={p.pct} attempts={p.attempts} correct={p.correct} icon={p.icon}/>)}
-          </div>
-        </div>
-      )}
-
-      {/* ── SKILL MAP ────────────────────────────────────────────────────────── */}
-      {topicList.length > 0 && (
-        <div>
-          <SectionLabel>Skill Map</SectionLabel>
-          <Card>
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <p className="font-bold text-gray-900 dark:text-white">Topic strengths & weaknesses</p>
-                <p className="text-xs text-gray-400">Classifications only activate after a reliable number of attempts.</p>
+                <CalendarDays className="h-4 w-4 text-lime-600 dark:text-lime-400 shrink-0" aria-hidden="true" />
+              </div>
+              <div className="rounded-xl border border-border/80 border-l-[3px] border-l-purple-500 bg-muted/20 px-3.5 py-2.5 transition-all duration-200 hover:bg-purple-500/[0.06]">
+                <p className="text-xs text-muted-foreground">Total in {DATE_RANGE_LABELS[range]}</p>
+                <p className="text-lg font-extrabold tabular-nums text-foreground">
+                  {period.hasDataInWindow ? period.currentTotal.toLocaleString("en-US") : "Unavailable"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-border/80 border-l-[3px] border-l-pink-500 bg-muted/20 px-3.5 py-2.5 transition-all duration-200 hover:bg-pink-500/[0.06]">
+                <p className="text-xs text-muted-foreground">vs Previous {range}</p>
+                <p className="text-lg font-extrabold tabular-nums text-foreground">
+                  {period.deltaPct !== null
+                    ? `${period.deltaPct >= 0 ? "+" : ""}${period.deltaPct}%`
+                    : "Unavailable"}
+                </p>
               </div>
             </div>
-            <div>
-              {topicList.map(t=>(
-                <TopicSkillRow key={t.key} subject={t.subject} label={t.label} pct={t.pct} attempts={t.attempts}/>
-              ))}
+
+            {period.hasDataInWindow ? (
+              <div className="relative h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={activitySeries} margin={{ top: 10, right: 8, left: -16, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                    <XAxis
+                      dataKey="label"
+                      axisLine={false}
+                      tickLine={false}
+                      interval={granularity === "daily" && activitySeries.length > 30 ? Math.floor(activitySeries.length / 8) : 0}
+                      tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+                    />
+                    <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+                    <Tooltip
+                      wrapperStyle={{ zIndex: 30 }}
+                      cursor={{ fill: "rgba(124, 58, 237, 0.08)" }}
+                      contentStyle={TOOLTIP_STYLE}
+                      itemStyle={{ color: "var(--foreground)", fontWeight: 600 }}
+                      labelStyle={{ color: "var(--muted-foreground)", fontWeight: 600 }}
+                    />
+                    <Bar dataKey="count" name="Activity" fill="#7c3aed" radius={[5, 5, 0, 0]} maxBarSize={42} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center text-xs text-muted-foreground">
+                No dated activity synced yet. Click Sync Stats above to pull GitHub, LeetCode, CodeChef, or Codeforces history.
+              </div>
+            )}
+          </section>
+
+          {/* ══ 3. PROBLEM ANALYSIS ═══════════════════════════════════ */}
+          <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {/* Easy / Medium / Hard */}
+            <div className="lg:col-span-5 rounded-2xl border border-border bg-card p-4 md:p-5 shadow-xs transition-all duration-200 hover:border-violet-500/45 space-y-4">
+              <div>
+                <h2 className="text-base font-bold text-foreground">Problem Difficulty</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {difficulty ? `Easy, Medium, and Hard counts from LeetCode (${difficulty.total} solved).` : "Link LeetCode to view difficulty counts."}
+                </p>
+              </div>
+
+              {difficulty ? (
+                <div className="space-y-3">
+                  {difficulty.items.map((item) => (
+                    <div
+                      key={item.label}
+                      className={`rounded-xl border border-border/80 border-l-[4px] ${
+                        item.label === "Easy"
+                          ? "border-l-emerald-500"
+                          : item.label === "Medium"
+                            ? "border-l-amber-500"
+                            : "border-l-rose-500"
+                      } bg-muted/20 p-3 space-y-1.5 transition-all duration-200 hover:bg-violet-500/[0.06]`}
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-foreground">{item.label}</span>
+                        <span className="font-bold tabular-nums text-foreground">
+                          {item.count}{" "}
+                          <span className="font-normal text-muted-foreground">({item.pct}%)</span>
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                        <div className={`h-full rounded-full ${item.bar}`} style={{ width: `${item.pct}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center text-xs text-muted-foreground">
+                  Unavailable — LeetCode difficulty breakdown not synced.
+                </div>
+              )}
             </div>
-          </Card>
-        </div>
+
+            {/* Topic-wise + Strongest & Weakest */}
+            <div className="lg:col-span-7 rounded-2xl border border-border bg-card p-4 md:p-5 shadow-xs transition-all duration-200 hover:border-violet-500/45 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-foreground">Topic Analysis</h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {activeTopics.length > 0
+                      ? "Topic-wise solved counts, strongest, and weakest topics (from Codeforces tags)."
+                      : "Requires tagged submission history (e.g. Codeforces). No topics are invented."}
+                  </p>
+                </div>
+              </div>
+
+              {activeTopics.length > 0 ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] p-3 space-y-1.5">
+                      <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400">Strongest Topics</p>
+                      {strongestTopics.map((t) => (
+                        <div key={t.topic} className="flex items-center justify-between text-xs">
+                          <span className="text-foreground font-medium">{t.topic}</span>
+                          <span className="tabular-nums font-bold text-foreground">{t.solved} solved</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.05] p-3 space-y-1.5">
+                      <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Weakest Topics</p>
+                      {weakestTopics.map((t) => (
+                        <div key={t.topic} className="flex items-center justify-between text-xs">
+                          <span className="text-foreground font-medium">{t.topic}</span>
+                          <span className="tabular-nums font-bold text-foreground">{t.successRatePct}% rate</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {activeTopics.map((t) => (
+                      <div key={t.topic} className="rounded-lg border border-border/80 bg-muted/20 px-3 py-2 text-xs flex items-center justify-between gap-2">
+                        <span className="truncate font-medium text-foreground">{t.topic}</span>
+                        <span className="tabular-nums font-bold text-foreground shrink-0">{t.solved}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center space-y-2">
+                  <p className="text-sm font-semibold text-foreground">Topic-wise breakdown unavailable</p>
+                  <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                    Your currently linked accounts do not expose per-topic solved tags. Connect Codeforces (which provides tagged submission history) to unlock topic strengths and weaknesses.
+                  </p>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* ══ 4. PLATFORM STATISTICS ════════════════════════════════ */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <h2 className="text-base font-bold text-foreground">Platform Statistics ({codingPlatforms.length})</h2>
+              <Link href="/student/platforms" className="text-xs font-semibold text-foreground hover:text-violet-700 dark:hover:text-violet-300">
+                Manage platforms →
+              </Link>
+            </div>
+
+            {codingPlatforms.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border bg-card p-6 text-center text-xs text-muted-foreground">
+                No competitive coding platforms connected yet.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                {codingPlatforms.map((platform) => {
+                  const s = lp[platform.id]?.stats ?? {}
+                  const contestsCount = Array.isArray(s.contests)
+                    ? s.contests.length
+                    : typeof s.contestsParticipated === "number"
+                      ? s.contestsParticipated
+                      : typeof s.attendedContestsCount === "number"
+                        ? s.attendedContestsCount
+                        : null
+                  return (
+                    <article
+                      key={platform.id}
+                      className={`rounded-2xl border border-border ${PLATFORM_LEFT_ACCENT[platform.id] ?? "border-l-[4px] border-l-violet-500"} bg-card p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-violet-500/[0.04] hover:shadow-md flex flex-col justify-between gap-3`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <PlatformLogo platformId={platform.id} />
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-bold text-foreground truncate">{platform.name}</h3>
+                            <p className="text-xs text-muted-foreground truncate">@{platform.username}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <StatusBadge status={platform.syncError ? "sync error" : platform.synced ? "synced" : "pending"} />
+                          {platform.profileUrl && (
+                            <a href={platform.profileUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${platform.name}`} className="text-muted-foreground hover:text-foreground">
+                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5 text-xs pt-2 border-t border-border/60">
+                        {platform.metrics.map((m) => (
+                          <div key={m.label} className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">{m.label}</span>
+                            <span className="font-bold tabular-nums text-foreground">{m.value}</span>
+                          </div>
+                        ))}
+                        {platform.id === "leetcode" && Number(s.ranking) > 0 && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">Global Rank</span>
+                            <span className="font-bold tabular-nums text-foreground">#{Number(s.ranking).toLocaleString("en-US")}</span>
+                          </div>
+                        )}
+                        {platform.id === "codechef" && Number(s.globalRank) > 0 && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">Global Rank</span>
+                            <span className="font-bold tabular-nums text-foreground">#{Number(s.globalRank).toLocaleString("en-US")}</span>
+                          </div>
+                        )}
+                        {platform.id === "geeksforgeeks" && s.instituteRank && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">Institute Rank</span>
+                            <span className="font-bold text-foreground truncate">{String(s.instituteRank)}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-muted-foreground">Contests</span>
+                          <span className="font-semibold tabular-nums text-foreground">
+                            {contestsCount !== null ? contestsCount : "Unavailable"}
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* ══ 5. GITHUB STATISTICS ══════════════════════════════════ */}
+          <section className="rounded-2xl border border-border bg-card p-4 md:p-5 shadow-xs transition-all duration-200 hover:border-emerald-500/45 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <PlatformLogo platformId="github" />
+                <div>
+                  <h2 className="text-base font-bold text-foreground">GitHub Statistics</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {githubStats ? `@${githubStats.username}` : "Connect GitHub to track repositories and languages."}
+                  </p>
+                </div>
+              </div>
+              {githubStats?.profileUrl && (
+                <a
+                  href={githubStats.profileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-foreground hover:text-emerald-700 dark:hover:text-emerald-400"
+                >
+                  Open GitHub <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+
+            {githubStats ? (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                <div className="lg:col-span-6 grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-border/80 border-l-[3px] border-l-teal-500 bg-muted/20 p-3.5 transition-all duration-200 hover:bg-teal-500/[0.06]">
+                    <p className="text-xs text-muted-foreground">Repositories</p>
+                    <p className="text-2xl font-extrabold tabular-nums text-foreground mt-1">
+                      {githubStats.publicRepos !== null ? githubStats.publicRepos : "Unavailable"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border/80 border-l-[3px] border-l-green-600 bg-muted/20 p-3.5 transition-all duration-200 hover:bg-green-500/[0.06]">
+                    <p className="text-xs text-muted-foreground">Contributions (1y)</p>
+                    <p className="text-2xl font-extrabold tabular-nums text-foreground mt-1">
+                      {githubStats.totalContributions !== null ? githubStats.totalContributions.toLocaleString("en-US") : "Unavailable"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border/80 border-l-[3px] border-l-amber-700 dark:border-l-amber-500 bg-muted/20 p-3.5 transition-all duration-200 hover:bg-amber-500/[0.06]">
+                    <p className="text-xs text-muted-foreground">Commits</p>
+                    <p className={`mt-1 tabular-nums ${githubStats.commitsCount !== null ? "text-2xl font-extrabold text-foreground" : "text-sm font-semibold text-muted-foreground"}`}>
+                      {githubStats.commitsCount !== null ? githubStats.commitsCount.toLocaleString("en-US") : "Unavailable"}
+                    </p>
+                    {githubStats.commitsCount === null && (
+                      <p className="text-xs text-muted-foreground mt-0.5">Included inside contributions</p>
+                    )}
+                  </div>
+                  <div className="rounded-xl border border-border/80 border-l-[3px] border-l-pink-500 bg-muted/20 p-3.5 transition-all duration-200 hover:bg-pink-500/[0.06]">
+                    <p className="text-xs text-muted-foreground">Followers</p>
+                    <p className="text-2xl font-extrabold tabular-nums text-foreground mt-1">
+                      {githubStats.followers !== null ? githubStats.followers.toLocaleString("en-US") : "Unavailable"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-6 rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold text-foreground inline-flex items-center gap-1.5">
+                      <FileCode2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      Programming Languages
+                    </p>
+                    {githubStats.totalLangRepos > 0 && (
+                      <span className="text-xs text-muted-foreground">
+                        Across {githubStats.totalLangRepos} recent repos
+                      </span>
+                    )}
+                  </div>
+
+                  {githubStats.langs.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {githubStats.langs.map((lang) => {
+                        const pct = Math.round((lang.count / githubStats.totalLangRepos) * 100)
+                        return (
+                          <div key={lang.name} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-foreground">{lang.name}</span>
+                              <span className="tabular-nums text-muted-foreground">
+                                {lang.count} repo{lang.count === 1 ? "" : "s"} ({pct}%)
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                              <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">No language metadata returned yet.</p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center text-xs text-muted-foreground">
+                GitHub account is not connected yet. Link GitHub on the Platforms page to view repositories, contributions, and languages.
+              </div>
+            )}
+          </section>
+        </>
       )}
-
-      {/* ── TARGET COMPANIES ─────────────────────────────────────────────────── */}
-      {Object.keys(compBests).length > 0 && (
-        <div>
-          <SectionLabel>Target Companies</SectionLabel>
-          <div className="mb-3">
-            <p className="font-bold text-gray-900 dark:text-white">Company readiness tracker</p>
-            <p className="text-xs text-gray-400">Use assessment performance as a preparation signal, not a hiring prediction.</p>
-          </div>
-          <Card>
-            <div className="flex items-center justify-between mb-4">
-              <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">Company readiness</p>
-              <p className="text-xs text-gray-400">Cleared means an actual assessment score of 85% or higher.</p>
-            </div>
-            {Object.entries(compBests).sort(([,a],[,b])=>b.score-a.score).map(([co,v])=>{
-              const abbr=v.name.slice(0,2).toUpperCase()
-              const COLORS: Record<string,string>={tcs:"#7c3aed",infosys:"#059669",wipro:"#0284c7",amazon:"#f59e0b",google:"#ef4444",microsoft:"#3b82f6",deloitte:"#15803d","goldman-sachs":"#1a56db"}
-              const color=COLORS[co]??"#6366f1"
-              const tier=["amazon","google","microsoft","meta","goldman-sachs","jpmorgan"].includes(co)?"Tier 1":"Tier 2"
-              const cat=["amazon","google","microsoft","meta","apple","adobe"].includes(co)?"Product":["deloitte","pwc","kpmg","ey"].includes(co)?"Consulting":"Campus"
-              return <CompanyTrackerRow key={co} name={v.name} abbr={abbr} color={color} score={v.score>0?v.score:null} cleared={v.score>=85} attempts={v.attempts} tier={tier} category={cat}/>
-            })}
-          </Card>
-        </div>
-      )}
-
-      {/* ── VERIFIED CODING ACTIVITY ─────────────────────────────────────────── */}
-      <div>
-        <SectionLabel>Verified Coding Activity</SectionLabel>
-        <Card>
-          <div className="flex items-center justify-between mb-4">
-            <p className="font-semibold text-gray-800 dark:text-gray-200">Coding telemetry</p>
-          </div>
-          <div className="grid grid-cols-3 gap-4 mb-4">
-            <div>
-              <p className="text-2xl font-black text-gray-900 dark:text-white">{totalProblems.toLocaleString()}</p>
-              <p className="text-xs text-gray-400">Unique solved</p>
-            </div>
-            <div>
-              <p className="text-2xl font-black text-gray-900 dark:text-white">{streak}</p>
-              <p className="text-xs text-gray-400">Current streak</p>
-            </div>
-            <div>
-              <p className="text-2xl font-black text-gray-900 dark:text-white">{longestStreak}</p>
-              <p className="text-xs text-gray-400">Longest streak</p>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      {/* ── CONSISTENCY ──────────────────────────────────────────────────────── */}
-      <div>
-        <SectionLabel>Consistency</SectionLabel>
-        <Card>
-          <div className="flex items-center justify-between mb-4">
-            <p className="font-semibold text-gray-800 dark:text-gray-200">Learning activity</p>
-            <div className="flex items-center gap-4 text-xs text-gray-400">
-              <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-sm bg-indigo-200"/>Less</span>
-              <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-sm bg-indigo-500"/>More</span>
-            </div>
-          </div>
-          <ActivityGrid data={activityData}/>
-        </Card>
-      </div>
-
-      {/* ── AI STUDY ADVISOR ─────────────────────────────────────────────────── */}
-      <div>
-        <SectionLabel>Your next best move</SectionLabel>
-        <div className="mb-3">
-          <p className="font-bold text-gray-900 dark:text-white">AI study advisor</p>
-          <p className="text-xs text-gray-400">Recommendations grounded in the performance data available for this profile.</p>
-        </div>
-        <div className="space-y-3">
-          {recs.map((r,i)=><RecoCard key={i} {...r}/>)}
-        </div>
-        <p className="text-[10px] text-gray-300 dark:text-gray-600 mt-4 text-center">CodeHiring analytics · verified skills, clearer preparation</p>
-      </div>
-
     </div>
   )
 }

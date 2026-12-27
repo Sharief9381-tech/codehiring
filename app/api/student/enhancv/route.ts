@@ -9,6 +9,7 @@
  * Falls back to raw text extraction if API key not set.
  */
 import { NextResponse } from "next/server"
+import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { UserModel } from "@/backend/lib/models/user"
@@ -148,9 +149,9 @@ export async function POST(req: Request) {
   if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
   try {
     const user = _rlUser
-
-    const doc = await UserModel.findById(user._id as string) as any
-    if (!doc) return NextResponse.json({ error: "User not found" }, { status: 404 })
+    const doc = ObjectId.isValid(String(user._id))
+      ? ((await UserModel.findById(user._id as string)) as any)
+      : null
 
     // Get file from request or stored
     const contentType = req.headers.get("content-type") ?? ""
@@ -163,13 +164,16 @@ export async function POST(req: Request) {
       if (file) { fileBuffer = Buffer.from(await file.arrayBuffer()); fileName = file.name }
     }
 
-    if (!fileBuffer && doc.resumeFile?.dataUri) {
+    if (!fileBuffer && doc?.resumeFile?.dataUri) {
       const b64 = doc.resumeFile.dataUri.replace(/^data:[^;]+;base64,/, "")
       fileBuffer  = Buffer.from(b64, "base64")
       fileName   = doc.resumeFile.fileName ?? "resume.pdf"
     }
 
     if (!fileBuffer) {
+      if (!doc && ObjectId.isValid(String(user._id))) {
+        return NextResponse.json({ error: "User not found" }, { status: 404 })
+      }
       return NextResponse.json({ error: "No resume file found. Upload your resume first." }, { status: 400 })
     }
 

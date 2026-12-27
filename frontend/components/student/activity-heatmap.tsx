@@ -59,11 +59,11 @@ function toDateStr(d: Date): string {
 }
 
 function levelColor(n: number): string {
-  if (n === 0) return "bg-zinc-800"
-  if (n <= 1)  return "bg-emerald-950"
-  if (n <= 3)  return "bg-emerald-700"
+  if (n === 0) return "bg-zinc-200 dark:bg-zinc-800"
+  if (n <= 1)  return "bg-emerald-200 dark:bg-emerald-950"
+  if (n <= 3)  return "bg-emerald-400 dark:bg-emerald-700"
   if (n <= 7)  return "bg-emerald-500"
-  return              "bg-emerald-300"
+  return              "bg-emerald-700 dark:bg-emerald-300"
 }
 
 function buildMap(

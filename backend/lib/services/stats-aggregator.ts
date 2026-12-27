@@ -37,17 +37,18 @@ export async function aggregateStudentStats(userId: string): Promise<StudentStat
         easyProblems += s.easySolved ?? 0
         mediumProblems += s.mediumSolved ?? 0
         hardProblems += s.hardSolved ?? 0
+        contestsParticipated += (Array.isArray(s.contests) && s.contests.length > 0 ? s.contests.length : undefined) ?? s.attendedContestsCount ?? s.contestsParticipated ?? 0
         break
 
       case "codeforces":
         totalProblems += s.problemsSolved ?? 0
-        contestsParticipated += s.contests?.length ?? 0
+        contestsParticipated += (Array.isArray(s.contests) && s.contests.length > 0 ? s.contests.length : undefined) ?? s.contestsParticipated ?? s.attendedContestsCount ?? 0
         if ((s.rating ?? 0) > bestRating) bestRating = s.rating ?? 0
         break
 
       case "codechef":
         totalProblems += s.problemsSolved ?? 0
-        contestsParticipated += s.contests?.length ?? 0
+        contestsParticipated += (Array.isArray(s.contests) && s.contests.length > 0 ? s.contests.length : undefined) ?? s.contestsParticipated ?? s.attendedContestsCount ?? 0
         if ((s.currentRating ?? 0) > bestRating) bestRating = s.currentRating ?? 0
         break
 
@@ -70,7 +71,7 @@ export async function aggregateStudentStats(userId: string): Promise<StudentStat
 
       case "atcoder":
         totalProblems += s.problemsSolved ?? 0
-        contestsParticipated += s.contests?.length ?? 0
+        contestsParticipated += (Array.isArray(s.contests) && s.contests.length > 0 ? s.contests.length : undefined) ?? s.contestsParticipated ?? s.attendedContestsCount ?? 0
         if ((s.rating ?? 0) > bestRating) bestRating = s.rating ?? 0
         break
 

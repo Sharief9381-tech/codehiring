@@ -1363,7 +1363,7 @@ export function FirstYearFullHub({ student }: { student: any }) {
           <div className="ml-auto flex items-center gap-2 flex-wrap">
             <button
               onClick={() => switchTab("learning")}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-blue-400/30 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-all shrink-0">
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-border bg-muted/40 text-foreground hover:bg-muted transition-all shrink-0">
               <BookOpen className="h-3.5 w-3.5" /> Learning Paths
             </button>
             <button

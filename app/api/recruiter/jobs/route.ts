@@ -37,6 +37,7 @@ export async function POST(request: Request) {
       skills, deadline, minProblems, minRating, minCGPA,
       status = "active",
       allowedBranches, allowedGradYears, allowedDegrees,
+      allowedCollegeCodes,
     } = body
 
     if (!title || !type || !location || !description) {
@@ -46,12 +47,21 @@ export async function POST(request: Request) {
       )
     }
 
+    const normalizedCollegeCodes = allowedCollegeCodes
+      ? (Array.isArray(allowedCollegeCodes)
+          ? allowedCollegeCodes
+          : String(allowedCollegeCodes).split(","))
+          .map((s: string) => String(s).trim().toUpperCase())
+          .filter(Boolean)
+      : []
+
     const jobData = {
       recruiterId: recruiter._id?.toString() ?? "",
       recruiterName: recruiter.name,
       companyName: body.companyName || recruiter.companyName || "",
       companyWebsite: recruiter.companyWebsite ?? "",
       postedByRole: "recruiter" as const,
+      allowedCollegeCodes: normalizedCollegeCodes,
       title,
       type,
       location,
