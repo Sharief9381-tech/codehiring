@@ -97,19 +97,33 @@ const COLLEGE_GROUPS: NavGroup[] = [
 
 const RECRUITER_GROUPS: NavGroup[] = [
   {
-    label: "Command",
+    label: "Workspace",
     items: [
       { href: "/recruiter/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/recruiter/search", label: "Search Talent", icon: Search },
-      { href: "/recruiter/shortlists", label: "Shortlists", icon: Users },
+      { href: "/recruiter/shortlists", label: "Talent Pools", icon: Users },
     ],
   },
   {
-    label: "Hiring",
+    label: "Recruitment",
     items: [
       { href: "/recruiter/jobs", label: "Job Postings", icon: FileText },
-      { href: "/recruiter/drives", label: "Drives", icon: Briefcase },
-      { href: "/recruiter/analytics", label: "Analytics", icon: BarChart3 },
+      { href: "/recruiter/pipeline", label: "Applicant Pipeline", icon: Target },
+      { href: "/recruiter/interviews", label: "Interviews", icon: BookOpen },
+      { href: "/recruiter/drives", label: "Hiring Drives", icon: Briefcase },
+    ],
+  },
+  {
+    label: "Insights",
+    items: [
+      { href: "/recruiter/analytics", label: "Hiring Analytics", icon: BarChart3 },
+      { href: "/recruiter/reports", label: "Reports", icon: Flag },
+    ],
+  },
+  {
+    label: "Administration",
+    items: [
+      { href: "/recruiter/profile", label: "Company Profile", icon: User },
       { href: "/recruiter/settings", label: "Settings", icon: Settings },
     ],
   },
