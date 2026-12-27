@@ -541,13 +541,40 @@ export interface ContestSummary {
   history: Array<{ label: string; name: string; rating: number; change: number; rank: number }>
 }
 
+function sortContestsChronologically(raw: any[]): any[] {
+  if (!Array.isArray(raw) || raw.length <= 1) return Array.isArray(raw) ? raw : []
+  const items = [...raw]
+  // If timestamps or contestIds exist and are descending, sort ascending (oldest -> newest)
+  const hasTimestamps = items.every((c) => Number(c?.ratingUpdateTimeSeconds ?? c?.date ?? 0) > 0)
+  if (hasTimestamps) {
+    return items.sort(
+      (a, b) => Number(a.ratingUpdateTimeSeconds ?? a.date ?? 0) - Number(b.ratingUpdateTimeSeconds ?? b.date ?? 0),
+    )
+  }
+  const hasIds = items.every((c) => Number(c?.contestId ?? 0) > 0)
+  if (hasIds) {
+    return items.sort((a, b) => Number(a.contestId) - Number(b.contestId))
+  }
+  // Detect reversed chain via oldRating/newRating continuity (newest-first stored array)
+  const first = items[0]
+  const last = items[items.length - 1]
+  if (Number(first?.oldRating ?? 0) === Number(last?.newRating ?? 0)) {
+    return items.reverse()
+  }
+  return items
+}
+
 export function computeContestSummary(linkedPlatforms: Record<string, any>): ContestSummary {
-  const cfContests: any[] = Array.isArray(linkedPlatforms?.codeforces?.stats?.contests)
-    ? linkedPlatforms.codeforces.stats.contests
-    : []
-  const acContests: any[] = Array.isArray(linkedPlatforms?.atcoder?.stats?.contests)
-    ? linkedPlatforms.atcoder.stats.contests
-    : []
+  const cfContests: any[] = sortContestsChronologically(
+    Array.isArray(linkedPlatforms?.codeforces?.stats?.contests)
+      ? linkedPlatforms.codeforces.stats.contests
+      : [],
+  )
+  const acContests: any[] = sortContestsChronologically(
+    Array.isArray(linkedPlatforms?.atcoder?.stats?.contests)
+      ? linkedPlatforms.atcoder.stats.contests
+      : [],
+  )
   const hrContests: any[] = Array.isArray(linkedPlatforms?.hackerrank?.stats?.contests)
     ? linkedPlatforms.hackerrank.stats.contests
     : []

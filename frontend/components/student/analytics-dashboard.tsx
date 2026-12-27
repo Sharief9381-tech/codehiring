@@ -545,13 +545,27 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
     for (const platform of codingPlatforms) {
       if (!RATED_PLATFORM_IDS.has(platform.id)) continue
       const s = lp[platform.id]?.stats ?? {}
-      const rawHistory: any[] = Array.isArray(s.contests) ? s.contests : []
+      const rawHistory: any[] = Array.isArray(s.contests) ? [...s.contests] : []
+      // Always order chronologically (oldest -> newest) so rating trend reads left-to-right accurately
+      const hasTs = rawHistory.length > 1 && rawHistory.every((c) => Number(c?.ratingUpdateTimeSeconds ?? 0) > 0)
+      const hasIds = rawHistory.length > 1 && rawHistory.every((c) => Number(c?.contestId ?? 0) > 0)
+      if (hasTs) {
+        rawHistory.sort((a, b) => Number(a.ratingUpdateTimeSeconds) - Number(b.ratingUpdateTimeSeconds))
+      } else if (hasIds) {
+        rawHistory.sort((a, b) => Number(a.contestId) - Number(b.contestId))
+      } else if (
+        rawHistory.length > 1 &&
+        Number(rawHistory[0]?.oldRating ?? -1) === Number(rawHistory[rawHistory.length - 1]?.newRating ?? -2)
+      ) {
+        rawHistory.reverse()
+      }
+
       const history: ContestHistoryPoint[] = rawHistory
         .map((c, idx) => ({
           label: `#${idx + 1}`,
           name: String(c?.contestName ?? c?.name ?? `Contest ${idx + 1}`),
           rating: Number(c?.newRating ?? c?.rating ?? 0),
-          change: Number(c?.ratingChange ?? 0),
+          change: Number(c?.ratingChange ?? (c?.newRating != null && c?.oldRating != null ? Number(c.newRating) - Number(c.oldRating) : 0)),
           rank: Number(c?.rank ?? 0),
         }))
         .filter((h) => h.rating > 0)
@@ -1197,39 +1211,97 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
                         </div>
                       </div>
 
-                      <div className="relative h-52 w-full">
+                      <div className="relative h-56 w-full">
                         <ResponsiveContainer width="100%" height="100%">
-                          <LineChart data={activeContestPlatform.history} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
-                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" strokeOpacity={0.6} />
+                          <LineChart data={activeContestPlatform.history} margin={{ top: 14, right: 20, left: 0, bottom: 4 }}>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
                             <XAxis
                               dataKey="label"
                               axisLine={false}
                               tickLine={false}
+                              padding={{ left: 16, right: 16 }}
                               tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
                             />
                             <YAxis
-                              domain={["auto", "auto"]}
+                              width={42}
+                              domain={([dataMin, dataMax]: [number, number]) => {
+                                const span = Math.max(dataMax - dataMin, 40)
+                                const pad = Math.round(span * 0.2)
+                                return [Math.max(0, Math.floor((dataMin - pad) / 10) * 10), Math.ceil((dataMax + pad) / 10) * 10]
+                              }}
                               axisLine={false}
                               tickLine={false}
                               tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
                             />
                             <Tooltip
                               wrapperStyle={{ zIndex: 30 }}
-                              contentStyle={TOOLTIP_STYLE}
-                              itemStyle={{ color: "var(--foreground)", fontWeight: 600 }}
-                              labelStyle={{ color: "var(--muted-foreground)", fontWeight: 600 }}
-                              formatter={(val: any) => [`${val}`, `${activeContestPlatform.name} Rating`]}
+                              content={({ active, payload }) => {
+                                if (!active || !payload?.length) return null
+                                const pt = payload[0].payload as ContestHistoryPoint
+                                return (
+                                  <div className="rounded-xl border border-border bg-card px-3 py-2 shadow-lg text-xs space-y-1 max-w-[240px]">
+                                    <p className="font-semibold text-foreground leading-snug">{pt.name}</p>
+                                    <div className="flex items-center justify-between gap-4">
+                                      <span className="text-muted-foreground">Rating</span>
+                                      <span className="font-bold tabular-nums text-foreground">
+                                        {pt.rating.toLocaleString("en-US")}
+                                        {pt.change !== 0 && (
+                                          <span className={`ml-1.5 font-semibold ${pt.change > 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                                            {pt.change > 0 ? `+${pt.change}` : pt.change}
+                                          </span>
+                                        )}
+                                      </span>
+                                    </div>
+                                    {pt.rank > 0 && (
+                                      <div className="flex items-center justify-between gap-4">
+                                        <span className="text-muted-foreground">Rank</span>
+                                        <span className="font-semibold tabular-nums text-foreground">
+                                          #{pt.rank.toLocaleString("en-US")}
+                                        </span>
+                                      </div>
+                                    )}
+                                  </div>
+                                )
+                              }}
                             />
                             <Line
                               type="monotone"
                               dataKey="rating"
                               stroke={activeContestPlatform.color}
                               strokeWidth={2.5}
-                              dot={{ r: 3.5, fill: activeContestPlatform.color, strokeWidth: 0 }}
-                              activeDot={{ r: 5.5, fill: activeContestPlatform.color, stroke: "#ffffff", strokeWidth: 2 }}
+                              dot={{ r: 4, fill: activeContestPlatform.color, strokeWidth: 2, stroke: "var(--card)" }}
+                              activeDot={{ r: 6, fill: activeContestPlatform.color, stroke: "#ffffff", strokeWidth: 2 }}
                             />
                           </LineChart>
                         </ResponsiveContainer>
+                      </div>
+
+                      {/* Recent contests table (fills vertical space informatively, newest first) */}
+                      <div className="pt-3 border-t border-zinc-200 dark:border-white/[0.08] space-y-2">
+                        <p className="text-xs font-semibold text-muted-foreground">Recent Contests</p>
+                        <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                          {[...activeContestPlatform.history].reverse().slice(0, 6).map((c, idx) => (
+                            <div
+                              key={`${c.label}-${idx}`}
+                              className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/55 px-3 py-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-medium text-foreground truncate">{c.name}</p>
+                                {c.rank > 0 && (
+                                  <p className="text-muted-foreground tabular-nums">Rank #{c.rank.toLocaleString("en-US")}</p>
+                                )}
+                              </div>
+                              <div className="text-right shrink-0 tabular-nums">
+                                <p className="font-bold text-foreground">{c.rating.toLocaleString("en-US")}</p>
+                                {c.change !== 0 && (
+                                  <p className={`font-semibold ${c.change > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                                    {c.change > 0 ? `+${c.change}` : c.change}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </>
                   ) : activeContestPlatform ? (
