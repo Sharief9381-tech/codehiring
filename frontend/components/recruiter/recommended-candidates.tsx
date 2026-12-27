@@ -15,11 +15,10 @@ interface Candidate {
   college: string
   branch: string
   year: number | null
-  matchScore: number
-  problems: number
-  rating: number
+  problems: number | null
   skills: string[]
   platforms: string[]
+  platformSnapshots?: Record<string, { currentRating: number | null; name: string }>
   isOpenToWork: boolean
 }
 
@@ -34,7 +33,7 @@ export function RecommendedCandidates() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch("/api/recruiter/search?sort=match&openToWork=true")
+      const res = await fetch("/api/recruiter/search?sort=problems&openToWork=true")
       if (!res.ok) throw new Error(`Failed (${res.status})`)
       const data = await res.json()
       setCandidates(Array.isArray(data.candidates) ? data.candidates : [])
@@ -76,7 +75,7 @@ export function RecommendedCandidates() {
   return (
     <SectionCard
       title="Candidate discovery"
-      description="Open-to-work candidates ranked by coding activity and skill score."
+      description="Open-to-work candidates with linked coding profiles and reported skills."
       loading={loading}
       error={error}
       onRetry={() => void loadCandidates()}
@@ -177,10 +176,16 @@ export function RecommendedCandidates() {
                     <div className="text-right">
                       <div className="flex items-center gap-1 justify-end text-sm font-semibold text-foreground tabular-nums">
                         <Code2 className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                        {c.problems}
+                        {c.problems !== null && c.problems !== undefined ? c.problems : "N/A"}
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {c.rating > 0 ? `Rating ${c.rating}` : "solved"}
+                        {c.platformSnapshots?.leetcode?.currentRating != null
+                          ? `LeetCode ${c.platformSnapshots.leetcode.currentRating}`
+                          : c.platformSnapshots?.codechef?.currentRating != null
+                            ? `CodeChef ${c.platformSnapshots.codechef.currentRating}`
+                            : c.platforms.length === 0
+                              ? "Not Connected"
+                              : "problems solved"}
                       </p>
                     </div>
                     <Button asChild size="sm" variant="outline">

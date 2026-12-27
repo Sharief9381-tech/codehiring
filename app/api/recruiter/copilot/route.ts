@@ -14,6 +14,7 @@ import { computeMatchScore } from "@/backend/lib/services/job-matcher"
 function getStudentStats(student: any) {
   let totalProblems = 0, highestRating = 0, githubContributions = 0, contests = 0
   const platforms: string[] = []
+  const platformRatings: string[] = []
 
   Object.entries(student.linkedPlatforms || {}).forEach(([pid, data]: [string, any]) => {
     if (!data?.stats) return
@@ -21,12 +22,14 @@ function getStudentStats(student: any) {
     const s = data.stats
     totalProblems += s.totalSolved || s.problemsSolved || 0
     if (pid === "github") githubContributions = s.totalContributions || 0
+    const current = s.currentRating || s.rating || s.contestRating || 0
+    if (current > 0) platformRatings.push(`${pid}: ${current}`)
     const r = Math.max(s.rating || 0, s.currentRating || 0, s.highestRating || 0, s.contestRating || 0)
     if (r > highestRating) highestRating = r
     contests += s.contests?.length || s.contestsParticipated || s.attendedContestsCount || 0
   })
 
-  return { totalProblems, highestRating, githubContributions, contests, platforms }
+  return { totalProblems, highestRating, githubContributions, contests, platforms, platformRatings }
 }
 
 export async function POST(request: Request) {
@@ -168,7 +171,7 @@ Scores are out of 10.`
 Candidate: ${c.name}
 College: ${c.college}, Branch: ${c.branch}
 Problems Solved: ${c.stats.totalProblems}
-Highest Rating: ${c.stats.highestRating}
+Platform-Specific Ratings: ${c.stats.platformRatings.length > 0 ? c.stats.platformRatings.join(", ") : "Not Available"}
 GitHub Contributions: ${c.stats.githubContributions}
 Contests: ${c.stats.contests}
 Skills: ${c.skills.join(", ")}

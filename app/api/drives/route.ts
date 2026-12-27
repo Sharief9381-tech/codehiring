@@ -66,12 +66,18 @@ export async function POST(req: Request) {
     const {
       title, type, description, location, salary, openPositions,
       hiringTimeline, applicationDeadline, assessmentDate, resultDate,
-      joiningDate, selectionProcess, eligibility,
+      joiningDate, selectionProcess, eligibility, status: requestedStatus,
     } = body
 
     if (!title || !type || !description || !location) {
       return NextResponse.json({ error: "title, type, description and location are required" }, { status: 400 })
     }
+
+    const ALLOWED_INITIAL_STATUSES = new Set(["draft", "scheduled", "applications_open", "active"])
+    const initialStatus = ALLOWED_INITIAL_STATUSES.has(String(requestedStatus ?? ""))
+      ? String(requestedStatus)
+      : "applications_open"
+    const normalizedStatus = initialStatus === "applications_open" ? "active" : initialStatus
 
     const u = user as any
     const normalizedEligibility = { ...(eligibility || {}) }
@@ -93,17 +99,25 @@ export async function POST(req: Request) {
       type: type || "Full-time",
       description,
       location,
-      salary: salary || "Competitive",
-      openPositions: openPositions || 1,
+      salary: salary || "Not disclosed",
+      openPositions: Number(openPositions) || 1,
       hiringTimeline: hiringTimeline || "",
       applicationDeadline: applicationDeadline || "",
       assessmentDate,
       resultDate,
       joiningDate,
-      selectionProcess: selectionProcess || ["Online Assessment", "Technical Interview", "HR Interview"],
+      selectionProcess: Array.isArray(selectionProcess) && selectionProcess.length > 0
+        ? selectionProcess
+        : ["Online Assessment", "Technical Interview", "HR Interview"],
       eligibility: normalizedEligibility,
-      status: "active",   // goes live immediately — no admin review needed
-      statusHistory: [{ status: "active", at: new Date(), note: "Drive created and published" }],
+      status: normalizedStatus as any,
+      statusHistory: [
+        {
+          status: normalizedStatus as any,
+          at: new Date(),
+          note: normalizedStatus === "draft" ? "Drive saved as draft" : "Drive created and published",
+        },
+      ],
     })
 
     return NextResponse.json({ drive }, { status: 201 })

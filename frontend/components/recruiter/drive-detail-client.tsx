@@ -1,399 +1,419 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { motion, AnimatePresence } from "framer-motion"
+import { useEffect, useState, useCallback } from "react"
 import { Button } from "@/frontend/components/ui/button"
 import { Input } from "@/frontend/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/frontend/components/ui/select"
 import { toast } from "sonner"
 import {
-  Users, FileText, Calendar, CheckCircle2, Clock, Loader2,
-  ChevronDown, ChevronUp, ExternalLink, Mail, Trophy,
-  Target, ArrowRight, Briefcase, Building2, MapPin,
-  Star, XCircle, BarChart3, Sparkles, Phone,
+  Users,
+  FileText,
+  Calendar,
+  CheckCircle2,
+  Loader2,
+  ExternalLink,
+  Mail,
+  ArrowRight,
+  Briefcase,
+  Building2,
+  MapPin,
+  XCircle,
+  BarChart3,
+  History,
+  Award,
 } from "lucide-react"
+import {
+  DRIVE_STATUS_OPTIONS,
+  getDriveStatusMeta,
+  normalizeDriveStatus,
+  formatRecruiterDate,
+} from "@/shared/recruiter-utils"
 
-const STEP_LABELS = [
-  "Drive Created", "Candidates Notified", "Applications",
-  "Assessment", "AI Evaluation", "Shortlist",
-  "Screening", "Interviews", "Final Selection"
-]
-const STATUS_NEXT: Record<string, { label: string; next: string; color: string }> = {
-  active:      { label: "Start Assessment", next: "assessment",  color: "text-violet-500" },
-  assessment:  { label: "Mark Evaluating",  next: "evaluating",  color: "text-cyan-500"   },
-  evaluating:  { label: "Generate Shortlist",next:"shortlisted", color: "text-indigo-500" },
-  shortlisted: { label: "Begin Screening",  next: "screening",   color: "text-pink-500"   },
-  screening:   { label: "Start Interviews", next: "interviews",  color: "text-purple-500" },
-  interviews:  { label: "Complete Drive",   next: "completed",   color: "text-green-500"  },
-  completed:   { label: "Drive Completed",  next: "",            color: "text-green-500"  },
-}
+const TABS = [
+  { id: "overview", label: "Overview", icon: BarChart3 },
+  { id: "institutions", label: "Institutions", icon: Building2 },
+  { id: "applicants", label: "Applicants", icon: Users },
+  { id: "assessments", label: "Assessments", icon: FileText },
+  { id: "interviews", label: "Interviews", icon: Calendar },
+  { id: "offers", label: "Offers", icon: Award },
+  { id: "history", label: "Activity History", icon: History },
+] as const
 
-interface Tab { id: string; label: string; icon: any }
-const TABS: Tab[] = [
-  { id: "overview",    label: "Overview",    icon: BarChart3 },
-  { id: "applicants",  label: "Applicants",  icon: Users },
-  { id: "assessment",  label: "Assessment",  icon: FileText },
-  { id: "shortlist",   label: "Shortlist",   icon: CheckCircle2 },
-  { id: "interviews",  label: "Interviews",  icon: Calendar },
-]
+type TabId = (typeof TABS)[number]["id"]
 
 export function DriveDetailClient({ driveId }: { driveId: string }) {
-  const [drive, setDrive]           = useState<any>(null)
-  const [loading, setLoading]       = useState(true)
-  const [activeTab, setActiveTab]   = useState("overview")
-  const [advancing, setAdvancing]   = useState(false)
-  const [shortlisting, setShortlist]= useState(false)
+  const [drive, setDrive] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [activeTab, setActiveTab] = useState<TabId>("overview")
+  const [updatingStatus, setUpdatingStatus] = useState(false)
 
-  useEffect(() => { fetchDrive() }, [driveId])
-
-  async function fetchDrive() {
+  const fetchDrive = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/drives/${driveId}`)
-      if (res.ok) { const d = await res.json(); setDrive(d.drive) }
-    } catch {}
-    setLoading(false)
-  }
+      const res = await fetch(`/api/drives/${driveId}`, { cache: "no-store" })
+      if (res.ok) {
+        const d = await res.json()
+        setDrive(d.drive)
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [driveId])
 
-  async function advanceStatus() {
-    const next = STATUS_NEXT[drive?.status]?.next
-    if (!next) return
-    setAdvancing(true)
+  useEffect(() => {
+    void fetchDrive()
+  }, [fetchDrive])
+
+  const changeDriveStatus = async (status: string) => {
+    setUpdatingStatus(true)
     try {
       const res = await fetch(`/api/drives/${driveId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: next }),
+        body: JSON.stringify({ status, note: `Stage changed to ${getDriveStatusMeta(status).label}` }),
       })
-      if (res.ok) { toast.success("Status updated"); fetchDrive() }
-      else toast.error("Failed to update")
-    } catch { toast.error("Error") }
-    setAdvancing(false)
+      if (!res.ok) throw new Error("Failed")
+      toast.success(`Drive status updated to ${getDriveStatusMeta(status).label}.`)
+      void fetchDrive()
+    } catch {
+      toast.error("Failed to update drive status.")
+    } finally {
+      setUpdatingStatus(false)
+    }
   }
 
-  async function generateShortlist() {
-    setShortlist(true)
+  const updateApplicant = async (studentId: string, status: string) => {
     try {
-      const positions = drive?.openPositions || 1
-      const res = await fetch(`/api/drives/${driveId}/shortlist`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topN: positions * 3, minScore: 40 }),
-      })
-      if (res.ok) {
-        const d = await res.json()
-        toast.success(d.message)
-        fetchDrive()
-      } else toast.error("Failed")
-    } catch { toast.error("Error") }
-    setShortlist(false)
-  }
-
-  async function updateApplicantStatus(studentId: string, status: string) {
-    try {
-      await fetch(`/api/drives/${driveId}`, {
+      const res = await fetch(`/api/drives/${driveId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [`applicant:${studentId}`]: status }),
+        body: JSON.stringify({ applicantUpdate: { studentId, status } }),
       })
-      fetchDrive()
-    } catch {}
+      if (!res.ok) throw new Error("Failed")
+      toast.success(`Applicant updated to ${status.replace("_", " ")}.`)
+      void fetchDrive()
+    } catch {
+      toast.error("Failed to update applicant.")
+    }
   }
 
-  if (loading) return (
-    <div className="flex justify-center py-20">
-      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-    </div>
+  if (loading) {
+    return (
+      <div className="flex justify-center py-20">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" />
+      </div>
+    )
+  }
+
+  if (!drive) {
+    return (
+      <div className="rounded-xl border border-dashed border-border bg-card py-20 text-center text-sm text-muted-foreground">
+        Hiring drive not found.
+      </div>
+    )
+  }
+
+  const statusMeta = getDriveStatusMeta(drive.status)
+  const applicants: any[] = Array.isArray(drive.applicants) ? drive.applicants : []
+  const offerCandidates = applicants.filter((a) => a.status === "offer_sent" || a.status === "hired")
+  const institutions: string[] = Array.from(
+    new Set([
+      ...(drive.eligibility?.collegeCodes ?? []),
+      ...applicants.map((a) => a.college).filter(Boolean),
+    ]),
   )
-  if (!drive) return <div className="text-center py-20 text-muted-foreground">Drive not found</div>
-
-  const stepNum = Math.max(0, [
-    "active", "assessment", "evaluating",
-    "shortlisted", "screening", "interviews", "completed"
-  ].indexOf(drive.status))
-
-  const applicants = drive.applicants || []
-  const shortlisted = applicants.filter((a: any) => a.status === "shortlisted")
-    .sort((a: any, b: any) => (b.assessmentScore ?? 0) - (a.assessmentScore ?? 0))
 
   return (
-    <div className="space-y-5">
-      {/* Header card */}
-      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-        className="rounded-2xl border border-border bg-card p-6">
-        <div className="flex flex-col sm:flex-row gap-5 items-start sm:items-center justify-between mb-5">
-          <div className="flex items-start gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center shrink-0">
-              <Building2 className="h-7 w-7 text-primary" />
+    <div className="space-y-6 pb-10">
+      {/* Header Summary Card */}
+      <div className="rounded-xl border border-border bg-card p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+          <div className="flex items-start gap-4 min-w-0">
+            <div className="w-12 h-12 rounded-xl border border-border bg-muted/40 flex items-center justify-center shrink-0">
+              <Building2 className="h-6 w-6 text-foreground" aria-hidden="true" />
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap mb-1">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-xl font-bold text-foreground">{drive.title}</h1>
-                {drive.postedByRole === "college" ? (
-                  <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">ON-CAMPUS</span>
-                ) : (
-                  <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">OFF-CAMPUS</span>
-                )}
+                <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${statusMeta.className}`}>
+                  {statusMeta.label}
+                </span>
               </div>
-              <div className="flex flex-wrap items-center gap-3 mt-1 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1"><Briefcase className="h-3 w-3" />{drive.type}</span>
-                <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{drive.location}</span>
-                {drive.salary && <span className="flex items-center gap-1"><Star className="h-3 w-3" />{drive.salary}</span>}
-                <span className="flex items-center gap-1"><Users className="h-3 w-3" />{drive.openPositions} position{drive.openPositions > 1 ? "s" : ""}</span>
-              </div>
-              {/* Flow description */}
-              <div className={`mt-2 text-[10px] font-medium flex items-center gap-1.5 ${drive.postedByRole === "college" ? "text-emerald-500" : "text-blue-500"}`}>
-                {drive.postedByRole === "college"
-                  ? "📋 College Drive - applicant list sent to college after applications close"
-                  : "🤖 CodeHiring Drive - AI-proctored assessment &rarr; auto-shortlist &rarr; company review"}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1"><Briefcase className="h-3.5 w-3.5" aria-hidden="true" />{drive.type}</span>
+                <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" aria-hidden="true" />{drive.location}</span>
+                <span>Compensation: {drive.salary || "Not disclosed"}</span>
+                <span>{drive.openPositions ?? 1} open position{(drive.openPositions ?? 1) === 1 ? "" : "s"}</span>
               </div>
             </div>
           </div>
-          {/* Advance button */}
-          {STATUS_NEXT[drive.status]?.next && (
-            <Button onClick={advanceStatus} disabled={advancing}
-              className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground shrink-0">
-              {advancing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
-              {STATUS_NEXT[drive.status]?.label}
-            </Button>
-          )}
-          {drive.status === "active" && (
-            <Button variant="outline" onClick={async () => {
-              try {
-                const res = await fetch(`/api/drives/${driveId}/notify`, { method: "POST" })
-                const d = await res.json()
-                if (res.ok) toast.success(d.message)
-                else toast.error(d.error || "Failed")
-              } catch { toast.error("Error") }
-            }} className="gap-2 shrink-0">
-              <Users className="h-4 w-4" />Notify Candidates
-            </Button>
-          )}
-          {drive.status === "evaluating" && (
-            <Button onClick={generateShortlist} disabled={shortlisting}
-              className="gap-2 bg-violet-600 hover:bg-violet-500 text-white shrink-0">
-              {shortlisting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              Generate Shortlist
-            </Button>
-          )}
-        </div>
 
-        {/* Workflow progress */}
-        <div className="space-y-2">
-          <div className="flex gap-0.5">
-            {STEP_LABELS.map((s, i) => (
-              <div key={i} title={s} className={`flex-1 h-2 rounded-full transition-all ${
-                i <= stepNum ? "bg-primary" : "bg-muted"}`} />
-            ))}
-          </div>
-          <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-            <span>Step {stepNum + 1} of {STEP_LABELS.length}</span>
-            <span className="font-semibold text-foreground">{STEP_LABELS[stepNum]}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <Select
+              value={normalizeDriveStatus(drive.status)}
+              onValueChange={(v) => void changeDriveStatus(v)}
+              disabled={updatingStatus}
+            >
+              <SelectTrigger className="h-9 w-[180px] text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DRIVE_STATUS_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value} className="text-xs">
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
-        {/* Stats row */}
-        <div className="flex flex-wrap gap-4 mt-4 pt-4 border-t border-border">
-          {[
-            { label: "Applied",    val: drive.applicationCount || 0, color: "text-blue-500" },
-            { label: "Shortlisted",val: drive.shortlistedCount || 0,  color: "text-violet-500" },
-            { label: "Hired",      val: drive.hiredCount || 0,         color: "text-emerald-500" },
-            { label: "Deadline",   val: drive.applicationDeadline ? new Date(drive.applicationDeadline).toLocaleDateString() : "-", color: "text-amber-500" },
-          ].map(({ label, val, color }) => (
-            <div key={label} className="text-center">
-              <p className={`text-lg font-black tabular-nums ${color}`}>{val}</p>
-              <p className="text-[10px] text-muted-foreground">{label}</p>
-            </div>
-          ))}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-border text-xs">
+          <div>
+            <p className="text-muted-foreground">Applications</p>
+            <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">{drive.applicationCount ?? applicants.length}</p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Shortlisted</p>
+            <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">{drive.shortlistedCount ?? applicants.filter((a) => a.status === "shortlisted").length}</p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Offers / Hired</p>
+            <p className="text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5">{offerCandidates.length}</p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Application Deadline</p>
+            <p className="text-sm font-semibold text-foreground mt-1">
+              {drive.applicationDeadline ? formatRecruiterDate(drive.applicationDeadline) : "Not set"}
+            </p>
+          </div>
         </div>
-      </motion.div>
+      </div>
 
-      {/* Tabs */}
-      <div className="flex gap-1 border-b border-border pb-px">
-        {TABS.map(tab => {
+      {/* 7 Dedicated Tabs */}
+      <div className="flex flex-wrap gap-1 border-b border-border pb-px">
+        {TABS.map((tab) => {
           const Icon = tab.icon
           const active = activeTab === tab.id
           return (
-            <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-1.5 px-4 py-2 text-sm font-medium transition-all border-b-2 -mb-px
-                ${active ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
-              <Icon className="h-4 w-4" />{tab.label}
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-medium transition-colors border-b-2 -mb-px ${
+                active
+                  ? "border-[#6D28D9] text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              {tab.label}
             </button>
           )
         })}
       </div>
 
-      {/* Tab content */}
-      <AnimatePresence mode="wait">
-        <motion.div key={activeTab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
-
-          {/* OVERVIEW */}
-          {activeTab === "overview" && (
-            <div className="space-y-4">
-              <div className="rounded-2xl border border-border bg-card p-5">
-                <h3 className="font-semibold text-foreground mb-3">Job Description</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">{drive.description}</p>
+      {/* OVERVIEW */}
+      {activeTab === "overview" && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-border bg-card p-5 space-y-2">
+            <h2 className="text-sm font-semibold text-foreground">Role &amp; Drive Description</h2>
+            <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">{drive.description}</p>
+          </div>
+          {drive.selectionProcess?.length > 0 && (
+            <div className="rounded-xl border border-border bg-card p-5 space-y-3">
+              <h2 className="text-sm font-semibold text-foreground">Selection Process</h2>
+              <div className="flex items-center gap-2 flex-wrap">
+                {drive.selectionProcess.map((step: string, i: number) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <span className="rounded-md border border-border bg-muted/40 px-3 py-1 text-xs font-medium text-foreground">{step}</span>
+                    {i < drive.selectionProcess.length - 1 && <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />}
+                  </div>
+                ))}
               </div>
-              {drive.selectionProcess?.length > 0 && (
-                <div className="rounded-2xl border border-border bg-card p-5">
-                  <h3 className="font-semibold text-foreground mb-3">Selection Process</h3>
+            </div>
+          )}
+          {drive.eligibility && (
+            <div className="rounded-xl border border-border bg-card p-5 space-y-2 text-xs sm:text-sm">
+              <h2 className="text-sm font-semibold text-foreground mb-2">Eligibility Criteria</h2>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <span><strong className="text-muted-foreground">Batches:</strong> {drive.eligibility.graduationYears?.join(", ") || "All"}</span>
+                <span><strong className="text-muted-foreground">Departments:</strong> {drive.eligibility.branches?.join(", ") || "All"}</span>
+                <span><strong className="text-muted-foreground">Degrees:</strong> {drive.eligibility.degrees?.join(", ") || "All"}</span>
+                <span><strong className="text-muted-foreground">Min CGPA:</strong> {drive.eligibility.minCGPA ?? "Not specified"}</span>
+              </div>
+              {drive.eligibility.requiredSkills?.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-2">
+                  {drive.eligibility.requiredSkills.map((sk: string) => (
+                    <span key={sk} className="rounded-md border border-border bg-muted/30 px-2 py-0.5 text-xs">{sk}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* INSTITUTIONS */}
+      {activeTab === "institutions" && (
+        <div className="rounded-xl border border-border bg-card p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-foreground">Participating Institutions ({institutions.length})</h2>
+          {institutions.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border py-10 text-center text-xs text-muted-foreground">
+              Open to all eligible institutions on CodeHiring. Specify college codes when editing eligibility to restrict scope.
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {institutions.map((inst) => {
+                const count = applicants.filter((a) => a.college === inst).length
+                return (
+                  <div key={inst} className="rounded-lg border border-border bg-muted/15 p-4">
+                    <p className="font-semibold text-sm text-foreground">{inst}</p>
+                    <p className="text-xs text-muted-foreground mt-1 tabular-nums">{count} applicant{count === 1 ? "" : "s"}</p>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* APPLICANTS */}
+      {activeTab === "applicants" && (
+        <div className="space-y-3">
+          {applicants.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border bg-card py-14 text-center space-y-1">
+              <Users className="h-9 w-9 mx-auto text-muted-foreground/45" aria-hidden="true" />
+              <p className="text-sm font-medium text-foreground">No applications yet</p>
+              <p className="text-xs text-muted-foreground">Eligible students from participating colleges will appear here when they apply.</p>
+            </div>
+          ) : (
+            applicants.map((a) => (
+              <div key={a.studentId} className="rounded-xl border border-border bg-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    {drive.selectionProcess.map((step: string, i: number) => (
-                      <div key={i} className="flex items-center gap-2">
-                        <span className="px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-semibold">{step}</span>
-                        {i < drive.selectionProcess.length - 1 && <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />}
-                      </div>
-                    ))}
+                    <p className="font-semibold text-sm text-foreground">{a.name}</p>
+                    <span className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs font-medium capitalize">
+                      {String(a.status || "applied").replace("_", " ")}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {[a.college, a.branch, a.graduationYear].filter(Boolean).join(" · ") || "Institution not recorded"}
+                  </p>
+                  <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+                    <span>Problems solved: {a.totalProblems != null ? a.totalProblems : "Not Available"}</span>
+                    {a.assessmentScore != null && <span>Assessment score: {a.assessmentScore}%</span>}
+                    {a.interviewStage && <span>Stage: {a.interviewStage}</span>}
                   </div>
                 </div>
-              )}
-              {drive.eligibility && (
-                <div className="rounded-2xl border border-border bg-card p-5">
-                  <h3 className="font-semibold text-foreground mb-3">Eligibility Criteria</h3>
-                  <div className="space-y-2 text-sm">
-                    {drive.eligibility.graduationYears?.length > 0 && <div className="flex gap-2"><span className="text-muted-foreground w-36">Graduation Years:</span><span>{drive.eligibility.graduationYears.join(", ")}</span></div>}
-                    {drive.eligibility.branches?.length > 0 && <div className="flex gap-2"><span className="text-muted-foreground w-36">Branches:</span><span>{drive.eligibility.branches.join(", ")}</span></div>}
-                    {drive.eligibility.minCGPA && <div className="flex gap-2"><span className="text-muted-foreground w-36">Min CGPA:</span><span>{drive.eligibility.minCGPA}</span></div>}
-                    {drive.eligibility.minProblems && <div className="flex gap-2"><span className="text-muted-foreground w-36">Min Problems:</span><span>{drive.eligibility.minProblems}</span></div>}
-                    {drive.eligibility.requiredSkills?.length > 0 && <div className="flex gap-2"><span className="text-muted-foreground w-36">Required Skills:</span><div className="flex flex-wrap gap-1">{drive.eligibility.requiredSkills.map((s: string) => <span key={s} className="px-2 py-0.5 bg-muted rounded-full text-xs">{s}</span>)}</div></div>}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* APPLICANTS */}
-          {activeTab === "applicants" && (
-            <div className="space-y-3">
-              {applicants.length === 0 ? (
-                <div className="text-center py-20 rounded-2xl border border-dashed border-border bg-card">
-                  <Users className="h-10 w-10 mx-auto text-muted-foreground/30 mb-3" />
-                  <p className="text-sm text-muted-foreground">No applications yet</p>
-                </div>
-              ) : applicants.map((a: any, i: number) => (
-                <motion.div key={a.studentId} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
-                  className="rounded-2xl border border-border bg-card p-4 flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center font-bold text-primary text-sm shrink-0">
-                    {a.name?.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-semibold text-foreground text-sm">{a.name}</p>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        a.status === "shortlisted" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" :
-                        a.status === "rejected" ? "bg-red-500/10 text-red-500" :
-                        a.status === "hired" ? "bg-violet-500/10 text-violet-500" :
-                        "bg-blue-500/10 text-blue-500"}`}>{a.status}</span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">{a.college} . {a.branch} . {a.graduationYear}</p>
-                    <div className="flex flex-wrap gap-3 mt-1 text-[10px] text-muted-foreground">
-                      {a.totalProblems > 0 && <span>{a.totalProblems} problems</span>}
-                      {a.highestRating > 0 && <span>Rating: {a.highestRating}</span>}
-                      {a.assessmentScore != null && <span className="text-violet-500 font-bold">Score: {a.assessmentScore}%</span>}
-                      {a.assessmentRank && <span className="text-amber-500 font-bold">Rank #{a.assessmentRank}</span>}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {a.status === "applied" && (
-                      <>
-                        <Button size="sm" variant="outline" className="h-7 text-xs gap-1 text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/10"
-                          onClick={() => updateApplicantStatus(a.studentId, "shortlisted")}>
-                          <CheckCircle2 className="h-3 w-3" />Shortlist
-                        </Button>
-                        <Button size="sm" variant="outline" className="h-7 text-xs gap-1 text-red-500 border-red-500/30 hover:bg-red-500/10"
-                          onClick={() => updateApplicantStatus(a.studentId, "rejected")}>
-                          <XCircle className="h-3 w-3" />Reject
-                        </Button>
-                      </>
-                    )}
-                    {a.email && (
-                      <a href={`mailto:${a.email}`} className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
-                        <Mail className="h-3.5 w-3.5" />
-                      </a>
-                    )}
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          )}
-
-          {/* ASSESSMENT */}
-          {activeTab === "assessment" && (
-            <AssessmentTab driveId={driveId} drive={drive} onRefresh={fetchDrive} />
-          )}
-
-          {/* SHORTLIST */}
-          {activeTab === "shortlist" && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">{shortlisted.length} candidate{shortlisted.length !== 1 ? "s" : ""} shortlisted</p>
-                <Button size="sm" onClick={generateShortlist} disabled={shortlisting} className="gap-1.5">
-                  {shortlisting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                  Re-generate
-                </Button>
-              </div>
-              {shortlisted.length === 0 ? (
-                <div className="text-center py-16 rounded-2xl border border-dashed border-border bg-card">
-                  <CheckCircle2 className="h-10 w-10 mx-auto text-muted-foreground/30 mb-3" />
-                  <p className="text-sm text-muted-foreground">No shortlisted candidates yet</p>
-                  <Button size="sm" onClick={generateShortlist} disabled={shortlisting} className="mt-3 gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5" />Generate Shortlist
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  <Button size="sm" variant="outline" className="h-8 text-xs gap-1" onClick={() => void updateApplicant(a.studentId, "shortlisted")}>
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" /> Shortlist
                   </Button>
-                </div>
-              ) : shortlisted.map((a: any, i: number) => (
-                <motion.div key={a.studentId} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }}
-                  className="rounded-2xl border border-emerald-500/20 bg-emerald-500/3 p-4 flex items-center gap-4">
-                  <div className="w-8 h-8 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-sm font-black shrink-0">
-                    #{i + 1}
-                  </div>
-                  <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center font-bold text-primary text-sm shrink-0">
-                    {a.name?.split(" ").map((w: string) => w[0]).join("").slice(0, 2)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-bold text-foreground text-sm">{a.name}</p>
-                    <p className="text-xs text-muted-foreground">{a.college} . {a.branch}</p>
-                    <div className="flex gap-3 mt-1 text-xs">
-                      {a.assessmentScore != null && <span className="text-violet-500 font-bold">Score: {a.assessmentScore}%</span>}
-                      {a.totalProblems > 0 && <span className="text-muted-foreground">{a.totalProblems} problems</span>}
-                    </div>
-                  </div>
+                  <Button size="sm" variant="outline" className="h-8 text-xs gap-1" onClick={() => void updateApplicant(a.studentId, "offer_sent")}>
+                    <Award className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" /> Extend Offer
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-8 text-xs gap-1 text-rose-600" onClick={() => void updateApplicant(a.studentId, "rejected")}>
+                    <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> Reject
+                  </Button>
                   {a.email && (
-                    <a href={`mailto:${a.email}`} className="text-xs text-primary hover:underline flex items-center gap-1 shrink-0">
-                      <Mail className="h-3.5 w-3.5" />Contact
+                    <a href={`mailto:${a.email}`} aria-label={`Email ${a.name}`} className="rounded-md border border-border p-1.5 text-muted-foreground hover:text-foreground">
+                      <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                     </a>
                   )}
-                </motion.div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* ASSESSMENTS */}
+      {activeTab === "assessments" && <AssessmentTab driveId={driveId} drive={drive} onRefresh={fetchDrive} />}
+
+      {/* INTERVIEWS */}
+      {activeTab === "interviews" && <DriveInterviewTab driveId={driveId} candidates={applicants} />}
+
+      {/* OFFERS */}
+      {activeTab === "offers" && (
+        <div className="rounded-xl border border-border bg-card p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-foreground">Offers &amp; Final Selections ({offerCandidates.length})</h2>
+          {offerCandidates.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border py-12 text-center text-xs text-muted-foreground">
+              No offers extended yet. Move candidates to Offer Sent from the Applicants tab to track offer outcomes.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {offerCandidates.map((a) => (
+                <div key={a.studentId} className="rounded-lg border border-border bg-muted/15 p-4 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-semibold text-sm text-foreground">{a.name}</p>
+                    <p className="text-xs text-muted-foreground">{[a.college, a.branch].filter(Boolean).join(" · ")}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-md border border-border bg-background px-2.5 py-0.5 text-xs font-medium capitalize">
+                      {String(a.status).replace("_", " ")}
+                    </span>
+                    {a.status === "offer_sent" && (
+                      <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => void updateApplicant(a.studentId, "hired")}>
+                        Mark Hired
+                      </Button>
+                    )}
+                  </div>
+                </div>
               ))}
             </div>
           )}
+        </div>
+      )}
 
-          {/* INTERVIEWS */}
-          {activeTab === "interviews" && (
-            <InterviewTab driveId={driveId} shortlisted={shortlisted} onRefresh={fetchDrive} />
+      {/* ACTIVITY HISTORY */}
+      {activeTab === "history" && (
+        <div className="rounded-xl border border-border bg-card p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-foreground">Drive Activity History</h2>
+          {!drive.statusHistory || drive.statusHistory.length === 0 ? (
+            <p className="text-xs text-muted-foreground py-8 text-center">No status transitions recorded yet.</p>
+          ) : (
+            <ul className="space-y-3">
+              {drive.statusHistory.map((h: any, idx: number) => (
+                <li key={idx} className="rounded-lg border border-border bg-muted/20 p-3.5 text-xs space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`inline-flex items-center rounded-md border px-2 py-0.5 font-medium ${getDriveStatusMeta(h.status).className}`}>
+                      {getDriveStatusMeta(h.status).label}
+                    </span>
+                    <span className="text-muted-foreground">{formatRecruiterDate(h.at)}</span>
+                  </div>
+                  {h.note && <p className="text-foreground">{h.note}</p>}
+                </li>
+              ))}
+            </ul>
           )}
-        </motion.div>
-      </AnimatePresence>
+        </div>
+      )}
     </div>
   )
 }
 
-// -- Assessment Tab ------------------------------------------------------------
 function AssessmentTab({ driveId, drive, onRefresh }: { driveId: string; drive: any; onRefresh: () => void }) {
   const [assessment, setAssessment] = useState<any>(null)
-  const [loading, setLoading]       = useState(true)
-  const [creating, setCreating]     = useState(false)
-  const [form, setForm] = useState({
-    title: "", totalTime: "90", passingScore: "60",
-    instructions: "", shuffleQuestions: true,
-  })
+  const [loading, setLoading] = useState(true)
+  const [creating, setCreating] = useState(false)
+  const [form, setForm] = useState({ title: "", totalTime: "90", passingScore: "60" })
 
   useEffect(() => {
-    fetch(`/api/drives/${driveId}/assessment`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.assessment) setAssessment(d.assessment) })
+    fetch(`/api/drives/${driveId}/assessment`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d?.assessment) setAssessment(d.assessment) })
       .finally(() => setLoading(false))
   }, [driveId])
 
-  async function createAssessment() {
+  const createAssessment = async () => {
     setCreating(true)
     try {
       const res = await fetch(`/api/drives/${driveId}/assessment`, {
@@ -401,143 +421,96 @@ function AssessmentTab({ driveId, drive, onRefresh }: { driveId: string; drive: 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: form.title || `${drive.title} Assessment`,
-          totalTime: parseInt(form.totalTime),
-          passingScore: parseInt(form.passingScore),
-          instructions: form.instructions,
-          shuffleQuestions: form.shuffleQuestions,
+          totalTime: parseInt(form.totalTime, 10) || 90,
+          passingScore: parseInt(form.passingScore, 10) || 60,
           sections: [
-            {
-              name: "Aptitude",
-              type: "aptitude",
-              timeLimit: 20,
-              questions: [],
-            },
-            {
-              name: "Technical MCQ",
-              type: "mcq",
-              timeLimit: 25,
-              questions: [],
-            },
-            {
-              name: "Coding",
-              type: "coding",
-              timeLimit: 45,
-              questions: [],
-            },
+            { name: "Aptitude", type: "aptitude", timeLimit: 20, questions: [] },
+            { name: "Technical MCQ", type: "mcq", timeLimit: 25, questions: [] },
+            { name: "Coding", type: "coding", timeLimit: 45, questions: [] },
           ],
         }),
       })
-      if (res.ok) {
-        const d = await res.json()
-        setAssessment(d.assessment)
-        toast.success("Assessment created")
-        onRefresh()
-      } else toast.error("Failed")
-    } catch { toast.error("Error") }
-    setCreating(false)
+      if (!res.ok) throw new Error("Failed")
+      const d = await res.json()
+      setAssessment(d.assessment)
+      toast.success("Assessment created.")
+      onRefresh()
+    } catch {
+      toast.error("Failed to create assessment.")
+    } finally {
+      setCreating(false)
+    }
   }
 
   if (loading) return <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
 
-  if (!assessment) return (
-    <div className="rounded-2xl border border-dashed border-border bg-card p-8 space-y-5">
-      <div className="text-center">
-        <FileText className="h-12 w-12 mx-auto text-muted-foreground/30 mb-3" />
-        <p className="font-semibold text-foreground mb-1">No assessment configured</p>
-        <p className="text-sm text-muted-foreground">Create an assessment for this drive to start evaluating candidates</p>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 max-w-lg mx-auto">
-        <div>
-          <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1 block">Assessment Title</label>
-          <Input placeholder={`${drive.title} Assessment`} value={form.title}
-            onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-            className="bg-background border border-border rounded-xl px-3 py-2 text-sm" />
+  if (!assessment) {
+    return (
+      <div className="rounded-xl border border-dashed border-border bg-card p-8 space-y-4">
+        <div className="text-center space-y-1">
+          <FileText className="h-10 w-10 mx-auto text-muted-foreground/40" aria-hidden="true" />
+          <p className="text-sm font-semibold text-foreground">No assessment configured</p>
+          <p className="text-xs text-muted-foreground">Create an assessment linked to this drive to track candidate rounds.</p>
         </div>
-        <div>
-          <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1 block">Total Time (mins)</label>
-          <Input type="number" value={form.totalTime}
-            onChange={e => setForm(f => ({ ...f, totalTime: e.target.value }))}
-            className="bg-background border border-border rounded-xl px-3 py-2 text-sm" />
+        <div className="grid gap-3 sm:grid-cols-3 max-w-2xl mx-auto">
+          <Input placeholder="Assessment title" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className="text-xs" />
+          <Input type="number" placeholder="Duration (min)" value={form.totalTime} onChange={(e) => setForm((f) => ({ ...f, totalTime: e.target.value }))} className="text-xs" />
+          <Input type="number" placeholder="Passing %" value={form.passingScore} onChange={(e) => setForm((f) => ({ ...f, passingScore: e.target.value }))} className="text-xs" />
         </div>
-        <div>
-          <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1 block">Passing Score (%)</label>
-          <Input type="number" value={form.passingScore}
-            onChange={e => setForm(f => ({ ...f, passingScore: e.target.value }))}
-            className="bg-background border border-border rounded-xl px-3 py-2 text-sm" />
+        <div className="flex justify-center">
+          <Button onClick={() => void createAssessment()} disabled={creating} size="sm" className="gap-1.5 bg-[#6D28D9] hover:bg-[#5B21B6] text-[#ffffff] border-0">
+            {creating && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />} Create Assessment
+          </Button>
         </div>
       </div>
-      <div className="flex justify-center">
-        <Button onClick={createAssessment} disabled={creating} className="gap-2">
-          {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-          Create Assessment
-        </Button>
-      </div>
-    </div>
-  )
+    )
+  }
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-border bg-card p-5">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="font-bold text-foreground">{assessment.title}</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">{assessment.totalTime} min . {assessment.passingScore}% passing . {assessment.totalPoints} pts</p>
-          </div>
-          <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
-            assessment.status === "active" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" :
-            assessment.status === "closed" ? "bg-muted text-muted-foreground" :
-            "bg-amber-500/10 text-amber-600 dark:text-amber-400"}`}>
-            {assessment.status}
-          </span>
+    <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">{assessment.title}</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">{assessment.totalTime} min · {assessment.passingScore}% passing score</p>
         </div>
-        <div className="space-y-3">
-          {assessment.sections?.map((s: any, i: number) => (
-            <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-muted/30 border border-border">
-              <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">
-                {i + 1}
-              </div>
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-foreground">{s.name}</p>
-                <p className="text-xs text-muted-foreground">{s.type} . {s.timeLimit} min . {s.questions?.length || 0} questions</p>
-              </div>
-            </div>
-          ))}
-        </div>
-        {assessment.status === "draft" && (
-          <div className="mt-4 flex gap-2">
-            <Button size="sm" className="gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground"
-              onClick={async () => {
-                await fetch(`/api/drives/${driveId}/assessment`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "active" }) })
-                toast.success("Assessment activated"); onRefresh()
-              }}>
-              Activate Assessment
-            </Button>
+        <span className="rounded-md border border-border bg-muted/40 px-2.5 py-0.5 text-xs font-medium capitalize">{assessment.status}</span>
+      </div>
+      <div className="space-y-2">
+        {(assessment.sections ?? []).map((s: any, i: number) => (
+          <div key={i} className="flex items-center justify-between rounded-lg border border-border bg-muted/20 p-3 text-xs">
+            <span className="font-medium text-foreground">{i + 1}. {s.name}</span>
+            <span className="text-muted-foreground">{s.timeLimit} min · {s.questions?.length ?? 0} questions</span>
           </div>
-        )}
+        ))}
       </div>
     </div>
   )
 }
 
-// -- Interview Tab -------------------------------------------------------------
-function InterviewTab({ driveId, shortlisted, onRefresh }: { driveId: string; shortlisted: any[]; onRefresh: () => void }) {
+function DriveInterviewTab({ driveId, candidates }: { driveId: string; candidates: any[] }) {
   const [interviews, setInterviews] = useState<any[]>([])
-  const [loading, setLoading]       = useState(true)
+  const [loading, setLoading] = useState(true)
   const [scheduling, setScheduling] = useState(false)
-  const [form, setForm] = useState({ studentId: "", scheduledAt: "", type: "Technical", durationMinutes: "45", meetLink: "", interviewerName: "" })
+  const [form, setForm] = useState({ studentId: "", scheduledAt: "", type: "Technical interview", durationMinutes: "45", meetLink: "", interviewerName: "" })
 
-  useEffect(() => {
-    fetch(`/api/drives/${driveId}/interview`)
-      .then(r => r.ok ? r.json() : { interviews: [] })
-      .then(d => setInterviews(d.interviews || []))
+  const load = useCallback(() => {
+    setLoading(true)
+    fetch(`/api/drives/${driveId}/interview`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { interviews: [] }))
+      .then((d) => setInterviews(d.interviews ?? []))
       .finally(() => setLoading(false))
   }, [driveId])
 
-  async function scheduleInterview() {
-    if (!form.studentId || !form.scheduledAt) { toast.error("Select candidate and time"); return }
+  useEffect(() => { load() }, [load])
+
+  const schedule = async () => {
+    if (!form.studentId || !form.scheduledAt) {
+      toast.error("Select an applicant and schedule time.")
+      return
+    }
     setScheduling(true)
     try {
-      const candidate = shortlisted.find(s => s.studentId === form.studentId)
+      const candidate = candidates.find((c) => c.studentId === form.studentId)
       const res = await fetch(`/api/drives/${driveId}/interview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -546,91 +519,67 @@ function InterviewTab({ driveId, shortlisted, onRefresh }: { driveId: string; sh
           studentName: candidate?.name,
           studentEmail: candidate?.email,
           scheduledAt: form.scheduledAt,
-          durationMinutes: parseInt(form.durationMinutes),
+          durationMinutes: parseInt(form.durationMinutes, 10) || 45,
           type: form.type,
           meetLink: form.meetLink,
           interviewerName: form.interviewerName,
         }),
       })
-      if (res.ok) {
-        toast.success("Interview scheduled")
-        setForm({ studentId:"",scheduledAt:"",type:"Technical",durationMinutes:"45",meetLink:"",interviewerName:"" })
-        const d = await fetch(`/api/drives/${driveId}/interview`).then(r => r.json())
-        setInterviews(d.interviews || [])
-      } else toast.error("Failed")
-    } catch { toast.error("Error") }
-    setScheduling(false)
+      if (!res.ok) throw new Error("Failed")
+      toast.success("Interview scheduled.")
+      setForm({ studentId: "", scheduledAt: "", type: "Technical interview", durationMinutes: "45", meetLink: "", interviewerName: "" })
+      load()
+    } catch {
+      toast.error("Could not schedule interview.")
+    } finally {
+      setScheduling(false)
+    }
   }
-
-  const inputCls = "bg-background border border-border rounded-xl px-3 py-2 text-sm w-full"
 
   return (
     <div className="space-y-4">
-      {/* Schedule form */}
-      <div className="rounded-2xl border border-border bg-card p-5">
-        <h3 className="font-semibold text-foreground mb-4">Schedule Interview</h3>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div>
-            <label className="text-xs text-muted-foreground mb-1 block">Candidate</label>
-            <select className={inputCls} value={form.studentId} onChange={e => setForm(f => ({ ...f, studentId: e.target.value }))}>
-              <option value="">Select candidate</option>
-              {shortlisted.map(s => <option key={s.studentId} value={s.studentId}>{s.name}</option>)}
+      <div className="rounded-xl border border-border bg-card p-5 space-y-3">
+        <h2 className="text-sm font-semibold text-foreground">Schedule Drive Interview</h2>
+        {candidates.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No applicants available yet for this drive.</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <select
+              className="h-9 rounded-md border border-input bg-background px-3 text-xs"
+              value={form.studentId}
+              onChange={(e) => setForm((f) => ({ ...f, studentId: e.target.value }))}
+            >
+              <option value="">Select applicant</option>
+              {candidates.map((c) => <option key={c.studentId} value={c.studentId}>{c.name}</option>)}
             </select>
+            <Input type="datetime-local" value={form.scheduledAt} onChange={(e) => setForm((f) => ({ ...f, scheduledAt: e.target.value }))} className="h-9 text-xs" />
+            <Input placeholder="Interviewer name" value={form.interviewerName} onChange={(e) => setForm((f) => ({ ...f, interviewerName: e.target.value }))} className="h-9 text-xs" />
+            <Input placeholder="Meeting link (https://)" value={form.meetLink} onChange={(e) => setForm((f) => ({ ...f, meetLink: e.target.value }))} className="h-9 text-xs sm:col-span-2" />
+            <Button onClick={() => void schedule()} disabled={scheduling} size="sm" className="h-9 gap-1.5 bg-[#6D28D9] hover:bg-[#5B21B6] text-[#ffffff] border-0">
+              {scheduling && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />} Schedule
+            </Button>
           </div>
-          <div>
-            <label className="text-xs text-muted-foreground mb-1 block">Date & Time</label>
-            <Input type="datetime-local" className={inputCls} value={form.scheduledAt}
-              onChange={e => setForm(f => ({ ...f, scheduledAt: e.target.value }))} />
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground mb-1 block">Type</label>
-            <select className={inputCls} value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
-              {["Technical","HR","Panel","Managerial"].map(t => <option key={t}>{t}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground mb-1 block">Duration (mins)</label>
-            <Input type="number" className={inputCls} value={form.durationMinutes}
-              onChange={e => setForm(f => ({ ...f, durationMinutes: e.target.value }))} />
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground mb-1 block">Meet Link</label>
-            <Input className={inputCls} placeholder="https://meet.google.com/..." value={form.meetLink}
-              onChange={e => setForm(f => ({ ...f, meetLink: e.target.value }))} />
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground mb-1 block">Interviewer Name</label>
-            <Input className={inputCls} placeholder="John Doe" value={form.interviewerName}
-              onChange={e => setForm(f => ({ ...f, interviewerName: e.target.value }))} />
-          </div>
-        </div>
-        <Button onClick={scheduleInterview} disabled={scheduling} size="sm" className="mt-3 gap-1.5">
-          {scheduling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Calendar className="h-3.5 w-3.5" />}
-          Schedule Interview
-        </Button>
+        )}
       </div>
 
-      {/* Interview list */}
-      {loading ? <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
-      : interviews.length === 0 ? (
-        <div className="text-center py-12 text-sm text-muted-foreground">No interviews scheduled yet</div>
+      {loading ? (
+        <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+      ) : interviews.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border py-12 text-center text-xs text-muted-foreground">No drive interviews scheduled yet.</div>
       ) : (
-        <div className="space-y-3">
-          {interviews.map((iv: any, i: number) => (
-            <div key={i} className="rounded-2xl border border-border bg-card p-4 flex items-center gap-4">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                iv.status === "completed" ? "bg-emerald-500/10" : iv.status === "cancelled" ? "bg-red-500/10" : "bg-blue-500/10"}`}>
-                <Calendar className={`h-5 w-5 ${iv.status === "completed" ? "text-emerald-500" : iv.status === "cancelled" ? "text-red-500" : "text-blue-500"}`} />
+        <div className="space-y-2.5">
+          {interviews.map((iv, i) => (
+            <div key={iv._id || i} className="rounded-xl border border-border bg-card p-4 flex items-center justify-between gap-4 text-xs">
+              <div>
+                <p className="font-semibold text-sm text-foreground">{iv.studentName}</p>
+                <p className="text-muted-foreground">{iv.type} · {formatRecruiterDate(iv.scheduledAt)}</p>
+                {iv.meetLink && (
+                  <a href={iv.meetLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-violet-700 dark:text-violet-400 hover:underline mt-0.5">
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" /> Join link
+                  </a>
+                )}
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="font-semibold text-foreground text-sm">{iv.studentName}</p>
-                <p className="text-xs text-muted-foreground">{iv.type} Interview . {new Date(iv.scheduledAt).toLocaleString()}</p>
-                {iv.meetLink && <a href={iv.meetLink} target="_blank" rel="noopener noreferrer" className="text-[10px] text-primary hover:underline flex items-center gap-1 mt-0.5"><ExternalLink className="h-3 w-3" />{iv.meetLink}</a>}
-              </div>
-              <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0 ${
-                iv.status === "completed" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" :
-                iv.status === "cancelled" ? "bg-red-500/10 text-red-500" :
-                "bg-blue-500/10 text-blue-500"}`}>{iv.status}</span>
+              <span className="rounded-md border border-border bg-muted/40 px-2.5 py-0.5 font-medium capitalize">{iv.status}</span>
             </div>
           ))}
         </div>

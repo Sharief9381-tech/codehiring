@@ -56,6 +56,27 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
 
     const body = await req.json()
+    if (body.applicantUpdate && body.applicantUpdate.studentId && body.applicantUpdate.status) {
+      const { studentId, status: appStatus, notes, offerStatus } = body.applicantUpdate
+      const ALLOWED_APP_STATUSES = new Set(["applied", "shortlisted", "rejected", "hired", "offer_sent"])
+      if (!ALLOWED_APP_STATUSES.has(String(appStatus))) {
+        return NextResponse.json({ error: "Invalid applicant status" }, { status: 400 })
+      }
+      const extra: Record<string, any> = {}
+      if (typeof notes === "string") extra.notes = notes.trim()
+      if (typeof offerStatus === "string") extra.offerStatus = offerStatus.trim()
+      await DriveModel.updateApplicantStatus(id, String(studentId), String(appStatus), extra)
+
+      // Recalculate drive summary counts from embedded applicants array
+      const refreshed = await DriveModel.findById(id)
+      const list = refreshed?.applicants ?? []
+      await DriveModel.update(id, {
+        shortlistedCount: list.filter((a: any) => a.status === "shortlisted").length,
+        hiredCount: list.filter((a: any) => a.status === "hired").length,
+      })
+      return NextResponse.json({ success: true })
+    }
+
     if (body.status) {
       await DriveModel.advanceStatus(id, body.status as DriveStatus, body.note)
     } else {

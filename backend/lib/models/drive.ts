@@ -6,15 +6,19 @@ import { getDatabase } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
 
 export type DriveStatus =
-  | "pending_review"    // Step 1: Company submitted, awaiting CodeHiring verification
-  | "verified"          // Step 2: Verified by CodeHiring team
-  | "active"            // Step 3: Drive live, candidates can apply
-  | "assessment"        // Step 6: Assessment phase active
-  | "evaluating"        // Step 7: AI evaluation in progress
-  | "shortlisted"       // Step 8: Shortlist generated
-  | "screening"         // Step 9: Company reviewing candidates
-  | "interviews"        // Step 10: Interview process
-  | "completed"         // Step 11: Drive closed, offers sent
+  | "draft"
+  | "scheduled"
+  | "applications_open"
+  | "pending_review"    // Legacy Step 1
+  | "verified"          // Legacy Step 2
+  | "active"            // Legacy Step 3
+  | "assessment"        // Assessment phase active
+  | "evaluating"        // Legacy evaluation
+  | "shortlisted"       // Legacy shortlist
+  | "screening"         // Screening / shortlisting
+  | "interviews"        // Interview process
+  | "offer_processing"  // Offer processing
+  | "completed"         // Drive closed, offers finalized
   | "cancelled"
 
 export interface EligibilityCriteria {

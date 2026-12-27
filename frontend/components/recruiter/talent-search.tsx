@@ -39,25 +39,35 @@ import {
 import { toast } from "sonner"
 import { RecruiterPageHeader } from "@/frontend/components/recruiter/recruiter-page-header"
 import { CandidateOverviewSheet } from "@/frontend/components/recruiter/candidate-overview-sheet"
+import {
+  AvailabilityBadge,
+  AvailabilityValue,
+} from "@/frontend/components/recruiter/availability-badge"
+import {
+  formatSyncTimestamp,
+  type DataAvailabilityState,
+  type PlatformRatingSnapshot,
+} from "@/shared/recruiter-utils"
 
 interface Candidate {
   _id: string
   name: string
   college: string
   branch: string
+  degree?: string
   year: number | null
-  problems: number
-  rating: number
+  problems: number | null
+  githubContributions: number | null
   skills: string[]
   platforms: string[]
+  platformSnapshots?: Record<string, PlatformRatingSnapshot>
   isOpenToWork: boolean
+  resumeAvailable: boolean
+  projectsCount: number
+  experienceCount: number
+  certificationsCount: number
   lastSync: string | null
-  stats?: {
-    totalProblems?: number
-    githubContributions?: number
-    contestsParticipated?: number
-    rating?: number
-  }
+  dataFreshness: DataAvailabilityState
 }
 
 interface Shortlist {
@@ -80,10 +90,13 @@ export function TalentSearch() {
   const [branchFilter, setBranchFilter] = useState("all")
   const [yearFilter, setYearFilter] = useState("all")
   const [minProblems, setMinProblems] = useState([0])
-  const [minRating, setMinRating] = useState([0])
+  const [lcMinRating, setLcMinRating] = useState("")
+  const [ccMinRating, setCcMinRating] = useState("")
+  const [cfMinRating, setCfMinRating] = useState("")
   const [selectedSkills, setSelectedSkills] = useState<string[]>([])
   const [openToWork, setOpenToWork] = useState(false)
   const [hasPlatform, setHasPlatform] = useState(false)
+  const [hasResume, setHasResume] = useState(false)
   const [sort, setSort] = useState("problems")
   const [view, setView] = useState<"list" | "grid">("list")
   const [showFilters, setShowFilters] = useState(true)
@@ -96,7 +109,6 @@ export function TalentSearch() {
   const [compareIds, setCompareIds] = useState<string[]>([])
   const [compareOpen, setCompareOpen] = useState(false)
 
-  // Deep-link from Dashboard "View Profile" buttons
   useEffect(() => {
     const deepId = searchParams?.get("candidate")
     if (deepId) setOverviewCandidateId(deepId)
@@ -108,9 +120,12 @@ export function TalentSearch() {
       const params = new URLSearchParams()
       if (searchQuery.trim()) params.set("q", searchQuery.trim())
       if (minProblems[0] > 0) params.set("minProblems", String(minProblems[0]))
-      if (minRating[0] > 0) params.set("minRating", String(minRating[0]))
+      if (Number(lcMinRating) > 0) params.set("leetcodeMinRating", lcMinRating)
+      if (Number(ccMinRating) > 0) params.set("codechefMinRating", ccMinRating)
+      if (Number(cfMinRating) > 0) params.set("codeforcesMinRating", cfMinRating)
       if (selectedSkills.length > 0) params.set("skills", selectedSkills.join(","))
       if (openToWork) params.set("openToWork", "true")
+      if (hasResume) params.set("hasResume", "true")
       params.set("sort", sort)
 
       const res = await fetch(`/api/recruiter/search?${params.toString()}`, { cache: "no-store" })
@@ -121,7 +136,7 @@ export function TalentSearch() {
     } finally {
       setLoading(false)
     }
-  }, [searchQuery, minProblems, minRating, selectedSkills, openToWork, sort])
+  }, [searchQuery, minProblems, lcMinRating, ccMinRating, cfMinRating, selectedSkills, openToWork, hasResume, sort])
 
   useEffect(() => {
     void fetchCandidates()
@@ -143,7 +158,10 @@ export function TalentSearch() {
     [candidates],
   )
   const years = useMemo(
-    () => Array.from(new Set(candidates.map((c) => c.year).filter((y): y is number => typeof y === "number"))).sort((a, b) => b - a),
+    () =>
+      Array.from(
+        new Set(candidates.map((c) => c.year).filter((y): y is number => typeof y === "number")),
+      ).sort((a, b) => b - a),
     [candidates],
   )
 
@@ -165,8 +183,8 @@ export function TalentSearch() {
   const toggleCompare = (id: string) => {
     setCompareIds((prev) => {
       if (prev.includes(id)) return prev.filter((x) => x !== id)
-      if (prev.length >= 3) {
-        toast.info("Select up to 3 candidates to compare side by side.")
+      if (prev.length >= 4) {
+        toast.info("You can compare between 2 and 4 candidates side by side.")
         return prev
       }
       return [...prev, id]
@@ -184,9 +202,12 @@ export function TalentSearch() {
     setYearFilter("all")
     setSelectedSkills([])
     setMinProblems([0])
-    setMinRating([0])
+    setLcMinRating("")
+    setCcMinRating("")
+    setCfMinRating("")
     setOpenToWork(false)
     setHasPlatform(false)
+    setHasResume(false)
   }
 
   const addToShortlist = async (shortlistId: string) => {
@@ -204,7 +225,7 @@ export function TalentSearch() {
           year: selectedCandidate.year,
         }),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
       if (!res.ok) toast.error(data.error ?? "Failed to add candidate")
       else {
         toast.success(`${selectedCandidate.name} added to talent pool`)
@@ -223,23 +244,36 @@ export function TalentSearch() {
     (branchFilter !== "all" ? 1 : 0) +
     (yearFilter !== "all" ? 1 : 0) +
     (minProblems[0] > 0 ? 1 : 0) +
-    (minRating[0] > 0 ? 1 : 0) +
+    (Number(lcMinRating) > 0 ? 1 : 0) +
+    (Number(ccMinRating) > 0 ? 1 : 0) +
+    (Number(cfMinRating) > 0 ? 1 : 0) +
     (openToWork ? 1 : 0) +
-    (hasPlatform ? 1 : 0)
+    (hasPlatform ? 1 : 0) +
+    (hasResume ? 1 : 0)
 
   return (
     <div className="space-y-6 pb-10">
       <RecruiterPageHeader
         title="Search Talent"
-        description="Discover candidates using transparent, verifiable coding profiles, institution details, and reported skills."
+        description="Discover candidates using platform-specific coding statistics, institution details, and reported skills. Missing data is never treated as zero."
         meta={<span>{loading ? "Searching..." : `${visible.length} candidate${visible.length === 1 ? "" : "s"} found`}</span>}
         actions={
           <>
             {compareIds.length > 0 && (
-              <Button size="sm" onClick={() => setCompareOpen(true)} className="gap-1.5 bg-[#6D28D9] hover:bg-[#5B21B6] text-[#ffffff] border-0">
-                <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
-                Compare ({compareIds.length})
-              </Button>
+              <div className="inline-flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  onClick={() => setCompareOpen(true)}
+                  disabled={compareIds.length < 2}
+                  className="gap-1.5 bg-[#6D28D9] hover:bg-[#5B21B6] text-[#ffffff] border-0"
+                >
+                  <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
+                  Compare ({compareIds.length}/4)
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setCompareIds([])} className="text-xs">
+                  Clear
+                </Button>
+              </div>
             )}
             <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
               <button
@@ -318,24 +352,61 @@ export function TalentSearch() {
                 <Slider value={minProblems} onValueChange={setMinProblems} max={500} min={0} step={10} />
               </div>
 
-              <div className="space-y-2">
-                <Label className="text-xs font-medium">Min Highest Rating: {minRating[0]}</Label>
-                <Slider value={minRating} onValueChange={setMinRating} max={2500} min={0} step={50} />
+              {/* Platform-specific rating filters (never combined!) */}
+              <div className="space-y-2.5 pt-2 border-t border-border/60">
+                <p className="text-xs font-semibold text-foreground">Platform-Specific Rating Filters</p>
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">LeetCode min contest rating</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    placeholder="e.g., 1500"
+                    value={lcMinRating}
+                    onChange={(e) => setLcMinRating(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">CodeChef min current rating</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    placeholder="e.g., 1400"
+                    value={ccMinRating}
+                    onChange={(e) => setCcMinRating(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Codeforces min current rating</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    placeholder="e.g., 1200"
+                    value={cfMinRating}
+                    onChange={(e) => setCfMinRating(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                </div>
               </div>
 
-              <div className="space-y-2.5 pt-1">
+              <div className="space-y-2.5 pt-2 border-t border-border/60">
                 <div className="flex items-center gap-2">
                   <Checkbox id="openToWork" checked={openToWork} onCheckedChange={(v) => setOpenToWork(Boolean(v))} />
                   <label htmlFor="openToWork" className="text-xs cursor-pointer">Open to work only</label>
                 </div>
                 <div className="flex items-center gap-2">
                   <Checkbox id="hasPlatform" checked={hasPlatform} onCheckedChange={(v) => setHasPlatform(Boolean(v))} />
-                  <label htmlFor="hasPlatform" className="text-xs cursor-pointer">Linked coding platform only</label>
+                  <label htmlFor="hasPlatform" className="text-xs cursor-pointer">Connected platform only</label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Checkbox id="hasResume" checked={hasResume} onCheckedChange={(v) => setHasResume(Boolean(v))} />
+                  <label htmlFor="hasResume" className="text-xs cursor-pointer">Resume uploaded only</label>
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <Label className="text-xs font-medium">Skills</Label>
+              <div className="space-y-2 pt-2 border-t border-border/60">
+                <Label className="text-xs font-medium">Reported Skills</Label>
                 <div className="flex flex-wrap gap-1.5">
                   {COMMON_SKILLS.map((skill) => {
                     const active = selectedSkills.includes(skill)
@@ -366,82 +437,121 @@ export function TalentSearch() {
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <Input
-                placeholder="Search by candidate name, skill, or institution..."
+                placeholder="Search by candidate name, skill, department, or institution..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9 h-9 bg-card text-sm"
               />
             </div>
             <Select value={sort} onValueChange={setSort}>
-              <SelectTrigger className="h-9 w-[180px] bg-card text-xs">
+              <SelectTrigger className="h-9 w-[230px] bg-card text-xs">
                 <SelectValue placeholder="Sort by" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="problems">Most Problems Solved</SelectItem>
-                <SelectItem value="rating">Highest Recorded Rating</SelectItem>
-                <SelectItem value="match">Relevance</SelectItem>
+                <SelectItem value="problems" className="text-xs">Most Problems Solved</SelectItem>
+                <SelectItem value="leetcode_rating" className="text-xs">LeetCode Contest Rating</SelectItem>
+                <SelectItem value="codechef_rating" className="text-xs">CodeChef Current Rating</SelectItem>
+                <SelectItem value="codeforces_rating" className="text-xs">Codeforces Current Rating</SelectItem>
+                <SelectItem value="recent" className="text-xs">Most Recently Synced</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           {loading ? (
             <div className="space-y-3">
-              {[0, 1, 2].map((i) => <div key={i} className="h-28 rounded-xl bg-muted/60 animate-pulse" />)}
+              {[0, 1, 2].map((i) => <div key={i} className="h-32 rounded-xl bg-muted/60 animate-pulse" />)}
             </div>
           ) : visible.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-card py-14 text-center space-y-2">
               <Search className="h-10 w-10 mx-auto text-muted-foreground/45" aria-hidden="true" />
               <p className="text-sm font-medium text-foreground">No candidates match your criteria</p>
-              <p className="text-xs text-muted-foreground">Try widening your filters or clearing skill tags.</p>
+              <p className="text-xs text-muted-foreground">Try clearing rating filters or broadening institution and skill tags.</p>
             </div>
           ) : (
             <div className={view === "grid" ? "grid gap-4 sm:grid-cols-2" : "space-y-3"}>
               {visible.map((candidate) => {
                 const isCompared = compareIds.includes(candidate._id)
+                const lc = candidate.platformSnapshots?.leetcode
+                const cc = candidate.platformSnapshots?.codechef
+                const cf = candidate.platformSnapshots?.codeforces
                 return (
                   <article
                     key={candidate._id}
-                    className={`rounded-xl border bg-card p-5 space-y-3 transition-colors ${isCompared ? "border-[#6D28D9]" : "border-border hover:border-border/80"}`}
+                    className={`rounded-xl border bg-card p-5 space-y-3.5 transition-colors ${isCompared ? "border-[#6D28D9]" : "border-border hover:border-border/80"}`}
                   >
-                    <div className="flex items-start gap-3">
-                      <Avatar className="h-10 w-10 shrink-0">
-                        <AvatarFallback className="bg-muted text-foreground font-semibold text-xs">
-                          {candidate.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-semibold text-foreground truncate">{candidate.name}</h3>
-                          {candidate.isOpenToWork && (
-                            <Badge variant="outline" className="text-xs border-emerald-500/30 text-emerald-700 dark:text-emerald-400">
-                              Open to work
-                            </Badge>
-                          )}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <Avatar className="h-10 w-10 shrink-0">
+                          <AvatarFallback className="bg-muted text-foreground font-semibold text-xs">
+                            {candidate.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-semibold text-foreground truncate">{candidate.name}</h3>
+                            {candidate.isOpenToWork && (
+                              <Badge variant="outline" className="text-xs border-emerald-500/30 text-emerald-700 dark:text-emerald-400">
+                                Open to work
+                              </Badge>
+                            )}
+                            {candidate.resumeAvailable && (
+                              <Badge variant="outline" className="text-xs">Resume</Badge>
+                            )}
+                          </div>
+                          <p className="text-xs text-muted-foreground truncate mt-0.5">
+                            {[candidate.college || "Institution not recorded", candidate.branch, candidate.year ? `Class of ${candidate.year}` : null].filter(Boolean).join(" · ")}
+                          </p>
                         </div>
-                        <p className="text-xs text-muted-foreground truncate mt-0.5">
-                          {[candidate.college, candidate.branch, candidate.year ? `Class of ${candidate.year}` : null].filter(Boolean).join(" · ")}
-                        </p>
                       </div>
+                      <AvailabilityBadge state={candidate.dataFreshness === "value" ? "value" : candidate.dataFreshness} />
                     </div>
 
-                    {/* Transparent verified evidence (no arbitrary % match) */}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                      <span><strong className="text-foreground tabular-nums">{candidate.problems}</strong> problems solved</span>
-                      {candidate.rating > 0 && (
-                        <span>Peak rating <strong className="text-foreground tabular-nums">{candidate.rating}</strong></span>
-                      )}
-                      {(candidate.stats?.githubContributions ?? 0) > 0 && (
-                        <span><strong className="text-foreground tabular-nums">{candidate.stats?.githubContributions}</strong> GitHub contribs</span>
-                      )}
-                      {candidate.platforms?.length > 0 && (
-                        <span>Platforms: {candidate.platforms.join(", ")}</span>
-                      )}
+                    {/* Platform-specific metrics (distinct scales, no combined rating) */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs rounded-lg border border-border/60 bg-muted/15 p-3">
+                      <div>
+                        <p className="text-muted-foreground">Problems solved</p>
+                        <div className="mt-0.5">
+                          <AvailabilityValue
+                            value={candidate.problems}
+                            state={candidate.platforms.length === 0 ? "not_connected" : candidate.problems !== null ? "value" : "not_available"}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">LeetCode rating</p>
+                        <div className="mt-0.5">
+                          <AvailabilityValue
+                            value={lc?.currentRating ?? null}
+                            state={lc ? (lc.currentRating !== null ? (lc.isStale ? "stale" : "value") : lc.availability === "value" ? "not_available" : lc.availability) : "not_connected"}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">CodeChef rating</p>
+                        <div className="mt-0.5">
+                          <AvailabilityValue
+                            value={cc?.currentRating ?? null}
+                            suffix={cc?.rankOrStars ? ` (${cc.rankOrStars})` : ""}
+                            state={cc ? (cc.currentRating !== null ? (cc.isStale ? "stale" : "value") : cc.availability === "value" ? "not_available" : cc.availability) : "not_connected"}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Codeforces rating</p>
+                        <div className="mt-0.5">
+                          <AvailabilityValue
+                            value={cf?.currentRating ?? null}
+                            suffix={cf?.rankOrStars ? ` (${cf.rankOrStars})` : ""}
+                            state={cf ? (cf.currentRating !== null ? (cf.isStale ? "stale" : "value") : cf.availability === "value" ? "not_available" : cf.availability) : "not_connected"}
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     {candidate.skills.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
                         {candidate.skills.slice(0, 6).map((skill) => (
-                          <span key={skill} className="rounded-md border border-border bg-muted/30 px-2 py-0.5 text-xs text-foreground">
+                          <span key={skill} className="rounded-md border border-border bg-background px-2 py-0.5 text-xs text-foreground">
                             {skill}
                           </span>
                         ))}
@@ -454,7 +564,7 @@ export function TalentSearch() {
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/70">
                       <label className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
                         <Checkbox checked={isCompared} onCheckedChange={() => toggleCompare(candidate._id)} />
-                        Compare
+                        Compare (2–4)
                       </label>
                       <div className="flex items-center gap-2">
                         <Button
@@ -487,56 +597,207 @@ export function TalentSearch() {
         </div>
       </div>
 
-      {/* Side-by-side Candidate Comparison Dialog */}
+      {/* Spacious Side-by-Side Candidate Comparison Dialog (2–4 candidates) */}
       <Dialog open={compareOpen} onOpenChange={setCompareOpen}>
-        <DialogContent className="w-[92vw] max-w-4xl max-h-[88vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Compare Candidates ({comparedCandidates.length})</DialogTitle>
-            <DialogDescription>
-              Factual side-by-side comparison. Coding metrics represent platform practice activity, not complete employability.
-            </DialogDescription>
+        <DialogContent
+          showCloseButton={false}
+          className="w-[95vw] sm:max-w-[95vw] lg:max-w-[1200px] max-h-[90vh] flex flex-col gap-0 overflow-hidden p-0"
+        >
+          <DialogHeader className="sticky top-0 z-20 flex-row flex-wrap items-start justify-between gap-4 border-b border-border bg-card px-6 py-4 text-left shrink-0">
+            <div>
+              <DialogTitle className="text-lg font-bold text-foreground">
+                Candidate Comparison ({comparedCandidates.length} selected)
+              </DialogTitle>
+              <DialogDescription className="text-xs mt-1 max-w-2xl">
+                Methodology: Coding activity is one source of evidence alongside projects, experience, and interviews. CodeHiring never highlights an overall winner or combines incompatible platform rating scales.
+              </DialogDescription>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button variant="outline" size="sm" onClick={() => { setCompareIds([]); setCompareOpen(false) }} className="text-xs">
+                Clear Selection
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setCompareOpen(false)} aria-label="Close comparison" className="h-8 w-8 p-0">
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </div>
           </DialogHeader>
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-border bg-muted/40 text-left">
-                  <th className="p-3 font-semibold text-muted-foreground">Metric</th>
-                  {comparedCandidates.map((c) => (
-                    <th key={c._id} className="p-3 font-semibold text-foreground">{c.name}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                <tr>
-                  <td className="p-3 text-muted-foreground">Institution</td>
-                  {comparedCandidates.map((c) => <td key={c._id} className="p-3 text-foreground">{c.college || "—"}</td>)}
-                </tr>
-                <tr>
-                  <td className="p-3 text-muted-foreground">Department / Batch</td>
-                  {comparedCandidates.map((c) => <td key={c._id} className="p-3 text-foreground">{[c.branch, c.year].filter(Boolean).join(" · ") || "—"}</td>)}
-                </tr>
-                <tr>
-                  <td className="p-3 text-muted-foreground">Problems Solved</td>
-                  {comparedCandidates.map((c) => <td key={c._id} className="p-3 font-semibold tabular-nums text-foreground">{c.problems}</td>)}
-                </tr>
-                <tr>
-                  <td className="p-3 text-muted-foreground">Highest Rating</td>
-                  {comparedCandidates.map((c) => <td key={c._id} className="p-3 tabular-nums text-foreground">{c.rating > 0 ? c.rating : "Not recorded"}</td>)}
-                </tr>
-                <tr>
-                  <td className="p-3 text-muted-foreground">GitHub Contributions</td>
-                  {comparedCandidates.map((c) => <td key={c._id} className="p-3 tabular-nums text-foreground">{c.stats?.githubContributions ?? "—"}</td>)}
-                </tr>
-                <tr>
-                  <td className="p-3 text-muted-foreground">Connected Platforms</td>
-                  {comparedCandidates.map((c) => <td key={c._id} className="p-3 text-foreground">{c.platforms?.join(", ") || "None"}</td>)}
-                </tr>
-                <tr>
-                  <td className="p-3 text-muted-foreground">Reported Skills</td>
-                  {comparedCandidates.map((c) => <td key={c._id} className="p-3 text-foreground">{c.skills.join(", ") || "None"}</td>)}
-                </tr>
-              </tbody>
-            </table>
+
+          <div className="flex-1 overflow-auto p-6">
+            {comparedCandidates.length < 2 ? (
+              <div className="rounded-xl border border-dashed border-border py-14 text-center space-y-2">
+                <p className="text-sm font-medium text-foreground">Select at least 2 candidates to compare</p>
+                <p className="text-xs text-muted-foreground">You can compare between 2 and 4 candidates side by side.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-border bg-card">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/50">
+                      <th className="sticky left-0 z-10 min-w-[210px] bg-muted/95 px-4 py-3 text-left font-semibold text-foreground border-r border-border">
+                        Comparison Criteria
+                      </th>
+                      {comparedCandidates.map((c) => (
+                        <th key={c._id} className="min-w-[220px] w-[220px] px-4 py-3 text-left font-semibold text-foreground align-top">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold truncate">{c.name}</p>
+                              <p className="text-xs font-normal text-muted-foreground truncate mt-0.5">{c.college || "Institution not listed"}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => toggleCompare(c._id)}
+                              aria-label={`Remove ${c.name} from comparison`}
+                              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground shrink-0"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {/* Group: Background */}
+                    <tr className="bg-muted/25"><td colSpan={comparedCandidates.length + 1} className="px-4 py-2 text-xs font-semibold text-foreground">Background &amp; Availability</td></tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">Education</td>
+                      {comparedCandidates.map((c) => <td key={c._id} className="px-4 py-3 text-foreground">{[c.college, c.degree, c.branch].filter(Boolean).join(" · ") || "Not Available"}</td>)}
+                    </tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">Graduation Year</td>
+                      {comparedCandidates.map((c) => <td key={c._id} className="px-4 py-3 text-foreground tabular-nums">{c.year ?? "Not Available"}</td>)}
+                    </tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">Employment Availability</td>
+                      {comparedCandidates.map((c) => <td key={c._id} className="px-4 py-3 text-foreground">{c.isOpenToWork ? "Open to work" : "Not listed"}</td>)}
+                    </tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">Reported Technical Skills</td>
+                      {comparedCandidates.map((c) => <td key={c._id} className="px-4 py-3 text-foreground whitespace-normal">{c.skills.length > 0 ? c.skills.join(", ") : "None listed"}</td>)}
+                    </tr>
+
+                    {/* Group: Platform-Specific Problems */}
+                    <tr className="bg-muted/25"><td colSpan={comparedCandidates.length + 1} className="px-4 py-2 text-xs font-semibold text-foreground">Coding Problems Solved by Platform</td></tr>
+                    {[
+                      { id: "leetcode", label: "LeetCode problems solved" },
+                      { id: "codechef", label: "CodeChef problems solved" },
+                      { id: "codeforces", label: "Codeforces problems solved" },
+                      { id: "geeksforgeeks", label: "GeeksforGeeks problems solved" },
+                    ].map((row) => (
+                      <tr key={row.id}>
+                        <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">{row.label}</td>
+                        {comparedCandidates.map((c) => {
+                          const snap = c.platformSnapshots?.[row.id]
+                          const metric = snap?.extraMetrics.find((m) => m.label === "Problems solved")
+                          return (
+                            <td key={c._id} className="px-4 py-3">
+                              <AvailabilityValue value={metric?.value ?? null} state={metric?.state ?? "not_connected"} />
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+
+                    {/* Group: Platform-Specific Ratings (NO combined score!) */}
+                    <tr className="bg-muted/25"><td colSpan={comparedCandidates.length + 1} className="px-4 py-2 text-xs font-semibold text-foreground">Platform-Specific Contest Ratings (Native Scales)</td></tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">LeetCode (Contest / Contests)</td>
+                      {comparedCandidates.map((c) => {
+                        const s = c.platformSnapshots?.leetcode
+                        return (
+                          <td key={c._id} className="px-4 py-3 space-y-1">
+                            <AvailabilityValue
+                              value={s?.currentRating ?? null}
+                              state={s ? (s.currentRating !== null ? (s.isStale ? "stale" : "value") : s.availability === "value" ? "not_available" : s.availability) : "not_connected"}
+                            />
+                            {s?.contestsAttended != null && (
+                              <p className="text-xs text-muted-foreground">{s.contestsAttended} contests attended</p>
+                            )}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">CodeChef (Current / Peak / Stars)</td>
+                      {comparedCandidates.map((c) => {
+                        const s = c.platformSnapshots?.codechef
+                        return (
+                          <td key={c._id} className="px-4 py-3 space-y-1">
+                            <AvailabilityValue
+                              value={s?.currentRating ?? null}
+                              state={s ? (s.currentRating !== null ? (s.isStale ? "stale" : "value") : s.availability === "value" ? "not_available" : s.availability) : "not_connected"}
+                            />
+                            {(s?.peakRating != null || s?.rankOrStars) && (
+                              <p className="text-xs text-muted-foreground">
+                                {[s.peakRating != null ? `Peak ${s.peakRating}` : null, s.rankOrStars].filter(Boolean).join(" · ")}
+                              </p>
+                            )}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">Codeforces (Current / Peak / Rank)</td>
+                      {comparedCandidates.map((c) => {
+                        const s = c.platformSnapshots?.codeforces
+                        return (
+                          <td key={c._id} className="px-4 py-3 space-y-1">
+                            <AvailabilityValue
+                              value={s?.currentRating ?? null}
+                              state={s ? (s.currentRating !== null ? (s.isStale ? "stale" : "value") : s.availability === "value" ? "not_available" : s.availability) : "not_connected"}
+                            />
+                            {(s?.peakRating != null || s?.rankOrStars) && (
+                              <p className="text-xs text-muted-foreground">
+                                {[s.peakRating != null ? `Peak ${s.peakRating}` : null, s.rankOrStars].filter(Boolean).join(" · ")}
+                              </p>
+                            )}
+                          </td>
+                        )
+                      })}
+                    </tr>
+
+                    {/* Group: Portfolio & Freshness */}
+                    <tr className="bg-muted/25"><td colSpan={comparedCandidates.length + 1} className="px-4 py-2 text-xs font-semibold text-foreground">Portfolio &amp; Data Freshness</td></tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">GitHub Contributions</td>
+                      {comparedCandidates.map((c) => {
+                        const gh = c.platformSnapshots?.github
+                        const m = gh?.extraMetrics.find((x) => x.label === "Contributions")
+                        return <td key={c._id} className="px-4 py-3"><AvailabilityValue value={m?.value ?? null} state={m?.state ?? "not_connected"} /></td>
+                      })}
+                    </tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">Projects Listed</td>
+                      {comparedCandidates.map((c) => <td key={c._id} className="px-4 py-3 tabular-nums text-foreground">{c.projectsCount}</td>)}
+                    </tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">Experience Entries</td>
+                      {comparedCandidates.map((c) => <td key={c._id} className="px-4 py-3 tabular-nums text-foreground">{c.experienceCount}</td>)}
+                    </tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">Certifications</td>
+                      {comparedCandidates.map((c) => <td key={c._id} className="px-4 py-3 tabular-nums text-foreground">{c.certificationsCount}</td>)}
+                    </tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">Resume Availability</td>
+                      {comparedCandidates.map((c) => (
+                        <td key={c._id} className="px-4 py-3 text-foreground">
+                          {c.resumeAvailable ? "Available" : <AvailabilityBadge state="not_available" />}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="sticky left-0 bg-card px-4 py-3 font-medium text-muted-foreground border-r border-border">Profile Data Freshness</td>
+                      {comparedCandidates.map((c) => (
+                        <td key={c._id} className="px-4 py-3 text-muted-foreground">
+                          {c.lastSync ? formatSyncTimestamp(c.lastSync) : <AvailabilityBadge state={c.dataFreshness === "value" ? "sync_pending" : c.dataFreshness} />}
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </DialogContent>
       </Dialog>
@@ -579,6 +840,8 @@ export function TalentSearch() {
         candidateId={overviewCandidateId}
         onClose={() => setOverviewCandidateId(null)}
         shortlists={shortlists}
+        onToggleCompare={toggleCompare}
+        isCompared={overviewCandidateId ? compareIds.includes(overviewCandidateId) : false}
       />
     </div>
   )

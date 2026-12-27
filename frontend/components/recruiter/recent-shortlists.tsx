@@ -71,7 +71,7 @@ export function RecentShortlists() {
                   <p className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">{list.name}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">{list.candidates} candidates . {timeAgo(list.updatedAt)}</p>
                 </div>
-                <Badge className={`text-[10px] px-2 py-0.5 ${STATUS[list.status] ?? "bg-secondary text-muted-foreground"}`}>
+                <Badge className={`text-xs px-2 py-0.5 ${STATUS[list.status] ?? "bg-secondary text-muted-foreground"}`}>
                   {list.status.charAt(0).toUpperCase() + list.status.slice(1)}
                 </Badge>
               </div>
