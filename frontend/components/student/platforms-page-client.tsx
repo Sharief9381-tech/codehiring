@@ -529,7 +529,7 @@ export function PlatformsPageClient({ student: initialStudent }: { student: any 
       </header>
 
       {/* ══ OVERALL PLATFORM COMPARISON STRIP ═══════════════════════ */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="rounded-2xl border border-border border-b-[4px] border-r-[4px] border-b-violet-500 border-r-violet-500 bg-card p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-violet-500/[0.05] hover:shadow-md">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-muted-foreground">Connected Platforms</span>
@@ -561,17 +561,6 @@ export function PlatformsPageClient({ student: initialStudent }: { student: any 
             {summaryStats.contestsSum !== null ? summaryStats.contestsSum.toLocaleString("en-US") : "Unavailable"}
           </p>
           <p className="text-xs text-muted-foreground mt-1">Where exposed by platform APIs</p>
-        </div>
-
-        <div className="rounded-2xl border border-border border-b-[4px] border-r-[4px] border-b-teal-600 border-r-teal-600 bg-card p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-teal-500/[0.05] hover:shadow-md">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-muted-foreground">Last Synchronised</span>
-            <Clock className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0" aria-hidden="true" />
-          </div>
-          <p className={`mt-2 ${lastSyncLabel ? "text-base font-bold text-foreground" : "text-sm font-semibold text-muted-foreground"}`}>
-            {lastSyncLabel ?? "Not synced yet"}
-          </p>
-          <p className="text-xs text-muted-foreground mt-1">Ratings kept separate per platform</p>
         </div>
       </div>
 

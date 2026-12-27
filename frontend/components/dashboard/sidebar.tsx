@@ -397,22 +397,6 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
 
             <NotificationBell />
 
-            {user.role === "student" && (
-              <Link
-                href="/student/profile"
-                aria-current={isRouteActive("/student/profile") ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  isRouteActive("/student/profile")
-                    ? "bg-violet-600/12 text-violet-700 dark:text-violet-300 border-violet-500/25"
-                    : "border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80",
-                )}
-              >
-                <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">Profile</span>
-              </Link>
-            )}
-
             <div className="w-px h-5 bg-border mx-1 hidden sm:block" />
 
             <DropdownMenu>

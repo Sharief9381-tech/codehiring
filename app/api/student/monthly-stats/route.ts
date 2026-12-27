@@ -1,4 +1,5 @@
 
+import { ObjectId } from "mongodb"
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { UserModel } from "@/backend/lib/models/user"
@@ -35,7 +36,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Invalid year" }, { status: 400 })
     }
 
-    const doc = await UserModel.findById(user._id as string)
+    const doc = ObjectId.isValid(String(user._id ?? ""))
+      ? await UserModel.findById(user._id as string)
+      : user
     if (!doc) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
     const linkedPlatforms: Record<string, any> = (doc as any).linkedPlatforms || {}

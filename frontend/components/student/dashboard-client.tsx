@@ -112,6 +112,14 @@ const GUEST_PLATFORMS_KEY = "codehiring-guest-platforms"
 const GUEST_PROFILE_KEY = "codehiring-guest-profile"
 const MONGO_ID_RE = /^[a-f0-9]{24}$/i
 
+const SCORE_SHORT_LABELS: Record<string, string> = {
+  problems: "Problems",
+  rating: "Rating",
+  github: "GitHub",
+  contests: "Contests",
+  profile: "Profile",
+}
+
 const DIFFICULTY_COLORS = ["#10b981", "#a78bfa", "#7c3aed"] // Emerald, Soft Violet, Purple
 
 const PLATFORM_BAR_COLORS: Record<string, string> = {
@@ -706,9 +714,12 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
             {scoreBreakdown.parts.map((part) => (
               <div
                 key={part.key}
-                className="rounded-lg border border-transparent bg-muted/40 px-2.5 py-2 text-center transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-500/40 hover:bg-violet-500/10"
+                title={part.tip}
+                className="rounded-lg border border-border/60 bg-muted/40 px-2.5 py-2 text-center transition-all duration-200 hover:-translate-y-0.5 hover:bg-muted/70"
               >
-                <p className="text-xs text-muted-foreground truncate">{part.label.split(" ")[0]}</p>
+                <p className="text-xs text-muted-foreground truncate">
+                  {SCORE_SHORT_LABELS[part.key] ?? part.label}
+                </p>
                 <p className="text-sm font-bold tabular-nums text-foreground mt-0.5">
                   {part.points}
                   <span className="text-xs font-normal text-muted-foreground">/{part.maxPoints}</span>
@@ -732,7 +743,7 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
         </section>
 
         {/* Column B: Problems Solved Donut (Easy / Medium / Hard) */}
-        <section className="lg:col-span-3 rounded-2xl border border-border bg-card p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-500/45 hover:bg-violet-500/[0.03] hover:shadow-md flex flex-col justify-between gap-3">
+        <section className="lg:col-span-3 rounded-2xl border border-border bg-card p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-orange-500/45 hover:bg-orange-500/[0.03] hover:shadow-md flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -823,7 +834,7 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
 
         {/* Column C: 2×2 Compact Signal Tiles (calm neutral cards, balanced density) */}
         <div className="lg:col-span-4 grid grid-cols-2 gap-4">
-          <div className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-500/45 hover:bg-violet-500/[0.06] hover:shadow-md">
+          <div className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-500/45 hover:bg-amber-500/[0.06] hover:shadow-md">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-muted-foreground">Peak Rating</span>
               <div className="rounded-lg bg-violet-500/10 p-1.5 shrink-0">
@@ -881,7 +892,7 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
             </div>
           </div>
 
-          <div className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-500/45 hover:bg-violet-500/[0.06] hover:shadow-md">
+          <div className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-fuchsia-500/45 hover:bg-fuchsia-500/[0.06] hover:shadow-md">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-muted-foreground">Open Roles</span>
               <div className="rounded-lg bg-violet-500/10 p-1.5 shrink-0">
@@ -907,7 +918,7 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
             </div>
           </div>
 
-          <div className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-500/45 hover:bg-violet-500/[0.06] hover:shadow-md">
+          <div className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-600/45 hover:bg-teal-600/[0.06] hover:shadow-md">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-muted-foreground">Rank</span>
               <div className="rounded-lg bg-violet-500/10 p-1.5 shrink-0">
@@ -968,11 +979,10 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
                     type="button"
                     onClick={() => setPlatformChartTab("all")}
                     aria-pressed={effectiveChartTab === "all"}
-                    className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
-                      effectiveChartTab === "all"
-                        ? "bg-zinc-900 text-[#ffffff] dark:bg-zinc-100 dark:text-zinc-950 shadow-xs"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                    }`}
+                    className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition-all duration-200 ${effectiveChartTab === "all"
+                      ? "bg-zinc-900 text-[#ffffff] dark:bg-zinc-100 dark:text-zinc-950 shadow-xs"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                      }`}
                   >
                     All ({platformAllChart.length})
                   </button>
@@ -981,11 +991,10 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
                       type="button"
                       onClick={() => setPlatformChartTab("solved")}
                       aria-pressed={effectiveChartTab === "solved"}
-                      className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
-                        effectiveChartTab === "solved"
-                          ? "bg-zinc-900 text-[#ffffff] dark:bg-zinc-100 dark:text-zinc-950 shadow-xs"
-                          : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                      }`}
+                      className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition-all duration-200 ${effectiveChartTab === "solved"
+                        ? "bg-zinc-900 text-[#ffffff] dark:bg-zinc-100 dark:text-zinc-950 shadow-xs"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                        }`}
                     >
                       Solved ({platformSolvedChart.length})
                     </button>
@@ -995,11 +1004,10 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
                       type="button"
                       onClick={() => setPlatformChartTab("ratings")}
                       aria-pressed={effectiveChartTab === "ratings"}
-                      className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
-                        effectiveChartTab === "ratings"
-                          ? "bg-zinc-900 text-[#ffffff] dark:bg-zinc-100 dark:text-zinc-950 shadow-xs"
-                          : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                      }`}
+                      className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition-all duration-200 ${effectiveChartTab === "ratings"
+                        ? "bg-zinc-900 text-[#ffffff] dark:bg-zinc-100 dark:text-zinc-950 shadow-xs"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                        }`}
                     >
                       Ratings ({platformRatingChart.length})
                     </button>
@@ -1091,6 +1099,7 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
                         return (
                           <div
                             key={item.id}
+                            style={{ borderLeftWidth: 3, borderLeftColor: barColor }}
                             className="rounded-xl border border-border/80 bg-muted/20 px-3 py-2.5 space-y-1.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25 hover:bg-muted/40 hover:shadow-xs"
                           >
                             <div className="flex items-center justify-between gap-2 text-xs">
@@ -1203,6 +1212,7 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
                   {platformRatingChart.map((item, idx) => (
                     <div
                       key={item.id}
+                      style={{ borderLeftWidth: 3, borderLeftColor: getPlatformBarColor(item.id, idx) }}
                       className="rounded-xl border border-border/80 bg-muted/20 px-3 py-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25 hover:bg-muted/40 hover:shadow-xs"
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
@@ -1295,6 +1305,7 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
                   {platformAllChart.map((item, idx) => (
                     <div
                       key={item.id}
+                      style={{ borderLeftWidth: 3, borderLeftColor: getPlatformBarColor(item.id, idx) }}
                       className="rounded-xl border border-border/80 bg-muted/20 px-3 py-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25 hover:bg-muted/40 hover:shadow-xs"
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
@@ -1358,15 +1369,17 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
             </div>
           ) : (
             <ul className="space-y-2.5 flex-1">
-              {metrics.platforms.map((platform) => (
+              {metrics.platforms.map((platform, idx) => (
                 <li
                   key={platform.id}
-                  className="rounded-xl border border-border/80 bg-muted/20 p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/45 hover:bg-emerald-500/[0.06] hover:shadow-sm"
+                  style={{ borderLeftWidth: 3, borderLeftColor: getPlatformBarColor(platform.id, idx) }}
+                  className="rounded-xl border border-border/80 bg-muted/20 p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25 hover:bg-muted/40 hover:shadow-sm"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className="h-2.5 w-2.5 rounded-full shrink-0 bg-violet-600"
+                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: getPlatformBarColor(platform.id, idx) }}
                         aria-hidden="true"
                       />
                       <div className="min-w-0">
@@ -1425,7 +1438,7 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
       </div>
 
       {/* ══ ZONE 3: TABBED CAREER FEED (no endless vertical scroll) ═ */}
-      <section id="applications" className="rounded-2xl border border-border bg-card p-5 shadow-xs transition-all duration-200 hover:border-violet-500/45 hover:shadow-md">
+      <section id="applications" className="rounded-2xl border border-border bg-card p-5 shadow-xs transition-all duration-200 hover:border-amber-500/45 hover:shadow-md">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <TabsList className="h-10 w-fit">
@@ -1449,7 +1462,7 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
               variant="outline"
               className="gap-1 rounded-xl border-border bg-card hover:bg-muted text-foreground transition-all duration-200 hover:-translate-y-0.5 w-fit"
             >
-              <Link href="/student/drives">
+              <Link href="/student/jobs">
                 Explore All Jobs <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </Button>
@@ -1481,7 +1494,7 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
                   return (
                     <article
                       key={job._id}
-                      className="flex flex-col rounded-xl border border-border bg-muted/20 p-4 transition-all duration-200 hover:-translate-y-1 hover:shadow-md hover:border-violet-500/45 hover:bg-violet-500/[0.06]"
+                      className="flex flex-col rounded-xl border border-border bg-muted/20 p-4 transition-all duration-200 hover:-translate-y-1 hover:shadow-md hover:bg-muted/40"
                     >
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div className="min-w-0">
@@ -1511,7 +1524,7 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
                         size="sm"
                         className="w-full rounded-xl bg-zinc-900 hover:bg-zinc-800 text-[#ffffff] dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 border-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
                       >
-                        <Link href="/student/drives">View & Apply</Link>
+                        <Link href="/student/jobs">View & Apply</Link>
                       </Button>
                     </article>
                   )
@@ -1523,20 +1536,16 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
           <TabsContent value="applications" className="mt-0 space-y-4">
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
               {[
-                { label: "Applied", val: appCounts.applied },
-                { label: "Review", val: appCounts.review },
-                { label: "Shortlisted", val: appCounts.shortlisted },
-                { label: "Interview", val: appCounts.interview },
-                { label: "Offer", val: appCounts.offer },
-                { label: "Rejected", val: appCounts.rejected },
+                { label: "Applied", val: appCounts.applied, accent: "border-l-[3px] border-l-zinc-500" },
+                { label: "Review", val: appCounts.review, accent: "border-l-[3px] border-l-amber-500" },
+                { label: "Shortlisted", val: appCounts.shortlisted, accent: "border-l-[3px] border-l-violet-500" },
+                { label: "Interview", val: appCounts.interview, accent: "border-l-[3px] border-l-orange-500" },
+                { label: "Offer", val: appCounts.offer, accent: "border-l-[3px] border-l-emerald-500" },
+                { label: "Rejected", val: appCounts.rejected, accent: "border-l-[3px] border-l-rose-500" },
               ].map((st) => (
                 <div
                   key={st.label}
-                  className={`rounded-xl border border-border bg-muted/30 p-3 text-center transition-all duration-200 hover:-translate-y-0.5 ${
-                    st.label === "Offer"
-                      ? "hover:border-emerald-500/45 hover:bg-emerald-500/[0.08]"
-                      : "hover:border-violet-500/45 hover:bg-violet-500/[0.08]"
-                  }`}
+                  className={`rounded-xl border border-border ${st.accent} bg-muted/30 p-3 text-center transition-all duration-200 hover:-translate-y-0.5 hover:bg-muted/60`}
                 >
                   <p className="text-xs text-muted-foreground">{st.label}</p>
                   <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">{st.val}</p>
@@ -1591,28 +1600,6 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
           </TabsContent>
         </Tabs>
       </section>
-
-      {/* ══ COMPACT QUICK-JUMP DOCK ═════════════════════════════════ */}
-      <nav aria-label="Quick actions" className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { href: "/student/profile", label: "Update Profile", icon: User },
-          { href: "/student/resume", label: "Upload Resume", icon: FileText },
-          { href: "/student/practice", label: "Practise Coding", icon: Target },
-          { href: "/student/drives", label: "Explore Drives", icon: Building2 },
-        ].map((item) => {
-          const Icon = item.icon
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-semibold text-foreground transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-500/45 hover:bg-violet-500/10 hover:shadow-sm"
-            >
-              <Icon className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />
-              <span className="truncate">{item.label}</span>
-            </Link>
-          )
-        })}
-      </nav>
     </div>
   )
 }
