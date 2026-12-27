@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { toast } from "sonner"
 import {
   ExternalLink,
@@ -15,6 +16,7 @@ import {
   Globe,
   CheckCircle2,
   Info,
+  GitCompareArrows,
 } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
 import { AddPlatformDialog } from "@/frontend/components/student/add-platform-dialog"
@@ -98,9 +100,9 @@ function getPlatformSpecificRows(id: string, stats: Record<string, any> | null):
       const domainSummary =
         badges.length > 0
           ? badges
-              .slice(0, 2)
-              .map((b: any) => `${b.name} (${b.points ?? 0})`)
-              .join(", ")
+            .slice(0, 2)
+            .map((b: any) => `${b.name} (${b.points ?? 0})`)
+            .join(", ")
           : ""
       return [
         { label: "Track Solved", value: showVal(totalBadgeSolved, undefined, true) },
@@ -123,10 +125,10 @@ function getPlatformSpecificRows(id: string, stats: Record<string, any> | null):
       const langs =
         stats.languages && typeof stats.languages === "object"
           ? Object.entries(stats.languages)
-              .sort((a, b) => Number(b[1]) - Number(a[1]))
-              .slice(0, 3)
-              .map(([k]) => k)
-              .join(", ")
+            .sort((a, b) => Number(b[1]) - Number(a[1]))
+            .slice(0, 3)
+            .map(([k]) => k)
+            .join(", ")
           : ""
       return [
         { label: "Public Repositories", value: showVal(stats.publicRepos, undefined, true) },
@@ -233,51 +235,51 @@ export function PlatformsPageClient({ student: initialStudent }: { student: any 
 
     autoRefreshedRef.current = true
     setSyncingAll(true)
-    ;(async () => {
-      try {
-        const results = await Promise.all(
-          toRefresh.map(async ([pid, data]) => {
-            try {
-              const res = await fetch("/api/platforms/verify", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  platform: pid,
-                  username: (data as any).username,
-                  includeStats: true,
-                }),
-              })
-              const json = await res.json().catch(() => null)
-              if (res.ok && json?.verified && json?.fullStats) {
-                return { pid, stats: json.fullStats, lastSync: new Date().toISOString() }
+      ; (async () => {
+        try {
+          const results = await Promise.all(
+            toRefresh.map(async ([pid, data]) => {
+              try {
+                const res = await fetch("/api/platforms/verify", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    platform: pid,
+                    username: (data as any).username,
+                    includeStats: true,
+                  }),
+                })
+                const json = await res.json().catch(() => null)
+                if (res.ok && json?.verified && json?.fullStats) {
+                  return { pid, stats: json.fullStats, lastSync: new Date().toISOString() }
+                }
+              } catch {
+                // Keep existing stats
               }
-            } catch {
-              // Keep existing stats
+              return null
+            }),
+          )
+          if (!mountedRef.current) return
+          const fresh = results.filter(Boolean) as Array<{ pid: string; stats: any; lastSync: string }>
+          if (fresh.length === 0) return
+          setStudent((prev: any) => {
+            const nextLinked = { ...(prev?.linkedPlatforms || {}) }
+            for (const item of fresh) {
+              if (!nextLinked[item.pid]) continue
+              nextLinked[item.pid] = {
+                ...nextLinked[item.pid],
+                stats: item.stats,
+                lastSync: item.lastSync,
+                error: undefined,
+              }
             }
-            return null
-          }),
-        )
-        if (!mountedRef.current) return
-        const fresh = results.filter(Boolean) as Array<{ pid: string; stats: any; lastSync: string }>
-        if (fresh.length === 0) return
-        setStudent((prev: any) => {
-          const nextLinked = { ...(prev?.linkedPlatforms || {}) }
-          for (const item of fresh) {
-            if (!nextLinked[item.pid]) continue
-            nextLinked[item.pid] = {
-              ...nextLinked[item.pid],
-              stats: item.stats,
-              lastSync: item.lastSync,
-              error: undefined,
-            }
-          }
-          saveGuestPlatforms(nextLinked)
-          return { ...prev, linkedPlatforms: nextLinked }
-        })
-      } finally {
-        if (mountedRef.current) setSyncingAll(false)
-      }
-    })()
+            saveGuestPlatforms(nextLinked)
+            return { ...prev, linkedPlatforms: nextLinked }
+          })
+        } finally {
+          if (mountedRef.current) setSyncingAll(false)
+        }
+      })()
   }, [isGuestMode, student?.linkedPlatforms, saveGuestPlatforms])
 
   const refreshSignedInStudent = useCallback(async () => {
@@ -509,6 +511,18 @@ export function PlatformsPageClient({ student: initialStudent }: { student: any 
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            asChild
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5 rounded-xl border-border bg-card hover:bg-muted text-foreground"
+          >
+            <Link href="/student/compare">
+              <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
+              Want to Compare
+            </Link>
+          </Button>
           <AddPlatformDialog
             connectedPlatforms={connectedIds}
             onPlatformAdded={handlePlatformAdded}
@@ -638,11 +652,10 @@ export function PlatformsPageClient({ student: initialStudent }: { student: any 
                       <div key={row.label} className="flex items-center justify-between gap-3 text-xs">
                         <span className="text-muted-foreground shrink-0">{row.label}</span>
                         <span
-                          className={`truncate text-right tabular-nums ${
-                            row.value === "Unavailable"
+                          className={`truncate text-right tabular-nums ${row.value === "Unavailable"
                               ? "text-muted-foreground font-normal"
                               : "text-foreground font-bold"
-                          }`}
+                            }`}
                         >
                           {row.value}
                         </span>

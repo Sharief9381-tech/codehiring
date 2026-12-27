@@ -18,9 +18,10 @@ const LoginSchema = z.object({
 })
 
 export async function POST(request: Request) {
-  // Rate limit: 10 attempts per 15 minutes per IP (distributed via MongoDB when available)
+  // Rate limit: strict 10 attempts / 15 min in production; relaxed in local dev to avoid loopback lockouts
   const ip = getIP(request)
-  const rl = await rateLimitDistributed(ip, "login", 10, 15 * 60 * 1000)
+  const loginLimit = process.env.NODE_ENV === "production" ? 10 : 100
+  const rl = await rateLimitDistributed(ip, "login", loginLimit, 15 * 60 * 1000)
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many login attempts. Please try again later." },
@@ -69,10 +70,15 @@ export async function POST(request: Request) {
     const token = await createSession(userId, role)
     const redirectTo = role === "admin" ? "/admin" : `/${role}/dashboard`
 
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim()
+    const isSecureCookie = forwardedProto
+      ? forwardedProto === "https"
+      : request.url.startsWith("https://")
+
     const cookieStore = await cookies()
     cookieStore.set("session_token", token, {
       httpOnly: true,
-      secure:   process.env.NODE_ENV === "production",
+      secure:   isSecureCookie,
       sameSite: "lax",
       maxAge:   7 * 24 * 60 * 60,
       path:     "/",
@@ -80,7 +86,7 @@ export async function POST(request: Request) {
     // Non-httpOnly role cookie — used only for Edge redirect hints; all APIs verify DB session
     cookieStore.set("session_role", role, {
       httpOnly: false,
-      secure:   process.env.NODE_ENV === "production",
+      secure:   isSecureCookie,
       sameSite: "lax",
       maxAge:   7 * 24 * 60 * 60,
       path:     "/",

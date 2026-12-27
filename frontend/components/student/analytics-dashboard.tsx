@@ -1188,193 +1188,156 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
                     })}
                   </div>
 
-                  {activeContestPlatform && activeContestPlatform.history.length >= 2 ? (
-                    <>
-                      <div className="grid grid-cols-3 gap-2.5">
-                        <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/60 p-3">
-                          <p className="text-xs text-muted-foreground">Current</p>
-                          <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">
-                            {activeContestPlatform.currentRating?.toLocaleString("en-US") ?? "—"}
-                          </p>
-                        </div>
-                        <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/60 p-3">
-                          <p className="text-xs text-muted-foreground">Peak</p>
-                          <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">
-                            {activeContestPlatform.maxRating?.toLocaleString("en-US") ?? "—"}
-                          </p>
-                        </div>
-                        <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/60 p-3">
-                          <p className="text-xs text-muted-foreground">Contests</p>
-                          <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">
-                            {activeContestPlatform.contestsCount ?? activeContestPlatform.history.length}
-                          </p>
-                        </div>
-                      </div>
+                  {activeContestPlatform && (() => {
+                    const hasHistory = activeContestPlatform.history.length >= 2
+                    const chartData: ContestHistoryPoint[] =
+                      activeContestPlatform.history.length > 0
+                        ? activeContestPlatform.history
+                        : activeContestPlatform.currentRating
+                          ? [
+                              {
+                                label: "Current",
+                                name: `${activeContestPlatform.name} Current Rating`,
+                                rating: activeContestPlatform.currentRating,
+                                change: 0,
+                                rank: 0,
+                              },
+                            ]
+                          : []
 
-                      <div className="relative h-56 w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <LineChart data={activeContestPlatform.history} margin={{ top: 14, right: 20, left: 0, bottom: 4 }}>
-                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
-                            <XAxis
-                              dataKey="label"
-                              axisLine={false}
-                              tickLine={false}
-                              padding={{ left: 16, right: 16 }}
-                              tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
-                            />
-                            <YAxis
-                              width={42}
-                              domain={([dataMin, dataMax]: [number, number]) => {
-                                const span = Math.max(dataMax - dataMin, 40)
-                                const pad = Math.round(span * 0.2)
-                                return [Math.max(0, Math.floor((dataMin - pad) / 10) * 10), Math.ceil((dataMax + pad) / 10) * 10]
-                              }}
-                              axisLine={false}
-                              tickLine={false}
-                              tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
-                            />
-                            <Tooltip
-                              wrapperStyle={{ zIndex: 30 }}
-                              content={({ active, payload }) => {
-                                if (!active || !payload?.length) return null
-                                const pt = payload[0].payload as ContestHistoryPoint
-                                return (
-                                  <div className="rounded-xl border border-border bg-card px-3 py-2 shadow-lg text-xs space-y-1 max-w-[240px]">
-                                    <p className="font-semibold text-foreground leading-snug">{pt.name}</p>
-                                    <div className="flex items-center justify-between gap-4">
-                                      <span className="text-muted-foreground">Rating</span>
-                                      <span className="font-bold tabular-nums text-foreground">
-                                        {pt.rating.toLocaleString("en-US")}
-                                        {pt.change !== 0 && (
-                                          <span className={`ml-1.5 font-semibold ${pt.change > 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                                            {pt.change > 0 ? `+${pt.change}` : pt.change}
-                                          </span>
-                                        )}
-                                      </span>
-                                    </div>
-                                    {pt.rank > 0 && (
-                                      <div className="flex items-center justify-between gap-4">
-                                        <span className="text-muted-foreground">Rank</span>
-                                        <span className="font-semibold tabular-nums text-foreground">
-                                          #{pt.rank.toLocaleString("en-US")}
-                                        </span>
-                                      </div>
-                                    )}
-                                  </div>
-                                )
-                              }}
-                            />
-                            <Line
-                              type="monotone"
-                              dataKey="rating"
-                              stroke={activeContestPlatform.color}
-                              strokeWidth={2.5}
-                              dot={{ r: 4, fill: activeContestPlatform.color, strokeWidth: 2, stroke: "var(--card)" }}
-                              activeDot={{ r: 6, fill: activeContestPlatform.color, stroke: "#ffffff", strokeWidth: 2 }}
-                            />
-                          </LineChart>
-                        </ResponsiveContainer>
-                      </div>
-
-                      {/* Recent contests table (fills vertical space informatively, newest first) */}
-                      <div className="pt-3 border-t border-zinc-200 dark:border-white/[0.08] space-y-2">
-                        <p className="text-xs font-semibold text-muted-foreground">Recent Contests</p>
-                        <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                          {[...activeContestPlatform.history].reverse().slice(0, 6).map((c, idx) => (
-                            <div
-                              key={`${c.label}-${idx}`}
-                              className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/55 px-3 py-2 text-xs"
-                            >
-                              <div className="min-w-0">
-                                <p className="font-medium text-foreground truncate">{c.name}</p>
-                                {c.rank > 0 && (
-                                  <p className="text-muted-foreground tabular-nums">Rank #{c.rank.toLocaleString("en-US")}</p>
-                                )}
-                              </div>
-                              <div className="text-right shrink-0 tabular-nums">
-                                <p className="font-bold text-foreground">{c.rating.toLocaleString("en-US")}</p>
-                                {c.change !== 0 && (
-                                  <p className={`font-semibold ${c.change > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
-                                    {c.change > 0 ? `+${c.change}` : c.change}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </>
-                  ) : activeContestPlatform ? (
-                    <div className="flex-1 flex flex-col justify-between gap-4 rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/55 p-4">
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <PlatformLogo platformId={activeContestPlatform.id} size="sm" />
-                            <div>
-                              <p className="text-sm font-semibold text-foreground">{activeContestPlatform.name}</p>
-                              {activeContestPlatform.starsLabel && (
-                                <p className="text-xs text-muted-foreground">{activeContestPlatform.starsLabel}</p>
-                              )}
-                            </div>
+                    return (
+                      <>
+                        {/* Single unified summary row across ALL rated platforms */}
+                        <div className="grid grid-cols-3 gap-2.5">
+                          <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/60 p-3">
+                            <p className="text-xs text-muted-foreground">Current</p>
+                            <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">
+                              {activeContestPlatform.currentRating?.toLocaleString("en-US") ?? "—"}
+                            </p>
                           </div>
-                          <span className="text-[30px] font-bold tabular-nums text-foreground leading-none">
-                            {activeContestPlatform.currentRating?.toLocaleString("en-US") ?? "—"}
-                          </span>
-                        </div>
-
-                        {activeContestPlatform.currentRating && activeContestPlatform.benchmark && (
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between text-xs text-muted-foreground">
-                              <span>Progress vs {activeContestPlatform.name} benchmark</span>
-                              <span className="font-semibold text-foreground tabular-nums">
-                                {activeContestPlatform.currentRating.toLocaleString("en-US")} /{" "}
-                                {activeContestPlatform.benchmark.toLocaleString("en-US")}
-                              </span>
-                            </div>
-                            <div className="h-2 w-full rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">
-                              <div
-                                className="h-full rounded-full transition-all duration-300 motion-reduce:transition-none"
-                                style={{
-                                  width: `${Math.min(
-                                    100,
-                                    Math.round((activeContestPlatform.currentRating / activeContestPlatform.benchmark) * 100),
-                                  )}%`,
-                                  backgroundColor: activeContestPlatform.color,
-                                }}
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <div className="rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#18181F] p-3">
-                            <p className="text-xs text-muted-foreground">Highest Rating</p>
-                            <p className="text-base font-bold tabular-nums text-foreground mt-0.5">
+                          <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/60 p-3">
+                            <p className="text-xs text-muted-foreground">Peak</p>
+                            <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">
                               {activeContestPlatform.maxRating?.toLocaleString("en-US") ?? "—"}
                             </p>
                           </div>
-                          <div className="rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#18181F] p-3">
+                          <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/60 p-3">
                             <p className="text-xs text-muted-foreground">Contests</p>
-                            <p className="text-base font-bold tabular-nums text-foreground mt-0.5">
-                              {activeContestPlatform.contestsCount !== null ? activeContestPlatform.contestsCount : "—"}
+                            <p className="text-lg font-bold tabular-nums text-foreground mt-0.5">
+                              {activeContestPlatform.contestsCount ?? activeContestPlatform.history.length}
                             </p>
                           </div>
-                          {activeContestPlatform.rankLabel && (
-                            <div className="col-span-2 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#18181F] p-3 flex items-center justify-between">
-                              <span className="text-xs text-muted-foreground">Global Ranking</span>
-                              <span className="text-sm font-bold tabular-nums text-foreground">
-                                {activeContestPlatform.rankLabel}
+                        </div>
+
+                        {/* Single unified LineChart graph across ALL rated platforms — flexes to fit card grid */}
+                        <div className="relative flex-1 min-h-[220px] w-full">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <LineChart data={chartData} margin={{ top: 14, right: 20, left: 0, bottom: 4 }}>
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
+                              <XAxis
+                                dataKey="label"
+                                axisLine={false}
+                                tickLine={false}
+                                padding={{ left: 16, right: 16 }}
+                                tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+                              />
+                              <YAxis
+                                width={46}
+                                domain={([dataMin, dataMax]: [number, number]) => {
+                                  const span = Math.max(dataMax - dataMin, 60)
+                                  const pad = Math.round(span * 0.25)
+                                  return [Math.max(0, Math.floor((dataMin - pad) / 10) * 10), Math.ceil((dataMax + pad) / 10) * 10]
+                                }}
+                                axisLine={false}
+                                tickLine={false}
+                                tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+                              />
+                              <Tooltip
+                                wrapperStyle={{ zIndex: 30 }}
+                                content={({ active, payload }) => {
+                                  if (!active || !payload?.length) return null
+                                  const pt = payload[0].payload as ContestHistoryPoint
+                                  return (
+                                    <div className="rounded-xl border border-border bg-card px-3 py-2 shadow-lg text-xs space-y-1 max-w-[240px]">
+                                      <p className="font-semibold text-foreground leading-snug">{pt.name}</p>
+                                      <div className="flex items-center justify-between gap-4">
+                                        <span className="text-muted-foreground">Rating</span>
+                                        <span className="font-bold tabular-nums text-foreground">
+                                          {pt.rating.toLocaleString("en-US")}
+                                          {pt.change !== 0 && (
+                                            <span className={`ml-1.5 font-semibold ${pt.change > 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                                              {pt.change > 0 ? `+${pt.change}` : pt.change}
+                                            </span>
+                                          )}
+                                        </span>
+                                      </div>
+                                      {pt.rank > 0 && (
+                                        <div className="flex items-center justify-between gap-4">
+                                          <span className="text-muted-foreground">Rank</span>
+                                          <span className="font-semibold tabular-nums text-foreground">
+                                            #{pt.rank.toLocaleString("en-US")}
+                                          </span>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )
+                                }}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="rating"
+                                stroke={activeContestPlatform.color}
+                                strokeWidth={2.5}
+                                dot={{ r: 4, fill: activeContestPlatform.color, strokeWidth: 2, stroke: "var(--card)" }}
+                                activeDot={{ r: 6, fill: activeContestPlatform.color, stroke: "#ffffff", strokeWidth: 2 }}
+                              />
+                            </LineChart>
+                          </ResponsiveContainer>
+                        </div>
+
+                        {/* Recent contests list (or honest sync hint when round-by-round history isn't synced yet) */}
+                        <div className="pt-3 border-t border-zinc-200 dark:border-white/[0.08] space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-semibold text-muted-foreground">Recent Contests</p>
+                            {activeContestPlatform.rankLabel && (
+                              <span className="text-xs text-muted-foreground tabular-nums">
+                                Global {activeContestPlatform.rankLabel}
                               </span>
+                            )}
+                          </div>
+                          {hasHistory ? (
+                            <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                              {[...activeContestPlatform.history].reverse().slice(0, 6).map((c, idx) => (
+                                <div
+                                  key={`${c.label}-${idx}`}
+                                  className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/55 px-3 py-2 text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <p className="font-medium text-foreground truncate">{c.name}</p>
+                                    {c.rank > 0 && (
+                                      <p className="text-muted-foreground tabular-nums">Rank #{c.rank.toLocaleString("en-US")}</p>
+                                    )}
+                                  </div>
+                                  <div className="text-right shrink-0 tabular-nums">
+                                    <p className="font-bold text-foreground">{c.rating.toLocaleString("en-US")}</p>
+                                    {c.change !== 0 && (
+                                      <p className={`font-semibold ${c.change > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                                        {c.change > 0 ? `+${c.change}` : c.change}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
                             </div>
+                          ) : (
+                            <p className="text-xs text-muted-foreground leading-relaxed rounded-lg border border-dashed border-zinc-200 dark:border-white/[0.08] bg-zinc-50/50 dark:bg-[#0B0B10]/40 px-3 py-2.5">
+                              Click <strong>Sync Stats</strong> to fetch round-by-round contest history for {activeContestPlatform.name}.
+                            </p>
                           )}
                         </div>
-                      </div>
-
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {activeContestPlatform.name}&apos;s public feed exposes your current summary rating only (not round-by-round history). Connect Codeforces or AtCoder for multi-contest trend charts.
-                      </p>
-                    </div>
-                  ) : null}
+                      </>
+                    )
+                  })()}
                 </>
               )}
             </div>

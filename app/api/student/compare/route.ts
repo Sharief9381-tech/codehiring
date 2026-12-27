@@ -1,201 +1,566 @@
+/**
+ * Privacy-safe, real-data-only Student Peer Comparison API.
+ * - Uses verified student_college_memberships & colleges collections rather
+ *   than manually entered college names.
+ * - Enforces profile visibility preferences & consent.
+ * - NEVER exposes private emails, phones, enrollment numbers, private resumes,
+ *   assessment results, or private repository data.
+ * - Applies consistent date range (7d | 30d | 3m | 6m | 1y) identically to both students.
+ * - Compares platform ratings strictly within the same platform and never fabricates winners.
+ */
 import { NextResponse } from "next/server"
+import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { UserModel } from "@/backend/lib/models/user"
-import { getDatabase } from "@/backend/lib/database"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { ECOSYSTEM_COLLECTIONS } from "@/backend/lib/models/ecosystem"
+import {
+  computeSolvedMetrics,
+  classifyTopicProficiency,
+  getPlatformDataState,
+  MIN_TOPIC_SAMPLE_SIZE,
+  type StudentDataState,
+} from "@/shared/student-metrics"
 
-const PLATFORM_URLS: Record<string, (username: string) => string> = {
-  leetcode:      username => `https://leetcode.com/u/${encodeURIComponent(username)}/`,
-  codeforces:    username => `https://codeforces.com/profile/${encodeURIComponent(username)}`,
-  codechef:      username => `https://www.codechef.com/users/${encodeURIComponent(username)}`,
-  github:        username => `https://github.com/${encodeURIComponent(username)}`,
-  hackerrank:    username => `https://www.hackerrank.com/profile/${encodeURIComponent(username)}`,
-  hackerearth:   username => `https://www.hackerearth.com/@${encodeURIComponent(username)}`,
-  atcoder:       username => `https://atcoder.jp/users/${encodeURIComponent(username)}`,
-  geeksforgeeks: username => `https://www.geeksforgeeks.org/user/${encodeURIComponent(username)}/`,
+const RANGE_DAYS: Record<string, number> = {
+  "7d": 7,
+  "30d": 30,
+  "3m": 90,
+  "6m": 180,
+  "1y": 365,
 }
 
-function safePlatformStats(platformId: string, data: any) {
-  const stats = data?.stats && typeof data.stats === "object" ? data.stats : {}
-  const numericStats: Record<string, number | string | boolean> = {}
-  for (const [key, value] of Object.entries(stats)) {
-    if (["string", "number", "boolean"].includes(typeof value) && String(key).toLowerCase() !== "username") {
-      numericStats[key] = value as number | string | boolean
-    }
-  }
-  const recent = [
-    ...(Array.isArray(stats.recentAcSubmissions) ? stats.recentAcSubmissions : []),
-    ...(Array.isArray(stats.submissions) ? stats.submissions.filter((s: any) => s?.verdict === "OK") : []),
-  ].map((s: any) => ({
-    title:      String(s.title || s.titleSlug || s.problem?.name || "Accepted submission"),
-    language:   s.lang || s.language || null,
-    difficulty: s.difficulty || s.problem?.rating || null,
-    date:       s.timestamp || s.time || s.date || s.creationTimeSeconds || null,
-  })).slice(0, 8)
+const TOPIC_RULES: Array<{ topic: string; tags: string[] }> = [
+  { topic: "Arrays", tags: ["arrays", "array", "two pointers", "prefix sum", "sliding window"] },
+  { topic: "Strings", tags: ["strings", "string suffix structures"] },
+  { topic: "Linked Lists", tags: ["linked list", "linked lists"] },
+  { topic: "Trees", tags: ["trees", "binary search tree", "tree", "segment tree"] },
+  { topic: "Graphs", tags: ["graphs", "dfs and similar", "shortest paths", "dsu"] },
+  { topic: "Dynamic Programming", tags: ["dp", "dynamic programming"] },
+  { topic: "Binary Search & Sorting", tags: ["binary search", "sortings"] },
+  { topic: "Greedy Algorithms", tags: ["greedy"] },
+  { topic: "Stacks & Queues", tags: ["stack", "queue", "monotonic"] },
+]
 
-  const username = typeof data?.username === "string" ? data.username : ""
-  return {
-    id: platformId,
-    name: platformId.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, c => c.toUpperCase()),
-    username,
-    url: username ? PLATFORM_URLS[platformId.toLowerCase()]?.(username) || null : null,
-    stats: numericStats,
-    recentSubmissions: recent,
-  }
+function toDateKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
-// Summarises a student's CodeHiring assessment attempts. Returns null per metric when
-// there is no record, so the UI can show "Not available" instead of a misleading zero.
-async function buildAssessmentSummary(userId: string) {
-  const empty = {
-    attempts: 0,
-    avgScore:   null as number | null,
-    bestScore:  null as number | null,
-    avgTimeMin: null as number | null,
-    sections: {} as Record<string, number>,
+function isDiscoverable(student: any): boolean {
+  if (student?.accountStatus === "suspended" || student?.verificationStatus === "suspended") return false
+  if (student?.showInCompare === false) return false
+  if (student?.privacySettings?.allowPeerComparison === false) return false
+  return true
+}
+
+function extractActivityMap(linked: Record<string, any>): Map<string, number> {
+  const map = new Map<string, number>()
+  const add = (key: string, n: number) => {
+    if (!key || !Number.isFinite(n) || n <= 0) return
+    const k = key.slice(0, 10)
+    map.set(k, (map.get(k) ?? 0) + n)
   }
-  try {
-    const db = await getDatabase()
-    const rows = await db.collection("assessment_history")
-      .find({ userId })
-      .sort({ completedAt: -1 })
-      .limit(100)
-      .toArray()
-    if (!rows.length) return empty
 
-    const scores = rows.map((r: any) => Number(r.overallScore)).filter(n => Number.isFinite(n))
-    const times  = rows.map((r: any) => Number(r.timeTaken)).filter(n => Number.isFinite(n) && n > 0)
-
-    const buckets: Record<string, number[]> = {}
-    for (const r of rows as any[]) {
-      for (const [key, value] of Object.entries(r.sectionScores || {})) {
-        const n = Number(value)
-        if (Number.isFinite(n)) (buckets[key.toLowerCase()] ||= []).push(n)
+  const ghWeeks = linked?.github?.stats?.contributionCalendar?.weeks
+  if (Array.isArray(ghWeeks)) {
+    for (const w of ghWeeks) {
+      for (const d of w?.contributionDays ?? []) {
+        if (d?.date && Number(d.contributionCount) > 0) add(String(d.date), Number(d.contributionCount))
       }
     }
-    const avg = (list: number[]) => Math.round(list.reduce((a, b) => a + b, 0) / list.length)
-    const sections: Record<string, number> = {}
-    for (const [key, list] of Object.entries(buckets)) sections[key] = avg(list)
-
-    // timeTaken is stored by the assessment flow; treat values above 600 as seconds, otherwise minutes.
-    const avgTime = times.length ? times.reduce((a, b) => a + b, 0) / times.length : null
-    return {
-      attempts:   rows.length,
-      avgScore:   scores.length ? avg(scores) : null,
-      bestScore:  scores.length ? Math.max(...scores.map(Math.round)) : null,
-      avgTimeMin: avgTime === null ? null : Math.round(avgTime > 600 ? avgTime / 60 : avgTime),
-      sections,
+  }
+  const lcCal = linked?.leetcode?.stats?.submissionCalendar
+  if (lcCal && typeof lcCal === "object") {
+    for (const [ts, cnt] of Object.entries(lcCal)) {
+      const ms = Number(ts) * 1000
+      if (Number.isFinite(ms) && Number(cnt) > 0) add(toDateKey(new Date(ms)), Number(cnt))
     }
-  } catch {
-    return empty
+  }
+  const ccMap = linked?.codechef?.stats?.heatMap
+  if (ccMap && typeof ccMap === "object") {
+    for (const [date, cnt] of Object.entries(ccMap)) {
+      if (Number(cnt) > 0) add(String(date), Number(cnt))
+    }
+  }
+  const cfSubs = linked?.codeforces?.stats?.submissions
+  if (Array.isArray(cfSubs)) {
+    for (const s of cfSubs) {
+      if (s?.verdict === "OK" && Number(s.creationTimeSeconds) > 0) {
+        add(toDateKey(new Date(Number(s.creationTimeSeconds) * 1000)), 1)
+      }
+    }
+  }
+  return map
+}
+
+function computeWindowStats(daily: Map<string, number>, rangeDays: number) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const todayKey = toDateKey(today)
+  const start = new Date(today)
+  start.setDate(start.getDate() - (rangeDays - 1))
+  const startKey = toDateKey(start)
+  const prevStart = new Date(today)
+  prevStart.setDate(prevStart.getDate() - (rangeDays * 2 - 1))
+  const prevStartKey = toDateKey(prevStart)
+
+  let currentActivity = 0
+  let previousActivity = 0
+  let activeDays = 0
+  const series: Array<{ date: string; count: number }> = []
+
+  for (const [k, v] of daily.entries()) {
+    if (k > todayKey || v <= 0) continue
+    if (k >= startKey) {
+      currentActivity += v
+      activeDays += 1
+    } else if (k >= prevStartKey) {
+      previousActivity += v
+    }
+  }
+
+  // Current streak
+  let currentStreak = 0
+  const cur = new Date(today)
+  if ((daily.get(toDateKey(cur)) ?? 0) === 0) cur.setDate(cur.getDate() - 1)
+  while ((daily.get(toDateKey(cur)) ?? 0) > 0) {
+    currentStreak += 1
+    cur.setDate(cur.getDate() - 1)
+  }
+
+  // Longest streak inside selected window + compact heatmap points (up to 90 recent days or full year)
+  let longestStreak = 0
+  let run = 0
+  for (let i = rangeDays - 1; i >= 0; i--) {
+    const d = new Date(today)
+    d.setDate(d.getDate() - i)
+    const k = toDateKey(d)
+    const cnt = daily.get(k) ?? 0
+    if (cnt > 0) {
+      run += 1
+      if (run > longestStreak) longestStreak = run
+    } else {
+      run = 0
+    }
+    series.push({ date: k, count: cnt })
+  }
+
+  const growthPct =
+    previousActivity > 0
+      ? Math.round(((currentActivity - previousActivity) / previousActivity) * 100)
+      : null
+
+  return {
+    hasDatedActivity: daily.size > 0,
+    currentActivity: daily.size > 0 ? currentActivity : null,
+    previousActivity: daily.size > 0 ? previousActivity : null,
+    growthPct,
+    activeDays: daily.size > 0 ? activeDays : null,
+    currentStreak: daily.size > 0 ? currentStreak : null,
+    longestStreak: daily.size > 0 ? longestStreak : null,
+    heatmap: series,
   }
 }
 
-function buildProfile(student: any) {
-  const linked = student.linkedPlatforms && typeof student.linkedPlatforms === "object"
-    ? student.linkedPlatforms : {}
-  const platforms = Object.entries(linked)
-    .filter(([, data]: [string, any]) => !!data?.username)
-    .map(([id, data]: [string, any]) => safePlatformStats(id, data))
+function computeTopicProficiency(linked: Record<string, any>) {
+  const cfSubs: any[] = Array.isArray(linked?.codeforces?.stats?.submissions)
+    ? linked.codeforces.stats.submissions
+    : []
+  return TOPIC_RULES.map((rule) => {
+    if (cfSubs.length === 0) {
+      return { topic: rule.topic, attempted: null, solved: null, successRatePct: null, classification: "insufficient_data" as const }
+    }
+    const attempted = new Set<string>()
+    const solved = new Set<string>()
+    for (const sub of cfSubs) {
+      const p = sub?.problem
+      if (!p?.name) continue
+      const tags: string[] = Array.isArray(p.tags) ? p.tags.map((t: any) => String(t).toLowerCase()) : []
+      if (!tags.some((t) => rule.tags.some((rt) => t.includes(rt)))) continue
+      attempted.add(p.name)
+      if (sub.verdict === "OK") solved.add(p.name)
+    }
+    if (attempted.size === 0) {
+      return { topic: rule.topic, attempted: null, solved: null, successRatePct: null, classification: "insufficient_data" as const }
+    }
+    const rate = Math.round((solved.size / attempted.size) * 100)
+    return {
+      topic: rule.topic,
+      attempted: attempted.size,
+      solved: solved.size,
+      successRatePct: rate,
+      classification: classifyTopicProficiency(attempted.size, rate),
+    }
+  })
+}
 
-  const stats = Object.values(linked).map((data: any) => data?.stats || {})
-  const sum = (keys: string[]) =>
-    stats.reduce((total: number, item: any) =>
-      total + keys.reduce((v, key) => v + (Number(item?.[key]) || 0), 0), 0)
-  const max = (keys: string[]) =>
-    stats.reduce((best: number, item: any) =>
-      Math.max(best, ...keys.map(key => Number(item?.[key]) || 0)), 0)
+function sortContestsAsc(raw: any[]): any[] {
+  if (!Array.isArray(raw) || raw.length <= 1) return Array.isArray(raw) ? raw : []
+  const items = [...raw]
+  const hasTs = items.every((c) => Number(c?.ratingUpdateTimeSeconds ?? 0) > 0)
+  if (hasTs) return items.sort((a, b) => Number(a.ratingUpdateTimeSeconds) - Number(b.ratingUpdateTimeSeconds))
+  const hasIds = items.every((c) => Number(c?.contestId ?? 0) > 0)
+  if (hasIds) return items.sort((a, b) => Number(a.contestId) - Number(b.contestId))
+  if (Number(items[0]?.oldRating ?? -1) === Number(items[items.length - 1]?.newRating ?? -2)) {
+    return items.reverse()
+  }
+  return items
+}
 
-  const leetcode = linked.leetcode?.stats || {}
-  const github   = linked.github?.stats   || {}
+interface VerifiedMembershipInfo {
+  verified: boolean
+  collegeId: string | null
+  collegeName: string
+  department: string
+  degree: string
+  graduationYear: number | null
+}
+
+async function resolveVerifiedMembership(
+  student: any,
+  membershipsMap: Map<string, any>,
+  collegesMap: Map<string, any>,
+): Promise<VerifiedMembershipInfo> {
+  const sid = student._id?.toString() ?? ""
+  const m = membershipsMap.get(sid)
+  if (m && m.status === "verified") {
+    const col = collegesMap.get(m.collegeId)
+    return {
+      verified: true,
+      collegeId: m.collegeId,
+      collegeName: col?.officialName ?? m.collegeId,
+      department: m.department || student.branch || "",
+      degree: m.degree || student.degree || "",
+      graduationYear: Number(m.graduationYear) || student.graduationYear || null,
+    }
+  }
+  return {
+    verified: false,
+    collegeId: null,
+    collegeName: student.collegeName || "",
+    department: student.branch || "",
+    degree: student.degree || "",
+    graduationYear: Number(student.graduationYear) || null,
+  }
+}
+
+function buildPublicComparisonProfile(
+  student: any,
+  membership: VerifiedMembershipInfo,
+  rangeDays: number,
+) {
+  const lp = (student.linkedPlatforms && typeof student.linkedPlatforms === "object"
+    ? student.linkedPlatforms
+    : {}) as Record<string, any>
+
+  const solved = computeSolvedMetrics(lp)
+  const daily = extractActivityMap(lp)
+  const windowStats = computeWindowStats(daily, rangeDays)
+  const topics = computeTopicProficiency(lp)
+
+  const platformIds = ["leetcode", "codechef", "codeforces", "geeksforgeeks", "hackerrank", "hackerearth", "atcoder", "github"]
+  const platforms: Record<
+    string,
+    {
+      state: StudentDataState
+      problemsSolved: number | null
+      currentRating: number | null
+      peakRating: number | null
+      contestsAttended: number | null
+      publicRepos: number | null
+      contributions: number | null
+      starsOrRank: string | null
+      codingScore: number | null
+      badgesCount: number | null
+      lastSync: string | null
+      contestHistory: Array<{ label: string; name: string; rating: number; change: number; rank: number }>
+    }
+  > = {}
+
+  for (const id of platformIds) {
+    const entry = lp[id]
+    const state = getPlatformDataState(entry)
+    const s = (entry?.stats ?? {}) as Record<string, any>
+    const contestsAsc = sortContestsAsc(Array.isArray(s.contests) ? s.contests : [])
+    const contestHistory = contestsAsc
+      .map((c, idx) => ({
+        label: `#${idx + 1}`,
+        name: String(c?.contestName ?? c?.name ?? `Contest ${idx + 1}`),
+        rating: Math.round(Number(c?.newRating ?? c?.rating ?? 0)),
+        change: Number(c?.ratingChange ?? 0),
+        rank: Number(c?.rank ?? 0),
+      }))
+      .filter((c) => c.rating > 0)
+      .slice(-20)
+
+    const currentRating =
+      state === "value" && id !== "github" && id !== "geeksforgeeks" && id !== "hackerrank"
+        ? id === "leetcode"
+          ? (Number(s.contestRating) > 0 ? Math.round(Number(s.contestRating)) : null)
+          : (Math.max(Number(s.currentRating ?? 0), Number(s.rating ?? 0)) > 0
+              ? Math.round(Math.max(Number(s.currentRating ?? 0), Number(s.rating ?? 0)))
+              : null)
+        : null
+
+    const peakRating =
+      state === "value" && id !== "github" && id !== "geeksforgeeks" && id !== "hackerrank"
+        ? (Math.max(Number(s.highestRating ?? 0), Number(s.maxRating ?? 0), currentRating ?? 0) > 0
+            ? Math.round(Math.max(Number(s.highestRating ?? 0), Number(s.maxRating ?? 0), currentRating ?? 0))
+            : null)
+        : null
+
+    const rawContests =
+      contestsAsc.length > 0
+        ? contestsAsc.length
+        : typeof s.contestsParticipated === "number"
+          ? s.contestsParticipated
+          : typeof s.attendedContestsCount === "number"
+            ? s.attendedContestsCount
+            : null
+
+    const rawSolved =
+      id === "github" || id === "hackerrank"
+        ? null
+        : typeof s.totalSolved === "number"
+          ? s.totalSolved
+          : typeof s.problemsSolved === "number"
+            ? s.problemsSolved
+            : null
+
+    platforms[id] = {
+      state,
+      problemsSolved: state === "value" ? rawSolved : null,
+      currentRating,
+      peakRating,
+      contestsAttended: state === "value" ? rawContests : null,
+      publicRepos: state === "value" && typeof s.publicRepos === "number" ? s.publicRepos : null,
+      contributions: state === "value" && typeof s.totalContributions === "number" ? s.totalContributions : null,
+      starsOrRank: state === "value" ? (s.stars ? String(s.stars) : s.rank ? String(s.rank) : null) : null,
+      codingScore: state === "value" && typeof (s.codingScore ?? s.totalScore ?? s.points) === "number"
+        ? Number(s.codingScore ?? s.totalScore ?? s.points)
+        : null,
+      badgesCount: state === "value" && Array.isArray(s.badges) ? s.badges.length : null,
+      lastSync: entry?.lastSync ? String(entry.lastSync) : null,
+      contestHistory,
+    }
+  }
+
+  const lcStats = lp?.leetcode?.stats
+  const hasDifficulty =
+    getPlatformDataState(lp?.leetcode) === "value" &&
+    (typeof lcStats?.easySolved === "number" ||
+      typeof lcStats?.mediumSolved === "number" ||
+      typeof lcStats?.hardSolved === "number")
 
   return {
-    id:             student._id?.toString(),
-    name:           student.name         || "Student",
-    college:        student.collegeName  || student.collegeCode || "College not provided",
-    collegeCode:    student.collegeCode  || "",
-    branch:         student.branch       || "",
-    degree:         student.degree       || "",
-    graduationYear: student.graduationYear || null,
-    location:       student.location     || "",
-    bio:            student.bio          || "",
-    skills:         Array.isArray(student.skills) ? student.skills : [],
-    isOpenToWork:   !!student.isOpenToWork,
-    joinedAt:       student.createdAt    || null,
-    links: {
-      github:    student.githubUrl    || null,
-      linkedin:  student.linkedinUrl  || null,
-      portfolio: student.portfolioUrl || null,
-      twitter:   student.twitterUrl   || null,
+    id: student._id?.toString(),
+    name: student.name || "Student",
+    membership,
+    // Strict privacy: NO email, phone, rollNumber/enrollment, resumeUrl, assessments, or private repos
+    skills: (Array.isArray(student.skills)
+      ? student.skills.filter((s: unknown): s is string => typeof s === "string" && s.trim().length > 0).slice(0, 30)
+      : []) as string[],
+    lifetime: {
+      totalReportedProblems: solved.totalReportedProblems,
+      estimatedOverlapLow: solved.estimatedOverlapLow,
+      estimatedOverlapHigh: solved.estimatedOverlapHigh,
+      trackCompletions: solved.trackCompletions,
+      solvedState: solved.solvedState,
+      methodologyNote: solved.methodologyNote,
+      githubContributions: solved.githubContributions,
+      githubState: solved.githubState,
+      difficulty: hasDifficulty
+        ? {
+            easy: Number(lcStats.easySolved ?? 0),
+            medium: Number(lcStats.mediumSolved ?? 0),
+            hard: Number(lcStats.hardSolved ?? 0),
+          }
+        : null,
     },
-    summary: {
-      problemsSolved:      sum(["totalSolved", "problemsSolved"]),
-      contests:            sum(["contestsParticipated", "attendedContestsCount"]),
-      highestRating:       max(["rating", "currentRating", "highestRating", "contestRating"]),
-      githubContributions: Number(github.totalContributions) || 0,
-      leetcode: {
-        easy:    Number(leetcode.easySolved)  || 0,
-        medium:  Number(leetcode.mediumSolved) || 0,
-        hard:    Number(leetcode.hardSolved)  || 0,
-        ranking: Number(leetcode.ranking)     || 0,
-        streak:  Number(leetcode.streak)      || 0,
-      },
-    },
+    windowStats,
     platforms,
+    topics,
   }
+}
+
+function buildEvidenceRecommendations(
+  me: ReturnType<typeof buildPublicComparisonProfile>,
+  peer: ReturnType<typeof buildPublicComparisonProfile>,
+): string[] {
+  const recs: string[] = []
+  const myWeak = me.topics.filter((t) => t.classification === "needs_improvement")
+  if (myWeak.length > 0) {
+    recs.push(
+      `Focus on ${myWeak.map((t) => t.topic).slice(0, 2).join(" and ")} — your Codeforces accuracy is below 60% across ${MIN_TOPIC_SAMPLE_SIZE}+ attempted problems.`,
+    )
+  }
+
+  const complementarySkills = peer.skills.filter(
+    (sk: string) => !me.skills.some((m: string) => m.toLowerCase() === sk.toLowerCase()),
+  )
+  if (complementarySkills.length > 0) {
+    recs.push(
+      `Consider exploring complementary skills listed by ${peer.name}: ${complementarySkills.slice(0, 4).join(", ")}.`,
+    )
+  }
+
+  if (
+    me.windowStats.currentStreak !== null &&
+    peer.windowStats.currentStreak !== null &&
+    peer.windowStats.currentStreak > me.windowStats.currentStreak
+  ) {
+    recs.push(
+      `Build consistency inside the selected window (${me.windowStats.currentStreak}d vs ${peer.windowStats.currentStreak}d current streak).`,
+    )
+  }
+
+  for (const pid of ["leetcode", "codechef", "codeforces"]) {
+    const mp = me.platforms[pid]
+    const pp = peer.platforms[pid]
+    if (mp?.state === "not_connected" && pp?.state === "value") {
+      recs.push(`Connect ${pid.charAt(0).toUpperCase() + pid.slice(1)} to compare native contest ratings on the same scale.`)
+      break
+    }
+  }
+
+  if (recs.length === 0) {
+    recs.push("Keep practicing consistently across linked platforms — more dated submissions unlock deeper topic recommendations.")
+  }
+  return recs.slice(0, 4)
 }
 
 export async function GET(request: Request) {
   try {
-    const { user: currentUser, response: _authRes } = await requireRole(["student"])
-    if (_authRes) return _authRes
+    const { user: currentUser, userId, response } = await requireRole(["student"])
+    if (response) return response
+    if (!isDatabaseAvailable()) {
+      return NextResponse.json({ results: [], error: "Database unavailable" }, { status: 503 })
+    }
 
     const { searchParams } = new URL(request.url)
-    const query     = (searchParams.get("q") || "").trim().toLowerCase()
+    const query = (searchParams.get("q") || "").trim().toLowerCase()
+    const scope = (searchParams.get("scope") || "all").toLowerCase()
     const studentId = searchParams.get("studentId") || ""
+    const rangeKey = searchParams.get("range") || "30d"
+    const rangeDays = RANGE_DAYS[rangeKey] ?? 30
 
-    if (query) {
-      if (query.length < 2) return NextResponse.json({ results: [] })
+    const db = await getDatabase()
+    const [memberships, colleges] = await Promise.all([
+      db.collection(ECOSYSTEM_COLLECTIONS.studentCollegeMemberships)
+        .find({ status: "verified" })
+        .toArray(),
+      db.collection(ECOSYSTEM_COLLECTIONS.colleges).find({}).toArray(),
+    ])
+    const membershipsMap = new Map<string, any>()
+    for (const m of memberships) membershipsMap.set(String(m.studentId), m)
+    const collegesMap = new Map<string, any>()
+    for (const c of colleges) collegesMap.set(String(c.collegeId), c)
+
+    // Search mode
+    if (!studentId) {
       const students = await UserModel.findAll({ role: "student" })
-      const results = students
-        .filter((student: any) => student._id?.toString() !== currentUser._id?.toString())
-        .filter((student: any) =>
-          [student.name, student.collegeName, student.collegeCode, student.branch, String(student.graduationYear || "")]
-            .some(value => String(value || "").toLowerCase().includes(query)))
-        .slice(0, 12)
-        .map((student: any) => ({
-          id:             student._id?.toString(),
-          name:           student.name         || "Student",
-          college:        student.collegeName  || student.collegeCode || "College not provided",
-          branch:         student.branch       || "",
-          graduationYear: student.graduationYear || null,
-        }))
-      return NextResponse.json({ results })
+      const meMembership = await resolveVerifiedMembership(currentUser, membershipsMap, collegesMap)
+
+      const candidates = await Promise.all(
+        students
+          .filter((s: any) => s._id?.toString() !== userId && isDiscoverable(s))
+          .map(async (s: any) => {
+            const mem = await resolveVerifiedMembership(s, membershipsMap, collegesMap)
+            return { student: s, mem }
+          }),
+      )
+
+      const filtered = candidates.filter(({ student, mem }) => {
+        if (scope === "same_college") {
+          if (!meMembership.verified || !mem.verified || meMembership.collegeId !== mem.collegeId) return false
+        } else if (scope === "same_department") {
+          if (!meMembership.department || !mem.department) return false
+          if (meMembership.department.toLowerCase() !== mem.department.toLowerCase()) return false
+        } else if (scope === "same_batch") {
+          if (!meMembership.graduationYear || !mem.graduationYear) return false
+          if (meMembership.graduationYear !== mem.graduationYear) return false
+        } else if (scope === "cross_college") {
+          if (meMembership.verified && mem.verified && meMembership.collegeId === mem.collegeId) return false
+        }
+
+        if (query.length >= 2) {
+          const hay = [
+            student.name,
+            mem.collegeName,
+            mem.department,
+            mem.degree,
+            String(mem.graduationYear ?? ""),
+          ]
+            .join(" ")
+            .toLowerCase()
+          if (!hay.includes(query)) return false
+        }
+        return true
+      })
+
+      return NextResponse.json({
+        results: filtered.slice(0, 24).map(({ student, mem }) => ({
+          id: student._id?.toString(),
+          name: student.name || "Student",
+          college: mem.collegeName || "Unverified college",
+          verifiedCollege: mem.verified,
+          branch: mem.department,
+          graduationYear: mem.graduationYear,
+        })),
+        meVerifiedCollege: meMembership.verified,
+      })
     }
 
-    if (!/^[a-f0-9]{24}$/i.test(studentId)) {
-      return NextResponse.json({ error: "A valid student selection is required" }, { status: 400 })
+    // Comparison mode
+    if (!ObjectId.isValid(studentId)) {
+      return NextResponse.json({ error: "A valid student ID is required." }, { status: 400 })
     }
 
-    const [me, peer] = await Promise.all([
-      UserModel.findById(currentUser._id as string),
+    const [meDoc, peerDoc] = await Promise.all([
+      UserModel.findById(userId),
       UserModel.findById(studentId),
     ])
 
-    if (!me || me.role !== "student" || !peer || peer.role !== "student") {
-      return NextResponse.json({ error: "Student profile not found" }, { status: 404 })
+    if (!meDoc || meDoc.role !== "student" || !peerDoc || peerDoc.role !== "student") {
+      return NextResponse.json({ error: "Student profile not found." }, { status: 404 })
     }
 
-    const [meAssessments, peerAssessments] = await Promise.all([
-      buildAssessmentSummary(me._id!.toString()),
-      buildAssessmentSummary(peer._id!.toString()),
+    if (peerDoc._id?.toString() !== userId && !isDiscoverable(peerDoc)) {
+      return NextResponse.json(
+        { error: "This student has restricted comparison visibility." },
+        { status: 403 },
+      )
+    }
+
+    const [meMem, peerMem] = await Promise.all([
+      resolveVerifiedMembership(meDoc, membershipsMap, collegesMap),
+      resolveVerifiedMembership(peerDoc, membershipsMap, collegesMap),
     ])
 
+    const me = buildPublicComparisonProfile(meDoc, meMem, rangeDays)
+    const peer = buildPublicComparisonProfile(peerDoc, peerMem, rangeDays)
+
+    const sharedSkills = me.skills.filter((s: string) =>
+      peer.skills.some((p: string) => p.toLowerCase() === s.toLowerCase()),
+    )
+    const onlyMySkills = me.skills.filter(
+      (s: string) => !peer.skills.some((p: string) => p.toLowerCase() === s.toLowerCase()),
+    )
+    const onlyPeerSkills = peer.skills.filter(
+      (s: string) => !me.skills.some((m: string) => m.toLowerCase() === s.toLowerCase()),
+    )
+
     return NextResponse.json({
-      me:   { ...buildProfile(me),   assessments: meAssessments   },
-      peer: { ...buildProfile(peer), assessments: peerAssessments },
+      range: rangeKey,
+      rangeDays,
+      minTopicSampleSize: MIN_TOPIC_SAMPLE_SIZE,
+      me,
+      peer,
+      skillsComparison: { sharedSkills, onlyMySkills, onlyPeerSkills },
+      recommendations: buildEvidenceRecommendations(me, peer),
     })
   } catch (error) {
-    console.error("Student comparison error:", error)
-    return NextResponse.json({ error: "Unable to load student comparison" }, { status: 500 })
+    console.error("GET /api/student/compare error:", error)
+    return NextResponse.json({ error: "Unable to load student comparison." }, { status: 500 })
   }
 }

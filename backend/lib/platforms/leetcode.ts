@@ -10,6 +10,14 @@ export interface LeetCodeStats {
   contestRating?: number
   contestGlobalRanking?: number
   attendedContestsCount?: number
+  contests?: {
+    contestName: string
+    rank: number
+    oldRating: number
+    newRating: number
+    ratingChange: number
+    ratingUpdateTimeSeconds?: number
+  }[]
   totalSubmissions?: number
   acceptedSubmissions?: number
   acceptanceRate?: number
@@ -36,6 +44,15 @@ export async function fetchLeetCodeStats(username: string): Promise<LeetCodeStat
           rating
           globalRanking
           attendedContestsCount
+        }
+        userContestRankingHistory(username: $username) {
+          attended
+          rating
+          ranking
+          contest {
+            title
+            startTime
+          }
         }
         matchedUser(username: $username) {
           username
@@ -110,6 +127,33 @@ export async function fetchLeetCodeStats(username: string): Promise<LeetCodeStat
     const contestGlobalRanking = typeof contest?.globalRanking === "number" && contest.globalRanking > 0 ? contest.globalRanking : undefined
     const attendedContestsCount = typeof contest?.attendedContestsCount === "number" ? contest.attendedContestsCount : undefined
 
+    // Build real chronological contest rating history from attended contests
+    const rawContestHistory: any[] = Array.isArray(data.data?.userContestRankingHistory)
+      ? data.data.userContestRankingHistory
+      : []
+    const attended = rawContestHistory
+      .filter((h) => h?.attended && typeof h.rating === "number" && h.rating > 0)
+      .sort((a, b) => Number(a?.contest?.startTime ?? 0) - Number(b?.contest?.startTime ?? 0))
+
+    let prevRating = 1500
+    const contests: LeetCodeStats["contests"] = attended
+      .map((h) => {
+        const newRating = Math.round(Number(h.rating))
+        const oldRating = prevRating
+        prevRating = newRating
+        return {
+          contestName: String(h?.contest?.title ?? "LeetCode Contest"),
+          rank: Number(h?.ranking ?? 0),
+          oldRating,
+          newRating,
+          ratingChange: newRating - oldRating,
+          ...(Number(h?.contest?.startTime ?? 0) > 0
+            ? { ratingUpdateTimeSeconds: Number(h.contest.startTime) }
+            : {}),
+        }
+      })
+      .slice(-20)
+
     return {
       username: cleanUsername,
       totalSolved: easySolved + mediumSolved + hardSolved,
@@ -122,6 +166,7 @@ export async function fetchLeetCodeStats(username: string): Promise<LeetCodeStat
       ...(contestRating !== undefined ? { contestRating } : {}),
       ...(contestGlobalRanking !== undefined ? { contestGlobalRanking } : {}),
       ...(attendedContestsCount !== undefined ? { attendedContestsCount } : {}),
+      ...(contests.length > 0 ? { contests } : {}),
       ...(totalSubmissions > 0 ? { totalSubmissions, acceptedSubmissions, acceptanceRate } : {}),
       // submissionCalendar: JSON string like '{"1735689600":3,"1735776000":1,...}'
       // Keys are unix timestamps (day start), values are submission counts

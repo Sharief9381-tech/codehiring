@@ -7,8 +7,42 @@ export interface CodeChefStats {
   countryRank: number
   problemsSolved: number
   contestsParticipated?: number
+  contests?: {
+    contestName: string
+    rank: number
+    oldRating: number
+    newRating: number
+    ratingChange: number
+    ratingUpdateTimeSeconds?: number
+  }[]
   // Daily heatmap: { "YYYY-MM-DD": count }
   heatMap?: Record<string, number>
+}
+
+function parseCodeChefRatingArray(raw: any[]): NonNullable<CodeChefStats["contests"]> {
+  const valid = raw.filter((c) => c && (Number(c.rating) > 0 || Number(c.newRating) > 0))
+  valid.sort((a, b) => {
+    const ta = new Date(String(a.end_date ?? a.date ?? "")).getTime() || 0
+    const tb = new Date(String(b.end_date ?? b.date ?? "")).getTime() || 0
+    return ta - tb
+  })
+  let prev = 0
+  return valid
+    .map((c) => {
+      const newRating = Math.round(Number(c.rating ?? c.newRating ?? 0))
+      const oldRating = prev > 0 ? prev : newRating
+      prev = newRating
+      const ts = new Date(String(c.end_date ?? c.date ?? "")).getTime()
+      return {
+        contestName: String(c.name ?? c.contestName ?? c.code ?? "CodeChef Contest"),
+        rank: Number(c.rank ?? 0),
+        oldRating,
+        newRating,
+        ratingChange: oldRating > 0 && newRating !== oldRating ? newRating - oldRating : 0,
+        ...(!Number.isNaN(ts) && ts > 0 ? { ratingUpdateTimeSeconds: Math.floor(ts / 1000) } : {}),
+      }
+    })
+    .slice(-20)
 }
 
 export async function fetchCodeChefStats(username: string): Promise<CodeChefStats | null> {
@@ -66,6 +100,9 @@ export async function fetchCodeChefStats(username: string): Promise<CodeChefStat
             heatMap = data.heatMap as Record<string, number>
           }
 
+          const apiContests = Array.isArray(data.ratingData)
+            ? parseCodeChefRatingArray(data.ratingData)
+            : []
           const contestsParticipated = Array.isArray(data.ratingData)
             ? data.ratingData.length
             : typeof data.contestsParticipated === "number"
@@ -81,6 +118,7 @@ export async function fetchCodeChefStats(username: string): Promise<CodeChefStat
             countryRank,
             problemsSolved,
             ...(contestsParticipated !== undefined ? { contestsParticipated } : {}),
+            ...(apiContests.length > 0 ? { contests: apiContests } : {}),
             ...(heatMap ? { heatMap } : {}),
           }
         }
@@ -134,11 +172,15 @@ export async function fetchCodeChefStats(username: string): Promise<CodeChefStat
           const parsedCountry = countryMatch ? parseInt(countryMatch[1], 10) : 0
 
           let parsedContests: number | undefined
+          let scrapedContests: NonNullable<CodeChefStats["contests"]> = []
           const allRatingMatch = html.match(/all_rating\s*=\s*(\[[\s\S]*?\])\s*;/)
           if (allRatingMatch) {
             try {
               const parsed = JSON.parse(allRatingMatch[1])
-              if (Array.isArray(parsed)) parsedContests = parsed.length
+              if (Array.isArray(parsed)) {
+                parsedContests = parsed.length
+                scrapedContests = parseCodeChefRatingArray(parsed)
+              }
             } catch {
               // Ignore malformed embedded JSON
             }
@@ -163,6 +205,11 @@ export async function fetchCodeChefStats(username: string): Promise<CodeChefStat
                 : parsedContests !== undefined
                   ? { contestsParticipated: parsedContests }
                   : {}),
+              ...(apiResult.contests && apiResult.contests.length > 0
+                ? { contests: apiResult.contests }
+                : scrapedContests.length > 0
+                  ? { contests: scrapedContests }
+                  : {}),
             }
           }
 
@@ -176,6 +223,7 @@ export async function fetchCodeChefStats(username: string): Promise<CodeChefStat
               countryRank: parsedCountry,
               problemsSolved: parsedSolved,
               ...(parsedContests !== undefined ? { contestsParticipated: parsedContests } : {}),
+              ...(scrapedContests.length > 0 ? { contests: scrapedContests } : {}),
             }
           }
         }

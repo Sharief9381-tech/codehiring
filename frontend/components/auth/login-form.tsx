@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { Loader2, Eye, EyeOff } from "lucide-react"
 
 const inputStyle: React.CSSProperties = {
@@ -28,65 +28,108 @@ const labelStyle: React.CSSProperties = {
   marginBottom: 6,
 }
 
-export function LoginForm() {
-  const router = useRouter()
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError]         = useState("")
-  const [showPassword, setShowPassword] = useState(false)
-  const [focused, setFocused]     = useState<string | null>(null)
-  const [formData, setFormData]   = useState({ email: "", password: "" })
+function getSafeRedirect(raw: string | null, fallback: string): string {
+  if (!raw) return fallback
+  // Allow only same-origin relative paths (blocks open redirects like //evil.com)
+  if (!raw.startsWith("/") || raw.startsWith("//")) return fallback
+  return raw
+}
 
-  const handleSubmit = async (e: React.FormEvent) => {
+export function LoginForm() {
+  const searchParams = useSearchParams()
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
+  const [focused, setFocused] = useState<string | null>(null)
+  const [formData, setFormData] = useState({ email: "", password: "" })
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (isLoading) return
+
+    // Read directly from form DOM too so browser autofill works on the very first click/Enter
+    const fd = new FormData(e.currentTarget)
+    const email = String(fd.get("email") ?? formData.email).trim()
+    const password = String(fd.get("password") ?? formData.password)
+
+    if (!email || !password) {
+      setError("Please enter both your email and password.")
+      return
+    }
+
     setIsLoading(true)
     setError("")
+    let redirecting = false
+
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST",
+        credentials: "include",
+        cache: "no-store",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ email, password }),
       })
       const ct = response.headers.get("content-type") ?? ""
-      if (!ct.includes("application/json")) throw new Error("Server error. Please try again.")
+      if (!ct.includes("application/json")) {
+        throw new Error("Server error. Please try again.")
+      }
       const data = await response.json()
-      if (!response.ok) throw new Error(data.error || "Login failed")
-      router.push(data.redirectTo ?? `/${data.user.role}/dashboard`)
+      if (!response.ok) {
+        throw new Error(data.error || "Login failed")
+      }
+
+      const fallback = data.redirectTo ?? `/${data.user?.role ?? "student"}/dashboard`
+      const target = getSafeRedirect(searchParams?.get("redirect"), fallback)
+
+      // Full navigation ensures fresh httpOnly session cookies are immediately sent to middleware & SSR
+      redirecting = true
+      window.location.assign(target)
     } catch (err) {
       setError(err instanceof Error ? err.message : "An error occurred")
     } finally {
-      setIsLoading(false)
+      if (!redirecting) setIsLoading(false)
     }
   }
 
-  const focusStyle = (field: string): React.CSSProperties => focused === field
-    ? { ...inputStyle, borderColor: "rgba(139,92,246,0.6)", boxShadow: "0 0 0 1px rgba(139,92,246,0.4)" }
-    : inputStyle
+  const focusStyle = (field: string): React.CSSProperties =>
+    focused === field
+      ? { ...inputStyle, borderColor: "rgba(139,92,246,0.6)", boxShadow: "0 0 0 1px rgba(139,92,246,0.4)" }
+      : inputStyle
 
   return (
     <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {error && (
-        <div style={{
-          padding: "10px 14px", fontSize: 13,
-          color: "#f87171",
-          background: "rgba(239,68,68,0.10)",
-          borderRadius: 12,
-          border: "1px solid rgba(239,68,68,0.20)",
-        }}>{error}</div>
+        <div
+          role="alert"
+          style={{
+            padding: "10px 14px",
+            fontSize: 13,
+            color: "#f87171",
+            background: "rgba(239,68,68,0.10)",
+            borderRadius: 12,
+            border: "1px solid rgba(239,68,68,0.20)",
+          }}
+        >
+          {error}
+        </div>
       )}
 
       {/* Email */}
       <div>
         <label htmlFor="email" style={labelStyle}>Email</label>
         <input
-          id="email" type="email" placeholder="you@example.com"
+          id="email"
+          name="email"
+          type="email"
+          placeholder="you@example.com"
           value={formData.email}
-          onChange={e => setFormData({ ...formData, email: e.target.value })}
+          onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
           onFocus={() => setFocused("email")}
           onBlur={() => setFocused(null)}
-          required autoComplete="email"
+          required
+          autoComplete="email"
           style={{
             ...focusStyle("email"),
-            // placeholder via ::placeholder in global css - force color inline for webkit
             WebkitTextFillColor: "#ffffff",
           }}
         />
@@ -96,59 +139,88 @@ export function LoginForm() {
       <div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
           <label htmlFor="password" style={{ ...labelStyle, marginBottom: 0 }}>Password</label>
-          <a href="/forgot-password" style={{ fontSize: 12, color: "#a78bfa", textDecoration: "none" }}
-            onMouseEnter={e => (e.currentTarget.style.color = "#c4b5fd")}
-            onMouseLeave={e => (e.currentTarget.style.color = "#a78bfa")}>
+          <a
+            href="/forgot-password"
+            style={{ fontSize: 12, color: "#a78bfa", textDecoration: "none" }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = "#c4b5fd")}
+            onMouseLeave={(e) => (e.currentTarget.style.color = "#a78bfa")}
+          >
             Forgot password?
           </a>
         </div>
         <div style={{ position: "relative" }}>
           <input
             id="password"
+            name="password"
             type={showPassword ? "text" : "password"}
             placeholder="Enter your password"
             value={formData.password}
-            onChange={e => setFormData({ ...formData, password: e.target.value })}
+            onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
             onFocus={() => setFocused("password")}
             onBlur={() => setFocused(null)}
-            required autoComplete="current-password"
+            required
+            autoComplete="current-password"
             style={{
               ...focusStyle("password"),
               paddingRight: 42,
               WebkitTextFillColor: "#ffffff",
             }}
           />
-          <button type="button" onClick={() => setShowPassword(!showPassword)}
+          <button
+            type="button"
+            onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? "Hide password" : "Show password"}
             style={{
-              position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)",
-              background: "none", border: "none", cursor: "pointer",
-              color: "rgba(255,255,255,0.35)", padding: 0, display: "flex",
+              position: "absolute",
+              right: 12,
+              top: "50%",
+              transform: "translateY(-50%)",
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              color: "rgba(255,255,255,0.35)",
+              padding: 0,
+              display: "flex",
             }}
-            onMouseEnter={e => (e.currentTarget.style.color = "#ffffff")}
-            onMouseLeave={e => (e.currentTarget.style.color = "rgba(255,255,255,0.35)")}>
-            {showPassword
-              ? <EyeOff style={{ width: 16, height: 16 }} />
-              : <Eye style={{ width: 16, height: 16 }} />}
+            onMouseEnter={(e) => (e.currentTarget.style.color = "#ffffff")}
+            onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.35)")}
+          >
+            {showPassword ? <EyeOff style={{ width: 16, height: 16 }} /> : <Eye style={{ width: 16, height: 16 }} />}
           </button>
         </div>
       </div>
 
       {/* Submit */}
-      <button type="submit" disabled={isLoading}
+      <button
+        type="submit"
+        disabled={isLoading}
         style={{
-          width: "100%", height: 44, borderRadius: 12,
-          fontWeight: 600, fontSize: 15, color: "#ffffff",
+          width: "100%",
+          height: 44,
+          borderRadius: 12,
+          fontWeight: 600,
+          fontSize: 15,
+          color: "#ffffff",
           background: "linear-gradient(135deg,#7c3aed,#6366f1)",
-          border: "none", cursor: isLoading ? "not-allowed" : "pointer",
+          border: "none",
+          cursor: isLoading ? "not-allowed" : "pointer",
           opacity: isLoading ? 0.6 : 1,
-          display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
           transition: "opacity 0.2s",
           marginTop: 4,
-        }}>
-        {isLoading
-          ? <><Loader2 style={{ width: 16, height: 16, animation: "spin 1s linear infinite" }} />Signing in…</>
-          : "Sign In"}
+        }}
+      >
+        {isLoading ? (
+          <>
+            <Loader2 style={{ width: 16, height: 16, animation: "spin 1s linear infinite" }} />
+            Signing in…
+          </>
+        ) : (
+          "Sign In"
+        )}
       </button>
 
       <style>{`
