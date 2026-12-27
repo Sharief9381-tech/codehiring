@@ -10,6 +10,13 @@ import {
   DialogTitle,
 } from "@/frontend/components/ui/dialog"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/frontend/components/ui/select"
+import {
   FileText,
   Download,
   Printer,
@@ -40,20 +47,26 @@ export function RecruiterReportsClient({ companyName }: { companyName: string })
   const [dashboard, setDashboard] = useState<any>(null)
   const [interviews, setInterviews] = useState<any[]>([])
   const [drives, setDrives] = useState<any[]>([])
+  const [pipelineItems, setPipelineItems] = useState<any[]>([])
+  const [dateRange, setDateRange] = useState("all")
+  const [jobFilter, setJobFilter] = useState("all")
+  const [institutionFilter, setInstitutionFilter] = useState("all")
   const [loading, setLoading] = useState(true)
   const [previewId, setPreviewId] = useState<ReportId | null>(null)
 
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const [dRes, iRes, drRes] = await Promise.all([
+      const [dRes, iRes, drRes, pRes] = await Promise.all([
         fetch("/api/recruiter/dashboard", { cache: "no-store" }),
         fetch("/api/recruiter/interviews", { cache: "no-store" }),
         fetch("/api/drives", { cache: "no-store" }),
+        fetch("/api/recruiter/pipeline", { cache: "no-store" }).catch(() => null),
       ])
       if (dRes.ok) setDashboard(await dRes.json())
       if (iRes.ok) setInterviews((await iRes.json()).interviews ?? [])
       if (drRes.ok) setDrives((await drRes.json()).drives ?? [])
+      if (pRes && pRes.ok) setPipelineItems((await pRes.json()).items ?? [])
     } finally {
       setLoading(false)
     }
@@ -67,8 +80,34 @@ export function RecruiterReportsClient({ companyName }: { companyName: string })
   const activeInterviews = interviews
   const activeCompany = companyName || "Your Company"
 
+  const cutoff =
+    dateRange === "all" ? null : new Date(Date.now() - Number(dateRange) * 86400000)
+  const inRange = (val: string | undefined) => {
+    if (!cutoff) return true
+    if (!val) return false
+    const d = new Date(val)
+    return !Number.isNaN(d.getTime()) && d >= cutoff
+  }
+
+  const availableJobs = (activeDash?.jobStats ?? []).map((j: any) => ({ id: j._id, title: j.title }))
+  const availableInstitutions = Array.from(
+    new Set(pipelineItems.map((p: any) => String(p.college || "").trim()).filter(Boolean)),
+  ).sort((a, b) => a.localeCompare(b))
+
   const buildPayload = (id: ReportId): { filename: string; headers: string[]; rows: unknown[][] } => {
     const stamp = new Date().toISOString().slice(0, 10)
+    const filteredJobs = (activeDash?.jobStats ?? []).filter(
+      (j: any) => jobFilter === "all" || j._id === jobFilter || j.title === jobFilter,
+    )
+    const filteredPipeline = pipelineItems.filter((p: any) => {
+      if (jobFilter !== "all" && p.jobId !== jobFilter && p.jobTitle !== jobFilter) return false
+      if (institutionFilter !== "all" && String(p.college || "").trim() !== institutionFilter) return false
+      return inRange(p.appliedAt)
+    })
+    const filteredInterviews = activeInterviews.filter((iv: any) => {
+      if (jobFilter !== "all" && iv.jobTitle !== jobFilter) return false
+      return inRange(iv.scheduledAt)
+    })
     switch (id) {
       case "executive":
         return {
@@ -76,6 +115,9 @@ export function RecruiterReportsClient({ companyName }: { companyName: string })
           headers: ["Metric", "Value", "Notes"],
           rows: [
             ["Company", activeCompany, "Live workspace"],
+            ["Date Range", dateRange === "all" ? "All time" : `Last ${dateRange} days`, ""],
+            ["Job Filter", jobFilter === "all" ? "All Jobs" : jobFilter, ""],
+            ["Institution Filter", institutionFilter === "all" ? "All Institutions" : institutionFilter, ""],
             ["Active Job Postings", activeDash?.activeJobs ?? 0, "Currently published"],
             ["Total Applications", activeDash?.totalApplications ?? 0, "Across all postings"],
             ["Awaiting Review", activeDash?.requiresReview ?? 0, "In screening"],
@@ -89,21 +131,23 @@ export function RecruiterReportsClient({ companyName }: { companyName: string })
         return {
           filename: `job_posting_performance_${stamp}.csv`,
           headers: ["Job Title", "Type", "Location", "Applications", "Deadline", "Status"],
-          rows: (activeDash?.jobStats ?? []).map((j: any) => [
+          rows: filteredJobs.map((j: any) => [
             j.title, j.type, j.location || "Remote", j.applications ?? 0, j.deadline || "Open", j.status,
           ]),
         }
       case "pipeline":
         return {
           filename: `applicant_pipeline_${stamp}.csv`,
-          headers: ["Pipeline Stage", "Candidate Count"],
-          rows: (activeDash?.pipeline ?? []).map((p: any) => [p.stage, p.count]),
+          headers: ["Candidate", "Job Role", "Institution", "Department", "Stage", "Applied At"],
+          rows: filteredPipeline.length > 0
+            ? filteredPipeline.map((p: any) => [p.candidateName, p.jobTitle, p.college, p.branch, p.stage, p.appliedAt])
+            : (activeDash?.pipeline ?? []).map((p: any) => [p.stage, "", "", "", p.count, ""]),
         }
       case "interviews":
         return {
           filename: `interview_performance_${stamp}.csv`,
           headers: ["Candidate", "Job Role", "Mode", "Interviewer", "Scheduled At", "Status", "Feedback"],
-          rows: activeInterviews.map((iv: any) => [
+          rows: filteredInterviews.map((iv: any) => [
             iv.candidateName, iv.jobTitle, iv.mode, iv.interviewer, iv.scheduledAt, iv.status, iv.feedback || "Pending",
           ]),
         }
@@ -145,6 +189,48 @@ export function RecruiterReportsClient({ companyName }: { companyName: string })
           </Button>
         }
       />
+
+      {/* Filter toolbar: Date Range, Job, Institution */}
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Date Range</span>
+          <Select value={dateRange} onValueChange={setDateRange}>
+            <SelectTrigger className="h-8 w-[140px] text-xs bg-background"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="30">Last 30 days</SelectItem>
+              <SelectItem value="90">Last 90 days</SelectItem>
+              <SelectItem value="180">Last 6 months</SelectItem>
+              <SelectItem value="all">All time</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Job Posting</span>
+          <Select value={jobFilter} onValueChange={setJobFilter}>
+            <SelectTrigger className="h-8 w-[190px] text-xs bg-background"><SelectValue placeholder="All Jobs" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Jobs</SelectItem>
+              {availableJobs.map((j: any) => (
+                <SelectItem key={j.id} value={j.title} className="text-xs">{j.title}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Institution</span>
+          <Select value={institutionFilter} onValueChange={setInstitutionFilter}>
+            <SelectTrigger className="h-8 w-[190px] text-xs bg-background"><SelectValue placeholder="All Institutions" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Institutions</SelectItem>
+              {availableInstitutions.map((inst) => (
+                <SelectItem key={inst} value={inst} className="text-xs">{inst}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {REPORTS.map((r) => {

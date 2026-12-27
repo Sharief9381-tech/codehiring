@@ -27,6 +27,8 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url)
     const rangeKey = searchParams.get("range") || "all"
+    const jobFilter = searchParams.get("jobId") || "all"
+    const institutionFilter = searchParams.get("institution") || "all"
     const days = RANGE_DAYS[rangeKey] ?? 3650
     const cutoff = rangeKey === "all" ? null : new Date(Date.now() - days * 86400000)
 
@@ -36,13 +38,28 @@ export async function GET(request: Request) {
       ShortlistModel.findByRecruiter(recruiterId),
     ])
 
-    const jobs = cutoff
-      ? allJobs.filter((j) => new Date(j.createdAt) >= cutoff)
-      : allJobs
+    const availableJobs = allJobs.map((j) => ({ id: j._id?.toString() ?? "", title: j.title }))
+    const availableInstitutions = Array.from(
+      new Set(
+        shortlists
+          .flatMap((s) => s.candidates ?? [])
+          .map((c) => String(c.college || "").trim())
+          .filter(Boolean),
+      ),
+    ).sort((a, b) => a.localeCompare(b))
+
+    const jobs = allJobs
+      .filter((j) => (!cutoff ? true : new Date(j.createdAt) >= cutoff))
+      .filter((j) => (jobFilter === "all" ? true : j._id?.toString() === jobFilter))
 
     const allCandidates = shortlists
       .flatMap((s) => s.candidates ?? [])
       .filter((c) => (!cutoff ? true : new Date(c.addedAt) >= cutoff))
+      .filter((c) =>
+        institutionFilter === "all"
+          ? true
+          : String(c.college || "").trim() === institutionFilter,
+      )
 
     const totalApplications = jobs.reduce((sum, j) => sum + (Number(j.applications) || 0), 0)
     const totalShortlisted = allCandidates.length
@@ -118,6 +135,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       empty: isEmpty,
       range: rangeKey,
+      filters: { availableJobs, availableInstitutions },
       summary: {
         conversionRate,
         appToInterviewRate,

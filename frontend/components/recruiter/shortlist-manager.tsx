@@ -1,21 +1,38 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
+import { useState, useEffect, useCallback, useMemo } from "react"
+import Link from "next/link"
 import { Button } from "@/frontend/components/ui/button"
-import { Badge } from "@/frontend/components/ui/badge"
 import { Input } from "@/frontend/components/ui/input"
 import { Label } from "@/frontend/components/ui/label"
 import { Textarea } from "@/frontend/components/ui/textarea"
-import { Avatar, AvatarFallback } from "@/frontend/components/ui/avatar"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select"
 import {
-  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/frontend/components/ui/select"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/frontend/components/ui/table"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
 } from "@/frontend/components/ui/dialog"
-import {
-  Plus, Users, Calendar, Mail, Trash2, ArrowRight, Loader2, MoreHorizontal,
-} from "lucide-react"
+import { Plus, Users, Trash2, Search, Download, RefreshCw, Loader2 } from "lucide-react"
 import { toast } from "sonner"
+import { RecruiterPageHeader } from "@/frontend/components/recruiter/recruiter-page-header"
+import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
+import { downloadRecruiterCsv, formatRecruiterDate } from "@/shared/recruiter-utils"
 
 interface ShortlistCandidate {
   studentId: string
@@ -23,13 +40,11 @@ interface ShortlistCandidate {
   college: string
   branch?: string
   year?: number
-  matchScore?: number
   stage: string
-  scheduledDate?: string
   addedAt: string
 }
 
-interface Shortlist {
+interface TalentPool {
   _id: string
   name: string
   description?: string
@@ -40,62 +55,54 @@ interface Shortlist {
 
 const STAGES = ["Screening", "Technical Interview", "HR Interview", "Offer Sent", "Accepted", "Rejected"]
 
-function StageColor(stage: string) {
-  const map: Record<string, string> = {
-    Screening: "bg-blue-500/10 text-blue-500",
-    "Technical Interview": "bg-purple-500/10 text-purple-500",
-    "HR Interview": "bg-yellow-500/10 text-yellow-500",
-    "Offer Sent": "bg-green-500/10 text-green-500",
-    Accepted: "bg-primary/10 text-primary",
-    Rejected: "bg-red-500/10 text-red-500",
-  }
-  return map[stage] ?? "bg-secondary text-muted-foreground"
-}
-
-function StatusBadge({ status }: { status: string }) {
-  if (status === "active") return <Badge className="bg-green-500/10 text-green-500">Active</Badge>
-  if (status === "reviewing") return <Badge className="bg-yellow-500/10 text-yellow-500">Reviewing</Badge>
-  return <Badge variant="secondary">Closed</Badge>
-}
-
 export function ShortlistManager() {
-  const [shortlists, setShortlists] = useState<Shortlist[]>([])
-  const [selected, setSelected] = useState<Shortlist | null>(null)
+  const [pools, setPools] = useState<TalentPool[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [createOpen, setCreateOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState("")
   const [newDesc, setNewDesc] = useState("")
+  const [candidateSearch, setCandidateSearch] = useState("")
 
-  const fetchShortlists = async () => {
+  const fetchPools = useCallback(async () => {
+    setLoading(true)
     try {
-      const res = await fetch("/api/recruiter/shortlists")
+      const res = await fetch("/api/recruiter/shortlists", { cache: "no-store" })
       const data = await res.json()
-      const lists: Shortlist[] = data.shortlists ?? []
-      setShortlists(lists)
-      if (lists.length > 0 && !selected) {
-        setSelected(lists[0])
-      } else if (selected) {
-        // Refresh selected
-        const updated = lists.find((l) => l._id === selected._id)
-        if (updated) setSelected(updated)
+      const lists: TalentPool[] = Array.isArray(data.shortlists) ? data.shortlists : []
+      setPools(lists)
+      if (lists.length > 0 && (!selectedId || !lists.some((l) => l._id === selectedId))) {
+        setSelectedId(lists[0]._id)
       }
     } catch {
-      toast.error("Failed to load shortlists")
+      toast.error("Failed to load talent pools")
     } finally {
       setLoading(false)
     }
-  }
+  }, [selectedId])
 
   useEffect(() => {
-    fetchShortlists()
-  }, [])
+    void fetchPools()
+  }, [fetchPools])
 
-  const handleCreate = async () => {
-    if (!newName.trim()) {
-      toast.error("Name is required")
-      return
-    }
+  const selected = pools.find((p) => p._id === selectedId) ?? null
+
+  const filteredCandidates = useMemo(() => {
+    if (!selected) return []
+    const q = candidateSearch.trim().toLowerCase()
+    return (selected.candidates ?? []).filter((c) => {
+      if (!q) return true
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.college.toLowerCase().includes(q) ||
+        String(c.branch || "").toLowerCase().includes(q)
+      )
+    })
+  }, [selected, candidateSearch])
+
+  const handleCreatePool = async () => {
+    if (!newName.trim()) return toast.error("Pool name is required.")
     setCreating(true)
     try {
       const res = await fetch("/api/recruiter/shortlists", {
@@ -103,295 +110,254 @@ export function ShortlistManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: newName.trim(), description: newDesc.trim() }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
-      toast.success("Shortlist created")
-      setCreateOpen(false)
+      if (!res.ok) throw new Error("Failed")
+      toast.success("Talent pool created.")
       setNewName("")
       setNewDesc("")
-      await fetchShortlists()
-      setSelected(data.shortlist)
-    } catch (e: any) {
-      toast.error(e.message ?? "Failed to create shortlist")
+      setCreateOpen(false)
+      void fetchPools()
+    } catch {
+      toast.error("Could not create talent pool.")
     } finally {
       setCreating(false)
     }
   }
 
-  const handleDeleteShortlist = async (id: string) => {
-    if (!confirm("Delete this shortlist?")) return
+  const handleStageChange = async (studentId: string, stage: string) => {
+    if (!selected) return
     try {
-      const res = await fetch(`/api/recruiter/shortlists/${id}`, { method: "DELETE" })
-      const data = await res.json()
-      if (!res.ok) {
-        toast.error(data.error ?? "Failed to delete shortlist")
-        return
-      }
-      toast.success("Shortlist deleted")
-      const updated = shortlists.filter((s) => s._id !== id)
-      setShortlists(updated)
-      setSelected(updated[0] ?? null)
-    } catch {
-      toast.error("Failed to delete shortlist")
-    }
-  }
-
-  const handleStageChange = async (shortlistId: string, studentId: string, stage: string) => {
-    try {
-      await fetch(`/api/recruiter/shortlists/${shortlistId}/candidates`, {
+      const res = await fetch(`/api/recruiter/shortlists/${selected._id}/candidates`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ studentId, stage }),
       })
-      await fetchShortlists()
+      if (!res.ok) throw new Error("Failed")
+      setPools((prev) =>
+        prev.map((p) =>
+          p._id === selected._id
+            ? { ...p, candidates: p.candidates.map((c) => (c.studentId === studentId ? { ...c, stage } : c)) }
+            : p,
+        ),
+      )
+      toast.success(`Stage updated to ${stage}.`)
     } catch {
-      toast.error("Failed to update stage")
+      toast.error("Could not update candidate stage.")
     }
   }
 
-  const handleRemoveCandidate = async (shortlistId: string, studentId: string) => {
-    if (!confirm("Remove this candidate from the shortlist?")) return
+  const handleRemoveCandidate = async (studentId: string) => {
+    if (!selected) return
     try {
-      await fetch(`/api/recruiter/shortlists/${shortlistId}/candidates`, {
+      const res = await fetch(`/api/recruiter/shortlists/${selected._id}/candidates?studentId=${encodeURIComponent(studentId)}`, {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId }),
       })
-      toast.success("Candidate removed")
-      await fetchShortlists()
+      if (!res.ok) throw new Error("Failed")
+      setPools((prev) =>
+        prev.map((p) =>
+          p._id === selected._id
+            ? { ...p, candidates: p.candidates.filter((c) => c.studentId !== studentId) }
+            : p,
+        ),
+      )
+      toast.success("Candidate removed from pool.")
     } catch {
-      toast.error("Failed to remove candidate")
+      toast.error("Could not remove candidate.")
     }
-  }
-
-  const handleStatusChange = async (shortlistId: string, status: string) => {
-    try {
-      await fetch(`/api/recruiter/shortlists/${shortlistId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      })
-      await fetchShortlists()
-    } catch {
-      toast.error("Failed to update status")
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="flex justify-center py-16">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    )
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
-      {/* Shortlist list */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-foreground">Your Shortlists</h2>
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm" className="gap-2">
-                <Plus className="h-4 w-4" />New
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Create Shortlist</DialogTitle>
-                <DialogDescription>Organize candidates into a named shortlist</DialogDescription>
-              </DialogHeader>
-              <div className="space-y-4 py-4">
-                <div className="space-y-2">
-                  <Label>Shortlist Name *</Label>
-                  <Input
-                    placeholder="e.g., SDE Intern 2025"
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Description</Label>
-                  <Textarea
-                    placeholder="Describe this shortlist..."
-                    rows={3}
-                    value={newDesc}
-                    onChange={(e) => setNewDesc(e.target.value)}
-                  />
-                </div>
-                <Button className="w-full" onClick={handleCreate} disabled={creating}>
-                  {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create Shortlist"}
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
+    <div className="space-y-6 pb-10">
+      <RecruiterPageHeader
+        title="Talent Pools"
+        description="Organize sourced candidates into structured pools separate from formal job applications."
+        meta={<span>{pools.length} pool{pools.length === 1 ? "" : "s"} · {pools.reduce((s, p) => s + (p.candidates?.length ?? 0), 0)} candidates total</span>}
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={() => void fetchPools()} disabled={loading} className="gap-1.5">
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              Refresh
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => setCreateOpen(true)}
+              className="gap-1.5 bg-[#6D28D9] hover:bg-[#5B21B6] text-[#ffffff] border-0"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New Talent Pool
+            </Button>
+          </>
+        }
+      />
+
+      {loading ? (
+        <div className="grid gap-4 lg:grid-cols-12">
+          <div className="lg:col-span-4 h-64 rounded-xl bg-muted/60 animate-pulse" />
+          <div className="lg:col-span-8 h-64 rounded-xl bg-muted/60 animate-pulse" />
         </div>
-
-        {shortlists.length === 0 ? (
-          <Card className="bg-card">
-            <CardContent className="flex flex-col items-center justify-center py-8">
-              <Users className="h-10 w-10 text-muted-foreground mb-2" />
-              <p className="text-sm text-muted-foreground text-center">
-                No shortlists yet. Create one and add candidates from the Search page.
-              </p>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="space-y-2">
-            {shortlists.map((list) => (
-              <Card
-                key={list._id}
-                className={`cursor-pointer bg-card transition-colors hover:bg-secondary/50 ${
-                  selected?._id === list._id ? "border-primary" : ""
-                }`}
-                onClick={() => setSelected(list)}
-              >
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="font-medium text-foreground">{list.name}</h3>
-                      <p className="text-sm text-muted-foreground">
-                        {list.candidates.length} candidate{list.candidates.length !== 1 ? "s" : ""}
-                      </p>
-                    </div>
-                    <StatusBadge status={list.status} />
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Shortlist detail */}
-      <div className="lg:col-span-2 space-y-4">
-        {!selected ? (
-          <Card className="bg-card">
-            <CardContent className="flex flex-col items-center justify-center py-16">
-              <Users className="h-12 w-12 text-muted-foreground mb-3" />
-              <p className="text-lg font-medium">Select a shortlist</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                Choose a shortlist from the left or create a new one
-              </p>
-            </CardContent>
-          </Card>
-        ) : (
-          <Card className="bg-card">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
-                <CardTitle>{selected.name}</CardTitle>
-                {selected.description && (
-                  <p className="text-sm text-muted-foreground">{selected.description}</p>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <Select value={selected.status} onValueChange={(v) => handleStatusChange(selected._id, v)}>
-                  <SelectTrigger className="w-32 h-8 text-xs bg-transparent">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="reviewing">Reviewing</SelectItem>
-                    <SelectItem value="closed">Closed</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => handleDeleteShortlist(selected._id)}
+      ) : pools.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border bg-card py-14 text-center space-y-2">
+          <Users className="h-10 w-10 mx-auto text-muted-foreground/45" aria-hidden="true" />
+          <p className="text-sm font-medium text-foreground">No talent pools created yet</p>
+          <p className="text-xs text-muted-foreground max-w-md mx-auto">
+            Create role-focused talent pools (e.g., Backend Engineers Q2) and add candidates directly from Search Talent.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-12 items-start">
+          {/* Master pool list */}
+          <div className="lg:col-span-4 space-y-2">
+            {pools.map((pool) => {
+              const active = pool._id === selected?._id
+              return (
+                <button
+                  key={pool._id}
+                  type="button"
+                  onClick={() => setSelectedId(pool._id)}
+                  className={`w-full text-left rounded-xl border p-4 transition-colors ${
+                    active ? "border-[#6D28D9] bg-[#6D28D9]/5" : "border-border bg-card hover:bg-muted/30"
+                  }`}
                 >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {/* Pipeline summary */}
-              <div className="mb-6 flex items-center gap-4 rounded-lg bg-secondary/50 p-4 overflow-x-auto">
-                {["Screening", "Technical Interview", "HR Interview", "Offer Sent"].map((stage, index, arr) => {
-                  const count = selected.candidates.filter((c) => c.stage === stage).length
-                  return (
-                    <div key={stage} className="flex items-center gap-2 shrink-0">
-                      <div className="text-center">
-                        <p className="text-lg font-semibold text-foreground">{count}</p>
-                        <p className="text-xs text-muted-foreground">{stage}</p>
-                      </div>
-                      {index < arr.length - 1 && <ArrowRight className="h-4 w-4 text-muted-foreground" />}
-                    </div>
-                  )
-                })}
-              </div>
-
-              {selected.candidates.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-8">
-                  <Users className="h-10 w-10 text-muted-foreground mb-2" />
-                  <p className="text-sm text-muted-foreground">
-                    No candidates yet. Add them from the Search page.
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-foreground truncate">{pool.name}</p>
+                    <StatusBadge status={pool.status} />
+                  </div>
+                  {pool.description && (
+                    <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{pool.description}</p>
+                  )}
+                  <p className="text-xs text-muted-foreground mt-2 tabular-nums">
+                    {pool.candidates?.length ?? 0} candidate{(pool.candidates?.length ?? 0) === 1 ? "" : "s"}
                   </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {selected.candidates.map((candidate) => (
-                    <div
-                      key={candidate.studentId}
-                      className="flex items-center justify-between rounded-lg border border-border bg-secondary/30 p-4"
-                    >
-                      <div className="flex items-center gap-4">
-                        <Avatar className="h-10 w-10">
-                          <AvatarFallback className="bg-primary/10 text-primary">
-                            {candidate.name.split(" ").map((n) => n[0]).join("")}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <p className="font-medium text-foreground">{candidate.name}</p>
-                          <p className="text-sm text-muted-foreground">{candidate.college}</p>
-                        </div>
-                      </div>
+                </button>
+              )
+            })}
+          </div>
 
-                      <div className="flex items-center gap-3 flex-wrap justify-end">
-                        {candidate.matchScore ? (
-                          <Badge className="bg-primary/10 text-primary">
-                            {candidate.matchScore}% match
-                          </Badge>
-                        ) : null}
-                        <Badge className={StageColor(candidate.stage)}>{candidate.stage}</Badge>
-                        {candidate.scheduledDate && (
-                          <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                            <Calendar className="h-4 w-4" />
-                            {candidate.scheduledDate}
-                          </span>
-                        )}
-                        <Select
-                          value={candidate.stage}
-                          onValueChange={(v) => handleStageChange(selected._id, candidate.studentId, v)}
-                        >
-                          <SelectTrigger className="h-8 w-36 bg-transparent text-xs">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {STAGES.map((stage) => (
-                              <SelectItem key={stage} value={stage}>{stage}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => handleRemoveCandidate(selected._id, candidate.studentId)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+          {/* Detail candidate table */}
+          <div className="lg:col-span-8 rounded-xl border border-border bg-card overflow-hidden">
+            {selected && (
+              <>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
+                  <div>
+                    <h2 className="text-base font-semibold text-foreground">{selected.name}</h2>
+                    <p className="text-xs text-muted-foreground">{selected.description || "Candidate sourcing pool"}</p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={filteredCandidates.length === 0}
+                      onClick={() =>
+                        downloadRecruiterCsv(
+                          `${selected.name.replace(/[^a-z0-9]+/gi, "_")}.csv`,
+                          ["Name", "College", "Department", "Year", "Stage", "Added"],
+                          filteredCandidates.map((c) => [c.name, c.college, c.branch || "", c.year ?? "", c.stage, c.addedAt]),
+                        )
+                      }
+                      className="h-8 gap-1.5 text-xs"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" /> Export CSV
+                    </Button>
+                    <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                      <Link href="/recruiter/search">Add Candidates</Link>
+                    </Button>
+                  </div>
                 </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-      </div>
+
+                <div className="px-5 py-3 border-b border-border/60 bg-muted/20">
+                  <div className="relative max-w-sm">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                    <Input
+                      placeholder="Search within pool..."
+                      value={candidateSearch}
+                      onChange={(e) => setCandidateSearch(e.target.value)}
+                      className="pl-9 h-8 bg-background text-xs"
+                    />
+                  </div>
+                </div>
+
+                {filteredCandidates.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-12">
+                    No candidates in this pool yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="bg-muted/30 hover:bg-muted/30">
+                          <TableHead className="text-xs font-semibold">Candidate</TableHead>
+                          <TableHead className="text-xs font-semibold">Institution</TableHead>
+                          <TableHead className="text-xs font-semibold">Added</TableHead>
+                          <TableHead className="text-xs font-semibold">Stage</TableHead>
+                          <TableHead className="text-right text-xs font-semibold">Action</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {filteredCandidates.map((c) => (
+                          <TableRow key={c.studentId}>
+                            <TableCell className="font-medium text-sm text-foreground">{c.name}</TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {[c.college, c.branch, c.year].filter(Boolean).join(" · ")}
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                              {formatRecruiterDate(c.addedAt)}
+                            </TableCell>
+                            <TableCell>
+                              <Select value={c.stage} onValueChange={(v) => void handleStageChange(c.studentId, v)}>
+                                <SelectTrigger className="h-8 w-[160px] text-xs"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                  {STAGES.map((st) => <SelectItem key={st} value={st} className="text-xs">{st}</SelectItem>)}
+                                </SelectContent>
+                              </Select>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Remove ${c.name}`}
+                                onClick={() => void handleRemoveCandidate(c.studentId)}
+                                className="h-8 w-8 p-0 text-rose-600 hover:bg-rose-500/10"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Create Pool Dialog */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>New Talent Pool</DialogTitle>
+            <DialogDescription>Group promising candidates for a role, batch, or upcoming drive.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Pool Name *</Label>
+              <Input placeholder="e.g., Backend Engineers — Batch 2026" value={newName} onChange={(e) => setNewName(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Description</Label>
+              <Textarea rows={2} placeholder="Role notes or sourcing criteria..." value={newDesc} onChange={(e) => setNewDesc(e.target.value)} />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button onClick={handleCreatePool} disabled={creating} className="gap-1.5 bg-[#6D28D9] hover:bg-[#5B21B6] text-[#ffffff] border-0">
+              {creating && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              Create Pool
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

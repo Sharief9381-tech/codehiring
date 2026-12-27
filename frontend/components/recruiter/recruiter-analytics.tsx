@@ -30,6 +30,10 @@ import { ATS_TOOLTIP_STYLE } from "@/shared/recruiter-utils"
 
 interface AnalyticsData {
   empty?: boolean
+  filters?: {
+    availableJobs: Array<{ id: string; title: string }>
+    availableInstitutions: string[]
+  }
   summary: {
     conversionRate: number | null
     appToInterviewRate: number | null
@@ -54,6 +58,8 @@ interface AnalyticsData {
 export function RecruiterAnalytics() {
   const [data, setData] = useState<AnalyticsData | null>(null)
   const [range, setRange] = useState("all")
+  const [jobId, setJobId] = useState("all")
+  const [institution, setInstitution] = useState("all")
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -61,7 +67,8 @@ export function RecruiterAnalytics() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch(`/api/recruiter/analytics?range=${encodeURIComponent(range)}`, { cache: "no-store" })
+      const qs = new URLSearchParams({ range, jobId, institution })
+      const res = await fetch(`/api/recruiter/analytics?${qs.toString()}`, { cache: "no-store" })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       setData(await res.json())
     } catch {
@@ -69,7 +76,7 @@ export function RecruiterAnalytics() {
     } finally {
       setLoading(false)
     }
-  }, [range])
+  }, [range, jobId, institution])
 
   useEffect(() => {
     void loadAnalytics()
@@ -87,25 +94,60 @@ export function RecruiterAnalytics() {
         title="Hiring Analytics"
         description="Track funnel conversions, application volume, stage distribution, and offer outcomes using verified recruitment records."
         actions={
-          <>
-            <Select value={range} onValueChange={setRange}>
-              <SelectTrigger className="h-9 w-[150px] text-xs bg-card" aria-label="Analytics date range">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="30d">Last 30 days</SelectItem>
-                <SelectItem value="90d">Last 90 days</SelectItem>
-                <SelectItem value="180d">Last 6 months</SelectItem>
-                <SelectItem value="all">All time</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button variant="outline" size="sm" onClick={() => void loadAnalytics()} disabled={loading} className="gap-1.5 h-9">
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-              Refresh
-            </Button>
-          </>
+          <Button variant="outline" size="sm" onClick={() => void loadAnalytics()} disabled={loading} className="gap-1.5 h-9">
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            Refresh
+          </Button>
         }
       />
+
+      {/* Filter toolbar: Date range, Job role, Institution */}
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Date Range</span>
+          <Select value={range} onValueChange={setRange}>
+            <SelectTrigger className="h-8 w-[145px] text-xs bg-background" aria-label="Analytics date range">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="30d">Last 30 days</SelectItem>
+              <SelectItem value="90d">Last 90 days</SelectItem>
+              <SelectItem value="180d">Last 6 months</SelectItem>
+              <SelectItem value="all">All time</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Job Role</span>
+          <Select value={jobId} onValueChange={setJobId}>
+            <SelectTrigger className="h-8 w-[190px] text-xs bg-background" aria-label="Filter analytics by job role">
+              <SelectValue placeholder="All Jobs" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Jobs</SelectItem>
+              {(data?.filters?.availableJobs ?? []).map((j) => (
+                <SelectItem key={j.id} value={j.id} className="text-xs">{j.title}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Institution</span>
+          <Select value={institution} onValueChange={setInstitution}>
+            <SelectTrigger className="h-8 w-[190px] text-xs bg-background" aria-label="Filter analytics by institution">
+              <SelectValue placeholder="All Institutions" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Institutions</SelectItem>
+              {(data?.filters?.availableInstitutions ?? []).map((inst) => (
+                <SelectItem key={inst} value={inst} className="text-xs">{inst}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
 
       {error && (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm">
@@ -178,7 +220,7 @@ export function RecruiterAnalytics() {
           <div className="grid gap-6 lg:grid-cols-2">
             <SectionCard
               title="Application & Shortlist Trend (6 Weeks)"
-              description="Theme-aware trend across recent weekly buckets."
+              description="Weekly volume of applications received and candidates shortlisted."
               loading={loading}
             >
               <div className="relative h-64 w-full">

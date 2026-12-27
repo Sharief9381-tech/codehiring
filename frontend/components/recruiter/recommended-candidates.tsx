@@ -149,10 +149,11 @@ export function RecommendedCandidates() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-semibold text-foreground truncate">{c.name}</p>
-                        <Badge variant="outline" className="gap-1 text-xs border-primary/30 text-primary">
-                          <Star className="h-3 w-3" aria-hidden="true" />
-                          {c.matchScore}%
-                        </Badge>
+                        {c.isOpenToWork && (
+                          <Badge variant="outline" className="text-xs border-emerald-500/30 text-emerald-700 dark:text-emerald-400">
+                            Open to work
+                          </Badge>
+                        )}
                       </div>
                       <p className="text-xs text-muted-foreground truncate mt-0.5">
                         {[c.college, c.branch, c.year ? `Class of ${c.year}` : null].filter(Boolean).join(" · ")}
@@ -183,7 +184,7 @@ export function RecommendedCandidates() {
                       </p>
                     </div>
                     <Button asChild size="sm" variant="outline">
-                      <Link href="/recruiter/search">View</Link>
+                      <Link href={`/recruiter/search?candidate=${encodeURIComponent(c._id)}`}>View Profile</Link>
                     </Button>
                   </div>
                 </li>

@@ -62,6 +62,9 @@ const EMPTY_FORM = {
 
 export function InterviewsClient() {
   const [interviews, setInterviews] = useState<Interview[]>([])
+  const [candidateOptions, setCandidateOptions] = useState<Array<{ key: string; name: string; email: string; jobTitle: string; source: string }>>([])
+  const [jobOptions, setJobOptions] = useState<Array<{ id: string; title: string }>>([])
+  const [manualCandidate, setManualCandidate] = useState(false)
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState("all")
   const [createOpen, setCreateOpen] = useState(false)
@@ -73,8 +76,42 @@ export function InterviewsClient() {
   const loadInterviews = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch("/api/recruiter/interviews", { cache: "no-store" })
-      if (res.ok) setInterviews((await res.json()).interviews ?? [])
+      const [intRes, pipeRes, jobRes, poolRes] = await Promise.all([
+        fetch("/api/recruiter/interviews", { cache: "no-store" }),
+        fetch("/api/recruiter/pipeline", { cache: "no-store" }).catch(() => null),
+        fetch("/api/recruiter/jobs", { cache: "no-store" }).catch(() => null),
+        fetch("/api/recruiter/shortlists", { cache: "no-store" }).catch(() => null),
+      ])
+      if (intRes.ok) setInterviews((await intRes.json()).interviews ?? [])
+      const opts: Array<{ key: string; name: string; email: string; jobTitle: string; source: string }> = []
+      const seen = new Set<string>()
+      if (pipeRes && pipeRes.ok) {
+        const pj = await pipeRes.json().catch(() => null)
+        for (const it of pj?.items ?? []) {
+          const k = `app:${it.id}`
+          if (!seen.has(k)) {
+            seen.add(k)
+            opts.push({ key: k, name: it.candidateName, email: it.email || "", jobTitle: it.jobTitle || "", source: "Application" })
+          }
+        }
+      }
+      if (poolRes && poolRes.ok) {
+        const sj = await poolRes.json().catch(() => null)
+        for (const pool of sj?.shortlists ?? []) {
+          for (const c of pool?.candidates ?? []) {
+            const k = `pool:${c.studentId}`
+            if (!seen.has(k)) {
+              seen.add(k)
+              opts.push({ key: k, name: c.name, email: "", jobTitle: pool.name || "", source: "Talent Pool" })
+            }
+          }
+        }
+      }
+      setCandidateOptions(opts)
+      if (jobRes && jobRes.ok) {
+        const jj = await jobRes.json().catch(() => null)
+        setJobOptions((jj?.jobs ?? []).map((j: any) => ({ id: j._id, title: j.title })))
+      }
     } finally {
       setLoading(false)
     }
@@ -300,8 +337,57 @@ export function InterviewsClient() {
             <DialogDescription>Record interview logistics and meeting details for your hiring panel.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 py-2 sm:grid-cols-2">
+            {candidateOptions.length > 0 && !manualCandidate && (
+              <div className="space-y-1.5 sm:col-span-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-medium">Select Candidate &amp; Application *</Label>
+                  <button
+                    type="button"
+                    onClick={() => setManualCandidate(true)}
+                    className="text-xs text-violet-700 dark:text-violet-400 hover:underline"
+                  >
+                    Enter manually
+                  </button>
+                </div>
+                <Select
+                  onValueChange={(key) => {
+                    const found = candidateOptions.find((o) => o.key === key)
+                    if (found) {
+                      setForm((f) => ({
+                        ...f,
+                        candidateName: found.name,
+                        candidateEmail: found.email || f.candidateEmail,
+                        jobTitle: found.jobTitle || f.jobTitle,
+                      }))
+                    }
+                  }}
+                >
+                  <SelectTrigger className="text-xs">
+                    <SelectValue placeholder="Choose from applicants or talent pools..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {candidateOptions.map((o) => (
+                      <SelectItem key={o.key} value={o.key} className="text-xs">
+                        {o.name} — {o.jobTitle || o.source} ({o.source})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Candidate Name *</Label>
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-medium">Candidate Name *</Label>
+                {candidateOptions.length > 0 && manualCandidate && (
+                  <button
+                    type="button"
+                    onClick={() => setManualCandidate(false)}
+                    className="text-xs text-violet-700 dark:text-violet-400 hover:underline"
+                  >
+                    Pick existing
+                  </button>
+                )}
+              </div>
               <Input value={form.candidateName} onChange={(e) => setForm((f) => ({ ...f, candidateName: e.target.value }))} />
             </div>
             <div className="space-y-1.5">
@@ -310,7 +396,18 @@ export function InterviewsClient() {
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label className="text-xs font-medium">Job Role *</Label>
-              <Input value={form.jobTitle} onChange={(e) => setForm((f) => ({ ...f, jobTitle: e.target.value }))} />
+              {jobOptions.length > 0 && !manualCandidate ? (
+                <Select value={form.jobTitle} onValueChange={(v) => setForm((f) => ({ ...f, jobTitle: v }))}>
+                  <SelectTrigger className="text-xs"><SelectValue placeholder="Select an existing job posting..." /></SelectTrigger>
+                  <SelectContent>
+                    {jobOptions.map((j) => (
+                      <SelectItem key={j.id} value={j.title} className="text-xs">{j.title}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input value={form.jobTitle} onChange={(e) => setForm((f) => ({ ...f, jobTitle: e.target.value }))} />
+              )}
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-medium">Date &amp; Time *</Label>
