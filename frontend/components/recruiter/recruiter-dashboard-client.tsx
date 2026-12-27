@@ -131,16 +131,6 @@ export function RecruiterDashboardClient({
   const pipeline = activeData?.pipeline ?? []
   const maxStage = Math.max(...pipeline.map((p) => p.count), 1)
   const rates = activeData?.conversionRates
-  const showSetup =
-    !loading && ((data?.activeJobs ?? 0) === 0 || (data?.totalShortlisted ?? 0) === 0)
-
-  const setupSteps = [
-    { label: "Complete company profile", done: Boolean(companyName && companyName.trim()), href: "/recruiter/profile" },
-    { label: "Publish your first job posting", done: (data?.activeJobs ?? 0) > 0, href: "/recruiter/jobs" },
-    { label: "Search & add candidates to a talent pool", done: (data?.totalShortlisted ?? 0) > 0, href: "/recruiter/search" },
-    { label: "Schedule your first candidate interview", done: interviews.length > 0, href: "/recruiter/interviews" },
-  ]
-  const setupDone = setupSteps.filter((s) => s.done).length
 
   const pendingTasks = [
     { label: "Applications awaiting review", count: activeData?.requiresReview ?? 0, href: "/recruiter/pipeline" },
@@ -208,48 +198,6 @@ export function RecruiterDashboardClient({
             Retry
           </Button>
         </div>
-      )}
-
-      {/* Collapsible First-Time Recruiter Setup Checklist */}
-      {showSetup && (
-        <section className="rounded-xl border border-border bg-card overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setSetupOpen((o) => !o)}
-            className="flex w-full items-center justify-between px-5 py-3.5 text-left hover:bg-muted/20 transition-colors"
-            aria-expanded={setupOpen}
-          >
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">
-                Getting Started Checklist ({setupDone} of {setupSteps.length} complete)
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Complete these steps to start managing jobs, candidates, and interviews.
-              </p>
-            </div>
-            <span className="text-xs font-medium text-muted-foreground">{setupOpen ? "Hide" : "Show"}</span>
-          </button>
-          {setupOpen && (
-            <div className="grid gap-3 border-t border-border/70 p-4 sm:grid-cols-2 lg:grid-cols-4">
-              {setupSteps.map((s) => (
-                <Link
-                  key={s.label}
-                  href={s.href}
-                  className="flex items-start gap-2.5 rounded-lg border border-border bg-background/60 p-3 text-xs hover:border-violet-500/40 transition-colors"
-                >
-                  {s.done ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
-                  ) : (
-                    <Circle className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" aria-hidden="true" />
-                  )}
-                  <span className={s.done ? "text-muted-foreground line-through" : "font-medium text-foreground"}>
-                    {s.label}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
       )}
 
       {/* Balanced 4 × 2 Executive KPI Grid */}

@@ -1,13 +1,13 @@
 /**
- * Canonical CodeHiring Score calculation.
- * Single source of truth - used by dashboard, profile, public profile, and API routes.
+ * Canonical CodeHiring Readiness Score calculation.
+ * Verified performance indicators ONLY — NO profile completion checklists
+ * and NO checklist-based points.
  *
- * Max 1000 pts breakdown:
- *   400 - Problems solved  (overlap-adjusted: best platform 100% + other platforms 50%, max at 400 effective)
- *   200 - Contest rating   (normalized per platform against its own benchmark; excludes non-rating practice scores)
- *   150 - GitHub contribs  (annual target: 365/year — 1/day average)
- *   150 - Contests         (target: 20 rated contests)
- *   100 - Profile complete (5 checklist items × 20 pts each)
+ * Max 1,000 pts breakdown:
+ *   450 - Problems solved      (overlap-adjusted DSA/CP problems; excludes GitHub & track completions)
+ *   250 - Contest rating       (normalized per platform against its own benchmark; excludes non-rating practice scores)
+ *   150 - GitHub contributions (annual target: 365/year — 1/day average)
+ *   150 - Contests attended    (target: 20 rated contests)
  */
 
 export const RATING_BENCHMARKS: Record<string, { label: string; benchmark: number }> = {
@@ -23,11 +23,10 @@ export const SCORE_TARGETS = {
   secondaryPlatformWeight: 0.5,
   githubContributionsPerYear: 365,
   contests: 20,
-  checklistItemPoints: 20,
 } as const
 
 export interface ScorePart {
-  key: "problems" | "rating" | "github" | "contests" | "profile"
+  key: "problems" | "rating" | "github" | "contests"
   label: string
   points: number
   maxPoints: number
@@ -37,19 +36,9 @@ export interface ScorePart {
   tip: string
 }
 
-export interface ProfileChecklistItem {
-  key: string
-  label: string
-  done: boolean
-  points: number
-  href: string
-}
-
 export interface CodeHiringScoreBreakdown {
   total: number
   parts: ScorePart[]
-  checklist: ProfileChecklistItem[]
-  profileCompletionPct: number
   totalProblems: number
   effectiveProblems: number
   highestRating: number
@@ -62,7 +51,6 @@ export interface CodeHiringScoreBreakdown {
 
 function getTrueContestRating(platformId: string, stats: any): number {
   const id = platformId.toLowerCase()
-  // Exclude cumulative practice/point scores (e.g., GeeksforGeeks codingScore, HackerRank totalScore)
   if (id === "github" || id === "geeksforgeeks" || id === "hackerrank") return 0
   if (id === "leetcode") {
     return Number(stats.contestRating ?? 0) || 0
@@ -93,8 +81,9 @@ export function getCodeHiringScoreBreakdown(student: any): CodeHiringScoreBreakd
     if (!s) return
 
     const id = pid.toLowerCase()
+    const isTrackOnly = id === "github" || id === "hackerrank"
     const solved = Number(s.totalSolved ?? s.problemsSolved ?? 0) || 0
-    if (id !== "github" && solved > 0) {
+    if (!isTrackOnly && solved > 0) {
       totalProblems += solved
       solvedByPlatform.push(solved)
     }
@@ -125,33 +114,20 @@ export function getCodeHiringScoreBreakdown(student: any): CodeHiringScoreBreakd
     contestsAttended += contestsHere
   })
 
-  // Overlap-adjusted problems: credit strongest platform 100%, additional platforms 50%
   const maxSinglePlatform = solvedByPlatform.length > 0 ? Math.max(...solvedByPlatform) : 0
   const secondaryTotal = Math.max(0, totalProblems - maxSinglePlatform)
   const effectiveProblems = Math.round(
     maxSinglePlatform + secondaryTotal * SCORE_TARGETS.secondaryPlatformWeight,
   )
 
-  const platformCount = Object.keys(linkedPlatforms).filter((k) => linkedPlatforms[k]).length
-  const checklist: ProfileChecklistItem[] = [
-    { key: "platform", label: "Link a coding platform", done: platformCount > 0, points: 20, href: "/student/platforms" },
-    { key: "linkedin", label: "Add LinkedIn URL", done: !!student?.linkedinUrl, points: 20, href: "/student/profile" },
-    { key: "skills", label: "Add at least one skill", done: (student?.skills?.length ?? 0) > 0, points: 20, href: "/student/profile" },
-    { key: "openToWork", label: "Turn on Open to Work", done: !!student?.isOpenToWork, points: 20, href: "/student/profile" },
-    { key: "github", label: "Link GitHub account", done: !!linkedPlatforms?.github, points: 20, href: "/student/platforms" },
-  ]
-
-  const checklistDone = checklist.filter((item) => item.done).length
-  const profilePoints = checklistDone * SCORE_TARGETS.checklistItemPoints
-
-  const problemsPoints = Math.min((effectiveProblems / SCORE_TARGETS.effectiveProblems) * 400, 400)
-  const ratingPoints = Math.min(bestNormalizedRatio * 200, 200)
+  const problemsPoints = Math.min((effectiveProblems / SCORE_TARGETS.effectiveProblems) * 450, 450)
+  const ratingPoints = Math.min(bestNormalizedRatio * 250, 250)
   const githubPoints = Math.min((githubContributions / SCORE_TARGETS.githubContributionsPerYear) * 150, 150)
   const contestsPoints = Math.min((contestsAttended / SCORE_TARGETS.contests) * 150, 150)
 
   const total = Math.min(
     1000,
-    Math.round(problemsPoints + ratingPoints + githubPoints + contestsPoints + profilePoints),
+    Math.round(problemsPoints + ratingPoints + githubPoints + contestsPoints),
   )
 
   const parts: ScorePart[] = [
@@ -159,7 +135,7 @@ export function getCodeHiringScoreBreakdown(student: any): CodeHiringScoreBreakd
       key: "problems",
       label: "Problems solved",
       points: Math.round(problemsPoints),
-      maxPoints: 400,
+      maxPoints: 450,
       currentValue: effectiveProblems,
       targetValue: SCORE_TARGETS.effectiveProblems,
       unit: "effective solved",
@@ -172,7 +148,7 @@ export function getCodeHiringScoreBreakdown(student: any): CodeHiringScoreBreakd
       key: "rating",
       label: "Contest rating",
       points: Math.round(ratingPoints),
-      maxPoints: 200,
+      maxPoints: 250,
       currentValue: highestRating,
       targetValue: ratingBenchmark ?? 1600,
       unit: "rating",
@@ -209,26 +185,11 @@ export function getCodeHiringScoreBreakdown(student: any): CodeHiringScoreBreakd
           ? `Maximum reached (${contestsAttended} rated contests).`
           : `${contestsAttended} / ${SCORE_TARGETS.contests} rated contests attended.`,
     },
-    {
-      key: "profile",
-      label: "Profile completeness",
-      points: profilePoints,
-      maxPoints: 100,
-      currentValue: checklistDone,
-      targetValue: checklist.length,
-      unit: "items",
-      tip:
-        checklistDone >= checklist.length
-          ? "All 5 checklist items complete."
-          : `Complete ${checklist.length - checklistDone} remaining profile checklist item${checklist.length - checklistDone === 1 ? "" : "s"}.`,
-    },
   ]
 
   return {
     total,
     parts,
-    checklist,
-    profileCompletionPct: profilePoints,
     totalProblems,
     effectiveProblems,
     highestRating,

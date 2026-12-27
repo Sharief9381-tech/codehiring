@@ -2,13 +2,33 @@
 
 import { ObjectId } from 'mongodb'
 
-export type UserRole = "student" | "college" | "recruiter" | "admin"
+export type UserRole =
+  | "student"
+  | "college"
+  | "college_admin"
+  | "placement_officer"
+  | "recruiter"
+  | "company_admin"
+  | "admin"
+  | "super_admin"
+
+export type VerificationStatus =
+  | "pending_verification"
+  | "under_review"
+  | "additional_info_required"
+  | "verified"
+  | "rejected"
+  | "suspended"
 
 export interface BaseProfile {
   _id?: string | ObjectId
   email: string
   name: string
   role: UserRole
+  accountStatus?: "active" | "suspended"
+  verificationStatus?: VerificationStatus
+  collegeId?: string
+  companyId?: string
   createdAt: Date
   updatedAt: Date
   password?: string

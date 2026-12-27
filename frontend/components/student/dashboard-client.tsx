@@ -689,28 +689,13 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
                 Readiness Score
               </p>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                Exact total across problems, rating, GitHub, contests, and profile completeness.
+                Calculated solely from verified problems solved, platform-normalized ratings, GitHub contributions, and contests.
               </p>
-              {/* Single-colour profile completion bar */}
-              <div className="pt-1">
-                <div className="flex items-center justify-between text-xs mb-1">
-                  <span className="font-medium text-muted-foreground">Profile complete</span>
-                  <span className="font-bold tabular-nums text-violet-700 dark:text-violet-300">
-                    {scoreBreakdown.profileCompletionPct}%
-                  </span>
-                </div>
-                <div className="h-2 w-full rounded-full bg-violet-100 dark:bg-violet-500/20 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-violet-600 transition-all duration-300"
-                    style={{ width: `${scoreBreakdown.profileCompletionPct}%` }}
-                  />
-                </div>
-              </div>
             </div>
           </div>
 
-          {/* Compact 5-part score ledger */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-3 border-t border-border/70">
+          {/* Compact 4-part verified score ledger */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-border/70">
             {scoreBreakdown.parts.map((part) => (
               <div
                 key={part.key}

@@ -697,16 +697,6 @@ export function computeReadinessPillars(
       href: "/student/resume",
     },
     {
-      key: "profile",
-      label: "Profile Completeness",
-      valueLabel: `${scoreBreakdown.profileCompletionPct}% checklist`,
-      pct: scoreBreakdown.profileCompletionPct,
-      source: "Mixed",
-      status: statusFor(scoreBreakdown.profileCompletionPct),
-      recommendation: scoreBreakdown.profileCompletionPct < 100 ? "Finish the remaining checklist items to unlock the full 100 profile pts." : null,
-      href: "/student/profile",
-    },
-    {
       key: "jobs",
       label: "Job Eligibility",
       valueLabel: openJobsCount !== null ? `${openJobsCount} eligible open roles` : "Unavailable",

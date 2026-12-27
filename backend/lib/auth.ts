@@ -207,42 +207,26 @@ export interface CurrentUserResult {
 
 export async function getCurrentUserWithReason(): Promise<CurrentUserResult> {
   try {
-    const { cookies, headers } = await import("next/headers")
+    const { cookies } = await import("next/headers")
     const cookieStore = await cookies()
-    const headerStore = await headers()
-    const demoRole = headerStore.get("x-demo-role")
-
-    const getDemoUserIfBypassed = async (): Promise<CurrentUserResult | null> => {
-      // TEMPORARY: only active when middleware marks student/college/recruiter routes (never /admin)
-      if (demoRole !== "student" && demoRole !== "college" && demoRole !== "recruiter") {
-        return null
-      }
-      const { DEMO_STUDENT, DEMO_COLLEGE, DEMO_RECRUITER } = await import("./demo-user")
-      if (demoRole === "college") return { user: DEMO_COLLEGE }
-      if (demoRole === "recruiter") return { user: DEMO_RECRUITER }
-      return { user: DEMO_STUDENT }
-    }
-
     const token = cookieStore.get("session_token")?.value
     if (!token) {
-      const demo = await getDemoUserIfBypassed()
-      if (demo) return demo
-      // Preserve existing fallback for direct server calls without a session cookie
-      const { DEMO_STUDENT } = await import("./demo-user")
-      return { user: DEMO_STUDENT }
+      return { user: null, reason: "not_authenticated" }
     }
 
     const session = await getSession(token)
     if (!session) {
-      const demo = await getDemoUserIfBypassed()
-      if (demo) return demo
       return { user: null, reason: "session_expired" }
     }
 
     const user = await UserModel.findById(session.userId)
     if (!user) {
-      const demo = await getDemoUserIfBypassed()
-      if (demo) return demo
+      return { user: null, reason: "not_authenticated" }
+    }
+
+    // Immediately block suspended accounts from authenticated access
+    if ((user as any).accountStatus === "suspended" || (user as any).verificationStatus === "suspended") {
+      await deleteSession(token)
       return { user: null, reason: "not_authenticated" }
     }
 
@@ -250,16 +234,7 @@ export async function getCurrentUserWithReason(): Promise<CurrentUserResult> {
     const currentSeq: number = user.sessionSeq ?? 0
     if (session.seq !== undefined && session.seq < currentSeq) {
       await deleteSession(token)
-      const demo = await getDemoUserIfBypassed()
-      if (demo) return demo
       return { user: null, reason: "logged_out_elsewhere" }
-    }
-
-    // TEMPORARY: if browser holds a session for a different role (e.g. admin) on a bypassed route,
-    // return the matching demo user instead of bouncing the page to /login.
-    if (demoRole && user.role !== demoRole) {
-      const demo = await getDemoUserIfBypassed()
-      if (demo) return demo
     }
 
     return { user: sanitizeUser(user) }

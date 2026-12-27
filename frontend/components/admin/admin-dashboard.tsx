@@ -6,6 +6,7 @@ import { Button } from "@/frontend/components/ui/button"
 import { Input } from "@/frontend/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/frontend/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/frontend/components/ui/select"
+import { VerificationConsole } from "@/frontend/components/admin/verification-console"
 import {
   Users, Activity, Globe, TrendingUp, Shield,
   RefreshCw, AlertTriangle, CheckCircle, XCircle, BarChart3,
@@ -386,72 +387,17 @@ export function AdminDashboard() {
             )}
           </TabsContent>
 
-          {/* VERIFICATION */}
+          {/* VERIFICATION (Real DB-backed Super Admin Verification Console) */}
           <TabsContent value="verification" className="space-y-5">
-            <div className="grid gap-4 md:grid-cols-2">
-              <Card>
-                <CardHeader className="pb-3 pt-4 px-4">
-                  <CardTitle className="text-base font-semibold flex items-center gap-2"><Building2 className="h-5 w-5 text-emerald-500" /> Approve Colleges</CardTitle>
-                </CardHeader>
-                <CardContent className="px-4 pb-4 space-y-3">
-                  <p className="text-sm text-muted-foreground">Review and approve newly registered colleges.</p>
-                  <div className="space-y-2">
-                    {["Sample College A","Sample College B"].map((name, i) => (
-                      <div key={i} className="flex items-center justify-between p-3 rounded-lg border border-border bg-muted/20">
-                        <div>
-                          <p className="text-sm font-medium">{name}</p>
-                          <p className="text-xs text-muted-foreground">tpo{i+1}@college.edu - Pending</p>
-                        </div>
-                        <div className="flex gap-2">
-                          <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white h-7 text-xs px-3"><UserCheck className="h-3 w-3 mr-1" />Approve</Button>
-                          <Button size="sm" variant="destructive" className="h-7 text-xs px-3"><UserX className="h-3 w-3 mr-1" />Reject</Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className="pb-3 pt-4 px-4">
-                  <CardTitle className="text-base font-semibold flex items-center gap-2"><Trash2 className="h-5 w-5 text-red-500" /> Remove Fake Colleges</CardTitle>
-                </CardHeader>
-                <CardContent className="px-4 pb-4 space-y-3">
-                  <p className="text-sm text-muted-foreground">Remove colleges that appear to be fake or spam.</p>
-                  <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" /><Input placeholder="Search college name..." className="pl-9" /></div>
-                  <div className="p-3 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/10">
-                    <p className="text-xs text-red-700 dark:text-red-400">Warning: Removing a college also removes all associated student data.</p>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-            <Card>
-              <CardHeader className="pb-3 pt-4 px-4">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2"><CheckCircle className="h-4 w-4 text-green-500" /> Verified Colleges ({data.summary.totalColleges})</CardTitle>
-              </CardHeader>
-              <CardContent className="px-4 pb-4">
-                {data.summary.totalColleges === 0 ? (
-                  <p className="text-sm text-muted-foreground py-4 text-center">No colleges registered yet.</p>
-                ) : (
-                  Array.from({ length: Math.min(8, data.summary.totalColleges) }, (_, i) => (
-                    <div key={i} className="flex items-center justify-between py-2.5 border-b border-border/40 last:border-0">
-                      <div className="flex items-center gap-2"><Building2 className="h-4 w-4 text-emerald-500" /><span className="text-sm">College #{i+1}</span></div>
-                      <div className="flex items-center gap-3">
-                        <StatusBadge status="verified" />
-                        <Button variant="ghost" size="sm" className="h-7 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 px-2"><Trash2 className="h-3 w-3 mr-1" />Remove</Button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
+            <VerificationConsole />
           </TabsContent>
 
           {/* JOBS */}
           <TabsContent value="jobs" className="space-y-5">
             <div className="grid gap-4 grid-cols-3">
-              <StatCard icon={Briefcase}     label="Total Jobs"         value={Math.floor(data.summary.jobApplications / 3)} color="amber" />
-              <StatCard icon={Users}         label="Applications"       value={data.summary.jobApplications}                 color="blue" />
-              <StatCard icon={CheckCircle}   label="Verified Recruiters" value={data.summary.totalRecruiters}               color="emerald" />
+              <StatCard icon={Briefcase}     label="Platform Links"      value={data.summary.platformConnections} color="amber" />
+              <StatCard icon={Users}         label="Applications"        value={data.summary.jobApplications}     color="blue" />
+              <StatCard icon={CheckCircle}   label="Registered Recruiters" value={data.summary.totalRecruiters}   color="emerald" />
             </div>
             <div className="grid gap-4 md:grid-cols-2">
               <Card>

@@ -45,8 +45,6 @@ import { MetricCard } from "@/frontend/components/dashboard/ui/metric-card"
 import { SectionCard, EmptyState } from "@/frontend/components/dashboard/ui/section-card"
 import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
 import { CollegePageHeader } from "@/frontend/components/college/college-page-header"
-import { CollegeOnboarding } from "@/frontend/components/college/college-onboarding"
-import { DEMO_COLLEGE_DASHBOARD } from "@/frontend/components/college/college-demo-data"
 import {
   INSTITUTIONAL_TOOLTIP_STYLE,
   formatPackageLpa,
@@ -167,7 +165,6 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
   const [department, setDepartment] = useState("all")
   const [batch, setBatch] = useState("all")
   const [companiesCount, setCompaniesCount] = useState(0)
-  const [demoMode, setDemoMode] = useState(false)
 
   const loadDashboard = useCallback(async () => {
     setLoading(true)
@@ -198,16 +195,14 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
     void loadDashboard()
   }, [loadDashboard])
 
-  const activeData: CollegeDashboardPayload | null = demoMode
-    ? (DEMO_COLLEGE_DASHBOARD as unknown as CollegeDashboardPayload)
-    : data
+  const activeData: CollegeDashboardPayload | null = data
   const collegeName = activeData?.college.name ?? college.collegeName ?? college.name
   const collegeCode = activeData?.college.code ?? college.collegeCode
   const overview = activeData?.overview
   const placement = activeData?.placement
   const availableDepartments = activeData?.filters.availableDepartments ?? []
   const availableBatches = activeData?.filters.availableBatches ?? []
-  const hasFilters = !demoMode && (department !== "all" || batch !== "all")
+  const hasFilters = department !== "all" || batch !== "all"
 
   const placementRateValue =
     overview?.placementRate != null ? `${overview.placementRate}%` : "N/A"
@@ -229,30 +224,6 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
 
   return (
     <div className="space-y-6 pb-10">
-      {/* ── DEMO PREVIEW BANNER (isolated, opt-in only) ──────────── */}
-      {demoMode && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs sm:text-sm"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Eye className="h-4 w-4 text-amber-700 dark:text-amber-400 shrink-0" aria-hidden="true" />
-            <p className="text-foreground">
-              <strong>Demo Evaluation Mode:</strong> Viewing synthetic records for Riverdale Institute of Technology. Your live institutional data is untouched.
-            </p>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setDemoMode(false)}
-            className="h-8 gap-1 text-xs border-amber-500/40 bg-background/60 shrink-0"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            Exit Demo
-          </Button>
-        </div>
-      )}
 
       {/* ── UNIFIED INSTITUTIONAL HEADER ─────────────────────────── */}
       <CollegePageHeader
@@ -267,7 +238,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
                 <span>{activeData.college.location}</span>
               </>
             )}
-            {activeData?.lastUpdated && !demoMode && (
+            {activeData?.lastUpdated && (
               <>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -290,7 +261,7 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
               variant="outline"
               size="sm"
               onClick={() => void loadDashboard()}
-              disabled={loading || demoMode}
+              disabled={loading}
               className="gap-1.5"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
@@ -315,19 +286,6 @@ export function CollegeDashboardClient({ college }: { college: CollegeProfile })
           </>
         }
       />
-
-      {/* ── ONBOARDING CHECKLIST (auto-hides when setup completes) ── */}
-      {!loading && !demoMode && (
-        <CollegeOnboarding
-          collegeCode={collegeCode}
-          hasInstitutionProfile={Boolean(collegeName && collegeCode)}
-          hasDepartmentsAndBatches={availableDepartments.some((d) => d !== "Unspecified") && availableBatches.length > 0}
-          studentsCount={data?.overview.totalStudents ?? 0}
-          companiesCount={companiesCount}
-          drivesCount={data?.overview.totalDrivesCount ?? 0}
-          onPreviewDemo={() => setDemoMode(true)}
-        />
-      )}
 
       {/* ── COHORT FILTERS ───────────────────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">

@@ -20,7 +20,7 @@ const BENEFITS = [
   { icon: Sparkles, title: "Actionable Insights", desc: "Spot topic gaps and next milestones from real data." },
 ]
 
-export function AnalyticsEmptyState({ onPreviewDemo }: { onPreviewDemo: () => void }) {
+export function AnalyticsEmptyState() {
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#18181F] p-6 md:p-10 text-center space-y-6">
@@ -33,8 +33,8 @@ export function AnalyticsEmptyState({ onPreviewDemo }: { onPreviewDemo: () => vo
             Connect your coding profiles to unlock analytics
           </h2>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            Link your public usernames once — CodeHiring pulls real problems solved, streaks, activity calendars,
-            contest ratings, and GitHub contributions. We never ask for platform passwords.
+            Link your public usernames once — CodeHiring pulls verified problems solved, streaks, activity calendars,
+            contest ratings, and GitHub contributions. We never ask for platform passwords and never display sample data.
           </p>
         </div>
 
@@ -48,20 +48,7 @@ export function AnalyticsEmptyState({ onPreviewDemo }: { onPreviewDemo: () => vo
               Connect Platforms <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="default"
-            onClick={onPreviewDemo}
-            className="gap-2 rounded-xl border-zinc-300 dark:border-white/[0.12] bg-transparent hover:bg-muted text-foreground px-5"
-          >
-            Preview Demo Dashboard
-          </Button>
         </div>
-
-        <p className="text-xs text-muted-foreground">
-          Demo preview uses clearly labelled sample data and never alters your account.
-        </p>
 
         {/* Supported platforms */}
         <div className="pt-6 border-t border-zinc-200 dark:border-white/[0.08] space-y-3">
@@ -76,8 +63,8 @@ export function AnalyticsEmptyState({ onPreviewDemo }: { onPreviewDemo: () => vo
               >
                 <PlatformLogo platformId={p.id} size="sm" />
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground truncate">{p.name}</p>
-                  <p className="text-xs text-muted-foreground truncate">{p.detail}</p>
+                  <p className="text-sm font-semibold text-foreground">{p.name}</p>
+                  <p className="text-xs text-muted-foreground">{p.detail}</p>
                 </div>
               </div>
             ))}

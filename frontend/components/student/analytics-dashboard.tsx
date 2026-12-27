@@ -56,7 +56,6 @@ import {
   type ActivityGranularity,
   type DateRangeKey,
 } from "@/frontend/components/student/analytics/helpers"
-import { createSampleAnalyticsStudent } from "@/frontend/components/student/analytics/sample-data"
 import { AnalyticsEmptyState } from "@/frontend/components/student/analytics/analytics-empty-state"
 import { AnalyticsSkeleton } from "@/frontend/components/student/analytics/analytics-skeleton"
 import { InsightsPanel } from "@/frontend/components/student/analytics/insights-panel"
@@ -215,7 +214,7 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
   const [activityGranularity, setActivityGranularity] = useState<ActivityGranularity>("daily")
   const [progressGranularity, setProgressGranularity] = useState<"weekly" | "monthly">("weekly")
   const [selectedContestPlatform, setSelectedContestPlatform] = useState<string>("")
-  const [demoMode, setDemoMode] = useState(false)
+  const [demoMode] = useState(false)
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -346,14 +345,13 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
     }
   }
 
-  // Real student vs explicitly-requested sample preview (never mixed)
-  const sampleStudent = useMemo(() => (demoMode ? createSampleAnalyticsStudent() : null), [demoMode])
+  // Real student records only — no sample/demo preview mode
   const realMetrics = useMemo(() => extractDashboardMetrics(student), [student])
   const isRealEmpty = realMetrics.platformCount === 0
-  const showEmptyState = isRealEmpty && !demoMode
+  const showEmptyState = isRealEmpty
 
-  const activeStudent = demoMode && sampleStudent ? sampleStudent : student
-  const activeDailyActivity = demoMode ? {} : dailyActivity
+  const activeStudent = student
+  const activeDailyActivity = dailyActivity
   const lp = (activeStudent?.linkedPlatforms || {}) as Record<string, any>
 
   const metrics = useMemo(() => extractDashboardMetrics(activeStudent), [activeStudent])
@@ -709,39 +707,6 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
 
   return (
     <div className="max-w-screen-2xl mx-auto w-full space-y-6 pb-10">
-      {/* ══ DEMO MODE BANNER (only when explicitly toggled) ════════ */}
-      {demoMode && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-sm"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Eye className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
-            <p className="text-xs sm:text-sm text-foreground">
-              <strong>Sample Demo Preview:</strong> Showing illustrative placeholder metrics only. None of this is saved to your account.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              asChild
-              size="sm"
-              className="h-8 rounded-lg bg-violet-600 hover:bg-violet-700 text-[#ffffff] border-0 text-xs"
-            >
-              <Link href="/student/platforms">Connect Platforms</Link>
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setDemoMode(false)}
-              className="h-8 gap-1 rounded-lg border-amber-500/40 bg-transparent hover:bg-amber-500/15 text-foreground text-xs"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-              Exit Demo
-            </Button>
-          </div>
-        </div>
-      )}
 
       {/* ══ HEADER ═════════════════════════════════════════════════ */}
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -848,7 +813,7 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
 
       {/* ══ EMPTY STATE OR FULL DASHBOARD ══════════════════════════ */}
       {showEmptyState ? (
-        <AnalyticsEmptyState onPreviewDemo={() => setDemoMode(true)} />
+        <AnalyticsEmptyState />
       ) : (
         <>
           {/* ── 6 KPI CARDS ─────────────────────────────────────────── */}

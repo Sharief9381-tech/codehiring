@@ -294,20 +294,11 @@ export function computeNextStep(
       href: `/student/practice?topic=${encodeURIComponent(weakTopic)}`,
     }
   }
-  const missing = breakdown.checklist.find((item) => !item.done)
-  if (missing) {
-    return {
-      title: missing.label,
-      description: `Completing this adds +${missing.points} points to your CodeHiring Score.`,
-      ctaLabel: "Update profile",
-      href: missing.href,
-    }
-  }
   return {
     title: "Explore open campus drives and jobs",
-    description: "Your profile checklist is complete. Apply to matching roles or keep solving problems.",
-    ctaLabel: "Browse drives",
-    href: "/student/drives",
+    description: "Review verified opportunities matching your college and eligibility criteria.",
+    ctaLabel: "Browse jobs",
+    href: "/student/jobs",
   }
 }
 
