@@ -34,7 +34,7 @@ const PROTECTED_API_PREFIXES = [
   "/api/recruiter/",
   "/api/college/",
   "/api/drives/",
-  "/api/notifications/",
+  "/api/notifications",
   "/api/platforms/",
   "/api/ecosystem/",
   "/api/analytics",

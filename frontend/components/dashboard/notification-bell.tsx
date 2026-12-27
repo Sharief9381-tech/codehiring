@@ -49,25 +49,51 @@ export function NotificationBell() {
   const [unread, setUnread] = useState(0)
   const [loading, setLoading] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const inFlightRef = useRef(false)
+  const stoppedRef = useRef(false)
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const fetchNotifications = async () => {
+    if (stoppedRef.current || inFlightRef.current) return
+    inFlightRef.current = true
     setLoading(true)
     try {
-      const res = await fetch("/api/notifications")
+      const res = await fetch("/api/notifications", {
+        credentials: "include",
+        cache: "no-store",
+      })
+      if (res.status === 401) {
+        // Session ended — stop polling instead of spamming 401s
+        stoppedRef.current = true
+        if (intervalRef.current) {
+          clearInterval(intervalRef.current)
+          intervalRef.current = null
+        }
+        return
+      }
       if (res.ok) {
         const data = await res.json()
         setNotifications(data.notifications ?? [])
         setUnread(data.unread ?? 0)
       }
     } catch {}
-    finally { setLoading(false) }
+    finally {
+      inFlightRef.current = false
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
+    stoppedRef.current = false
     fetchNotifications()
-    // Poll every 60 seconds
-    const interval = setInterval(fetchNotifications, 60000)
-    return () => clearInterval(interval)
+    // Poll every 60 seconds while authenticated
+    intervalRef.current = setInterval(fetchNotifications, 60000)
+    return () => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current)
+        intervalRef.current = null
+      }
+    }
   }, [])
 
   // Close on outside click

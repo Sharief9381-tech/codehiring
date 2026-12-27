@@ -25,7 +25,7 @@ export default function CompareLandingPage() {
   const [query, setQuery] = useState("")
   const [scope, setScope] = useState<(typeof SCOPES)[number]["id"]>("all")
   const [results, setResults] = useState<SearchResult[]>([])
-  const [meVerifiedCollege, setMeVerifiedCollege] = useState(false)
+  const [meHasCollege, setMeHasCollege] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -42,7 +42,7 @@ export default function CompareLandingPage() {
       }
       const body = await res.json()
       setResults(Array.isArray(body.results) ? body.results : [])
-      setMeVerifiedCollege(Boolean(body.meVerifiedCollege))
+      setMeHasCollege(body.meHasCollege !== false)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to search students.")
       setResults([])
@@ -67,7 +67,7 @@ export default function CompareLandingPage() {
         </div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Compare coding profiles</h1>
         <p className="text-sm text-muted-foreground max-w-2xl">
-          Compare your synchronized coding performance against discoverable students using verified college memberships.
+          Compare your synchronized coding performance against discoverable students across colleges, departments, and batches.
           Private contact details, enrollment numbers, resumes, and assessment results are never shared.
         </p>
       </header>
@@ -106,11 +106,6 @@ export default function CompareLandingPage() {
               </button>
             )
           })}
-          {scope === "same_college" && !meVerifiedCollege && !loading && (
-            <span className="text-xs text-amber-700 dark:text-amber-400">
-              Your college membership is not verified yet — same-college matching requires verified membership.
-            </span>
-          )}
         </div>
       </div>
 
@@ -131,8 +126,8 @@ export default function CompareLandingPage() {
             <Users className="h-9 w-9 text-muted-foreground/45" aria-hidden="true" />
             <p className="text-sm font-semibold text-foreground">No discoverable students found</p>
             <p className="text-xs text-muted-foreground max-w-md">
-              {scope === "same_college" && !meVerifiedCollege
-                ? "Verified college membership is required to filter by same college."
+              {scope === "same_college" && !meHasCollege
+                ? "Add your college name in Profile to match with students from the same college."
                 : "Try broadening your scope filter or searching another name, department, or graduation year."}
             </p>
           </div>

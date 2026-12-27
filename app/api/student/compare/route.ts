@@ -244,6 +244,19 @@ async function resolveVerifiedMembership(
   }
 }
 
+function normalizeCollegeName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, " ")
+}
+
+function isSameCollege(a: VerifiedMembershipInfo, b: VerifiedMembershipInfo): boolean {
+  if (a.verified && b.verified && a.collegeId && b.collegeId) {
+    return a.collegeId === b.collegeId
+  }
+  const an = normalizeCollegeName(a.collegeName || "")
+  const bn = normalizeCollegeName(b.collegeName || "")
+  return Boolean(an && bn && an === bn)
+}
+
 function buildPublicComparisonProfile(
   student: any,
   membership: VerifiedMembershipInfo,
@@ -298,15 +311,15 @@ function buildPublicComparisonProfile(
         ? id === "leetcode"
           ? (Number(s.contestRating) > 0 ? Math.round(Number(s.contestRating)) : null)
           : (Math.max(Number(s.currentRating ?? 0), Number(s.rating ?? 0)) > 0
-              ? Math.round(Math.max(Number(s.currentRating ?? 0), Number(s.rating ?? 0)))
-              : null)
+            ? Math.round(Math.max(Number(s.currentRating ?? 0), Number(s.rating ?? 0)))
+            : null)
         : null
 
     const peakRating =
       state === "value" && id !== "github" && id !== "geeksforgeeks" && id !== "hackerrank"
         ? (Math.max(Number(s.highestRating ?? 0), Number(s.maxRating ?? 0), currentRating ?? 0) > 0
-            ? Math.round(Math.max(Number(s.highestRating ?? 0), Number(s.maxRating ?? 0), currentRating ?? 0))
-            : null)
+          ? Math.round(Math.max(Number(s.highestRating ?? 0), Number(s.maxRating ?? 0), currentRating ?? 0))
+          : null)
         : null
 
     const rawContests =
@@ -371,10 +384,10 @@ function buildPublicComparisonProfile(
       githubState: solved.githubState,
       difficulty: hasDifficulty
         ? {
-            easy: Number(lcStats.easySolved ?? 0),
-            medium: Number(lcStats.mediumSolved ?? 0),
-            hard: Number(lcStats.hardSolved ?? 0),
-          }
+          easy: Number(lcStats.easySolved ?? 0),
+          medium: Number(lcStats.mediumSolved ?? 0),
+          hard: Number(lcStats.hardSolved ?? 0),
+        }
         : null,
     },
     windowStats,
@@ -472,7 +485,7 @@ export async function GET(request: Request) {
 
       const filtered = candidates.filter(({ student, mem }) => {
         if (scope === "same_college") {
-          if (!meMembership.verified || !mem.verified || meMembership.collegeId !== mem.collegeId) return false
+          if (!isSameCollege(meMembership, mem)) return false
         } else if (scope === "same_department") {
           if (!meMembership.department || !mem.department) return false
           if (meMembership.department.toLowerCase() !== mem.department.toLowerCase()) return false
@@ -480,7 +493,7 @@ export async function GET(request: Request) {
           if (!meMembership.graduationYear || !mem.graduationYear) return false
           if (meMembership.graduationYear !== mem.graduationYear) return false
         } else if (scope === "cross_college") {
-          if (meMembership.verified && mem.verified && meMembership.collegeId === mem.collegeId) return false
+          if (isSameCollege(meMembership, mem)) return false
         }
 
         if (query.length >= 2) {
@@ -502,12 +515,13 @@ export async function GET(request: Request) {
         results: filtered.slice(0, 24).map(({ student, mem }) => ({
           id: student._id?.toString(),
           name: student.name || "Student",
-          college: mem.collegeName || "Unverified college",
+          college: mem.collegeName || "College not listed",
           verifiedCollege: mem.verified,
           branch: mem.department,
           graduationYear: mem.graduationYear,
         })),
         meVerifiedCollege: meMembership.verified,
+        meHasCollege: Boolean(meMembership.collegeId || normalizeCollegeName(meMembership.collegeName)),
       })
     }
 
