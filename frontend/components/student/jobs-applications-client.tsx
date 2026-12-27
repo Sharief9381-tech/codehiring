@@ -27,6 +27,7 @@ import {
   extractDashboardMetrics,
   formatShortDate,
 } from "@/frontend/components/student/dashboard/helpers"
+import { isOpportunityExpired } from "@/shared/student-metrics"
 
 const GUEST_PLATFORMS_KEY = "codehiring-guest-platforms"
 const GUEST_PROFILE_KEY = "codehiring-guest-profile"
@@ -55,6 +56,8 @@ interface UnifiedOpportunity {
   myStatus: string | null
   applicationsCount: number | null
   createdAt: string | null
+  isExpired: boolean
+  status?: string | null
 }
 
 interface ApplicationItem {
@@ -157,18 +160,15 @@ function formatSalary(raw: string): string {
   return trimmed
 }
 
-function isPastDeadline(deadline: string | null): boolean {
-  if (!deadline) return false
-  const ms = new Date(deadline).getTime()
-  if (Number.isNaN(ms)) return false
-  const endOfDay = ms + 24 * 60 * 60 * 1000 - 1
-  return Date.now() > endOfDay
+function isPastDeadline(deadline: string | null, status?: string | null): boolean {
+  return isOpportunityExpired(deadline, status)
 }
 
 export function JobsApplicationsClient({ student: initialStudent }: { student: any }) {
   const isGuestMode = !MONGO_ID_RE.test(String(initialStudent?._id ?? ""))
   const [student, setStudent] = useState(initialStudent)
   const [opportunities, setOpportunities] = useState<UnifiedOpportunity[]>([])
+  const [closedOpportunities, setClosedOpportunities] = useState<UnifiedOpportunity[]>([])
   const [applications, setApplications] = useState<ApplicationItem[]>([])
   const [totalJobsCount, setTotalJobsCount] = useState<number>(0)
   const [loading, setLoading] = useState(true)
@@ -176,7 +176,7 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
   const [applyingId, setApplyingId] = useState<string | null>(null)
 
   const [query, setQuery] = useState("")
-  const [sourceFilter, setSourceFilter] = useState<"all" | "saved" | "job" | "drive" | "on_campus" | "off_campus">("all")
+  const [sourceFilter, setSourceFilter] = useState<"all" | "saved" | "job" | "drive" | "on_campus" | "off_campus" | "closed">("all")
   const [typeFilter, setTypeFilter] = useState<"all" | "full-time" | "internship">("all")
   const [appStatusFilter, setAppStatusFilter] = useState<string>("all")
   const [savedIds, setSavedIds] = useState<string[]>([])
@@ -256,13 +256,20 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
       const appMap = new Map<string, ApplicationItem>()
       for (const a of appList) appMap.set(`${a.source}:${a.id}`, a)
 
-      const merged: UnifiedOpportunity[] = []
+      const mergedOpen: UnifiedOpportunity[] = []
+      const mergedClosed: UnifiedOpportunity[] = []
+      const pushOpportunity = (item: UnifiedOpportunity) => {
+        if (item.isExpired) mergedClosed.push(item)
+        else mergedOpen.push(item)
+      }
 
-      for (const j of Array.isArray(jobsJson?.jobs) ? jobsJson.jobs : []) {
+      const mapJob = (j: any): UnifiedOpportunity | null => {
         const id = String(j._id ?? "")
-        if (!id) continue
+        if (!id) return null
         const existingApp = appMap.get(`job:${id}`)
-        merged.push({
+        const deadline = j.deadline ? String(j.deadline) : null
+        const expired = Boolean(j.isExpired) || isOpportunityExpired(deadline, j.status)
+        return {
           id,
           source: "job",
           title: String(j.title ?? "Untitled role"),
@@ -277,21 +284,34 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
           minProblems: Number(j.minProblems ?? 0),
           minRating: Number(j.minRating ?? 0),
           matchScore: typeof j.matchScore === "number" ? j.matchScore : null,
-          deadline: j.deadline ? String(j.deadline) : null,
+          deadline,
           applyUrl: typeof j.applyUrl === "string" && j.applyUrl.trim() ? j.applyUrl.trim() : null,
           postedByRole: String(j.postedByRole ?? "recruiter"),
           hasApplied: Boolean(j.hasApplied || existingApp),
           myStatus: j.myStatus ?? existingApp?.status ?? null,
           applicationsCount: typeof j.applications === "number" ? j.applications : null,
           createdAt: j.createdAt ? String(j.createdAt) : null,
-        })
+          isExpired: expired,
+          status: j.status ? String(j.status) : null,
+        }
+      }
+
+      for (const j of Array.isArray(jobsJson?.jobs) ? jobsJson.jobs : []) {
+        const mapped = mapJob(j)
+        if (mapped) pushOpportunity(mapped)
+      }
+      for (const j of Array.isArray(jobsJson?.closedJobs) ? jobsJson.closedJobs : []) {
+        const mapped = mapJob(j)
+        if (mapped) mergedClosed.push({ ...mapped, isExpired: true })
       }
 
       for (const d of Array.isArray(drivesJson?.drives) ? drivesJson.drives : []) {
         const id = String(d._id ?? "")
         if (!id) continue
         const existingApp = appMap.get(`drive:${id}`)
-        merged.push({
+        const deadline = d.applicationDeadline ? String(d.applicationDeadline) : null
+        const expired = isOpportunityExpired(deadline, d.status)
+        pushOpportunity({
           id,
           source: "drive",
           title: String(d.title ?? "Campus Drive"),
@@ -306,19 +326,22 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
           minProblems: Number(d.eligibility?.minProblems ?? 0),
           minRating: Number(d.eligibility?.minRating ?? 0),
           matchScore: null,
-          deadline: d.applicationDeadline ? String(d.applicationDeadline) : null,
+          deadline,
           applyUrl: null,
           postedByRole: String(d.postedByRole ?? "college"),
           hasApplied: Boolean(existingApp),
           myStatus: existingApp?.status ?? null,
           applicationsCount: null,
           createdAt: d.createdAt ? String(d.createdAt) : null,
+          isExpired: expired,
+          status: d.status ? String(d.status) : null,
         })
       }
 
-      setOpportunities(merged)
+      setOpportunities(mergedOpen)
+      setClosedOpportunities(mergedClosed)
       setApplications(appList)
-      setTotalJobsCount(typeof jobsJson?.totalJobs === "number" ? jobsJson.totalJobs : merged.length)
+      setTotalJobsCount(typeof jobsJson?.totalJobs === "number" ? jobsJson.totalJobs : mergedOpen.length)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load jobs and applications.")
     } finally {
@@ -334,7 +357,13 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
 
   const filteredOpportunities = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return opportunities.filter((item) => {
+    const pool =
+      sourceFilter === "closed"
+        ? closedOpportunities
+        : sourceFilter === "saved"
+          ? [...opportunities, ...closedOpportunities]
+          : opportunities
+    return pool.filter((item) => {
       if (sourceFilter === "saved" && !savedIds.includes(`${item.source}:${item.id}`)) return false
       if (sourceFilter === "job" && item.source !== "job") return false
       if (sourceFilter === "drive" && item.source !== "drive") return false
@@ -350,7 +379,7 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
       }
       return true
     })
-  }, [opportunities, savedIds, sourceFilter, typeFilter, query])
+  }, [opportunities, closedOpportunities, savedIds, sourceFilter, typeFilter, query])
 
   const filteredApplications = useMemo(() => {
     if (appStatusFilter === "all") return applications
@@ -367,6 +396,10 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
   }, [applications])
 
   const handleApply = async (item: UnifiedOpportunity) => {
+    if (isPastDeadline(item.deadline, item.status) || item.isExpired) {
+      toast.error("Application closed — the deadline for this opportunity has passed.")
+      return
+    }
     if (isGuestMode) {
       if (item.applyUrl) {
         window.open(item.applyUrl, "_blank", "noopener,noreferrer")
@@ -628,10 +661,13 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
       <section id="open-jobs" className="space-y-4 pt-2 border-t border-border/70 scroll-mt-20">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
-            <h2 className="text-lg font-bold text-foreground">Open Opportunities</h2>
+            <h2 className="text-lg font-bold text-foreground">
+              {sourceFilter === "closed" ? "Closed Opportunities" : "Open Opportunities"}
+            </h2>
             <p className="text-xs text-muted-foreground">
-              Showing {filteredOpportunities.length} of {opportunities.length} eligible roles & drives
-              {student?.collegeCode ? ` · College: ${String(student.collegeCode).toUpperCase()}` : " · Add your college code in Profile to see college-only roles"}.
+              {sourceFilter === "closed"
+                ? `Showing ${filteredOpportunities.length} of ${closedOpportunities.length} closed or expired postings (applications disabled).`
+                : `Showing ${filteredOpportunities.length} of ${opportunities.length} active eligible roles & drives${student?.collegeCode ? ` · College: ${String(student.collegeCode).toUpperCase()}` : " · Add your college code in Profile to see college-only roles"}.`}
             </p>
           </div>
           <div className="relative w-full md:w-72">
@@ -654,7 +690,8 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
-              { key: "all", label: "All" },
+              { key: "all", label: `Open (${opportunities.length})` },
+              { key: "closed", label: `Closed (${closedOpportunities.length})` },
               { key: "saved", label: `Saved (${savedIds.length})` },
               { key: "job", label: "Jobs" },
               { key: "drive", label: "Drives" },
@@ -748,7 +785,7 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
             {filteredOpportunities.map((item) => {
               const key = `${item.source}:${item.id}`
               const isSaved = savedIds.includes(key)
-              const pastDue = isPastDeadline(item.deadline)
+              const pastDue = item.isExpired || isPastDeadline(item.deadline, item.status)
               const isApplying = applyingId === key
               const matchInfo = evaluateJobMatchVisibility(student, metrics, {
                 skills: item.skills,
@@ -880,11 +917,21 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
                         <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
                         Applied
                       </Button>
+                    ) : pastDue ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled
+                        className="flex-1 rounded-xl bg-muted text-muted-foreground border border-border cursor-not-allowed"
+                      >
+                        <Clock className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                        Application Closed
+                      </Button>
                     ) : (
                       <Button
                         type="button"
                         size="sm"
-                        disabled={isApplying || (pastDue && !item.applyUrl)}
+                        disabled={isApplying}
                         onClick={() => void handleApply(item)}
                         className="flex-1 gap-1.5 rounded-xl bg-zinc-900 text-[#ffffff] hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200 border-0 disabled:opacity-50"
                       >
@@ -896,13 +943,13 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
                         ) : (
                           <>
                             <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                            {isApplying ? "Applying..." : pastDue ? "Deadline Passed" : "Apply Now"}
+                            {isApplying ? "Applying..." : "Apply Now"}
                           </>
                         )}
                       </Button>
                     )}
 
-                    {item.applyUrl && !isGuestMode && (
+                    {item.applyUrl && !isGuestMode && !pastDue && (
                       <Button
                         asChild
                         size="sm"

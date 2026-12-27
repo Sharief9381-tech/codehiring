@@ -1,7 +1,11 @@
-﻿@import 'tailwindcss';
+@import 'tailwindcss';
 @import 'tw-animate-css';
 
 @custom-variant dark (&:is(.dark *));
+
+html {
+  scroll-padding-top: 4.5rem;
+}
 
 /* -- Premium Dark-First Design Tokens ---------------------------- */
 :root {

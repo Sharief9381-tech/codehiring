@@ -416,20 +416,32 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
     }
   }, [lp])
 
-  // Verified topic analysis
+  // Verified topic analysis — strict sample-size threshold (never classifies 100% or tiny samples as weaknesses)
   const activeTopics = useMemo(
     () =>
       dsaTopics
         .filter((t) => t.solved !== null && t.attempted !== null)
-        .sort((a, b) => (b.solved ?? 0) - (a.solved ?? 0)),
+        .sort((a, b) => (b.attempted ?? 0) - (a.attempted ?? 0)),
     [dsaTopics],
   )
-  const strongestTopics = useMemo(() => activeTopics.slice(0, 3), [activeTopics])
+  const strongestTopics = useMemo(
+    () =>
+      activeTopics
+        .filter((t) => t.classification === "strong")
+        .sort((a, b) => (b.successRatePct ?? 0) - (a.successRatePct ?? 0) || (b.solved ?? 0) - (a.solved ?? 0))
+        .slice(0, 4),
+    [activeTopics],
+  )
   const weakestTopics = useMemo(
     () =>
-      [...activeTopics]
-        .sort((a, b) => (a.successRatePct ?? 0) - (b.successRatePct ?? 0))
-        .slice(0, 3),
+      activeTopics
+        .filter((t) => t.classification === "needs_improvement")
+        .sort((a, b) => (a.successRatePct ?? 0) - (b.successRatePct ?? 0) || (b.attempted ?? 0) - (a.attempted ?? 0))
+        .slice(0, 4),
+    [activeTopics],
+  )
+  const insufficientTopics = useMemo(
+    () => activeTopics.filter((t) => t.classification === "insufficient_data"),
     [activeTopics],
   )
 
@@ -1346,45 +1358,84 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
 
               {activeTopics.length > 0 ? (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] p-3.5 space-y-2">
-                      <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Strongest Topics</p>
-                      {strongestTopics.map((t) => (
-                        <div key={t.topic} className="flex items-center justify-between text-xs gap-2">
-                          <span className="font-medium text-foreground truncate">{t.topic}</span>
-                          <span className="tabular-nums font-semibold text-foreground shrink-0">
-                            {t.solved} solved
-                          </span>
-                        </div>
-                      ))}
+                      <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Strong Topics</p>
+                      {strongestTopics.length > 0 ? (
+                        strongestTopics.map((t) => (
+                          <div key={t.topic} className="flex items-start justify-between text-xs gap-2">
+                            <span className="font-medium text-foreground break-words">{t.topic}</span>
+                            <span className="tabular-nums font-semibold text-foreground shrink-0">
+                              {t.successRatePct}% ({t.solved}/{t.attempted})
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-xs text-muted-foreground">No topics at 75%+ with 3+ attempts yet.</p>
+                      )}
                     </div>
                     <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-3.5 space-y-2">
                       <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">Needs Improvement</p>
-                      {weakestTopics.map((t) => (
-                        <div key={t.topic} className="flex items-center justify-between text-xs gap-2">
-                          <span className="font-medium text-foreground truncate">{t.topic}</span>
-                          <span className="tabular-nums font-semibold text-foreground shrink-0">
-                            {t.successRatePct}% rate
-                          </span>
-                        </div>
-                      ))}
+                      {weakestTopics.length > 0 ? (
+                        weakestTopics.map((t) => (
+                          <div key={t.topic} className="flex items-start justify-between text-xs gap-2">
+                            <Link
+                              href={`/student/practice?topic=${encodeURIComponent(t.query)}`}
+                              className="font-medium text-foreground hover:underline break-words"
+                            >
+                              {t.topic}
+                            </Link>
+                            <span className="tabular-nums font-semibold text-foreground shrink-0">
+                              {t.successRatePct}% ({t.solved}/{t.attempted})
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-xs text-muted-foreground">No qualifying weak topics below 60% (min 3 attempts).</p>
+                      )}
+                    </div>
+                    <div className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-2">
+                      <p className="text-xs font-semibold text-muted-foreground">Insufficient Data</p>
+                      {insufficientTopics.length > 0 ? (
+                        insufficientTopics.slice(0, 4).map((t) => (
+                          <div key={t.topic} className="flex items-start justify-between text-xs gap-2">
+                            <span className="font-medium text-foreground break-words">{t.topic}</span>
+                            <span className="tabular-nums text-muted-foreground shrink-0">
+                              {t.attempted}/3 tried
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-xs text-muted-foreground">All active topics meet the 3-problem minimum.</p>
+                      )}
                     </div>
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    Threshold: minimum 3 distinct attempted problems per topic. Strong = 75%+ accepted · Needs Improvement = under 60% accepted. Topics with 100% accuracy are never marked weak.
+                  </p>
 
                   <div className="space-y-2.5">
                     {activeTopics.map((t) => {
                       const pct = t.successRatePct ?? 0
-                      const barColor = pct >= 75 ? "#22C55E" : pct >= 50 ? "#F59E0B" : "#EF4444"
+                      const barColor =
+                        t.classification === "insufficient_data"
+                          ? "#64748B"
+                          : pct >= 75
+                            ? "#22C55E"
+                            : pct >= 60
+                              ? "#F59E0B"
+                              : "#EF4444"
                       return (
                         <Link
                           key={t.topic}
                           href={`/student/practice?topic=${encodeURIComponent(t.query)}`}
                           className="block rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0B0B10]/55 px-3.5 py-2.5 space-y-1.5 transition-colors hover:border-violet-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
                         >
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-semibold text-foreground truncate">{t.topic}</span>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-foreground break-words">{t.topic}</span>
                             <span className="tabular-nums text-muted-foreground shrink-0">
                               <strong className="text-foreground">{t.solved}</strong>/{t.attempted} · {pct}%
+                              {t.classification === "insufficient_data" ? " (low sample)" : ""}
                             </span>
                           </div>
                           <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">

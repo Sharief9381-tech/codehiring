@@ -8,18 +8,22 @@ import { requireRole } from "@/backend/lib/auth-guards"
 import { UserModel } from "@/backend/lib/models/user"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
+import { computeSolvedMetrics, isOpportunityExpired } from "@/shared/student-metrics"
 
 function getStudentStats(student: any) {
-  let totalProblems = 0, highestRating = 0, githubContributions = 0
+  const solved = computeSolvedMetrics(student?.linkedPlatforms)
+  let highestRating = 0
   Object.entries(student.linkedPlatforms || {}).forEach(([pid, data]: [string, any]) => {
-    if (!data?.stats) return
+    if (!data?.stats || pid === "github") return
     const s = data.stats
-    totalProblems += s.totalSolved || s.problemsSolved || 0
-    if (pid === "github") githubContributions = s.totalContributions || 0
     const r = Math.max(s.rating || 0, s.currentRating || 0, s.highestRating || 0, s.contestRating || 0)
     if (r > highestRating) highestRating = r
   })
-  return { totalProblems, highestRating, githubContributions }
+  return {
+    totalProblems: solved.totalReportedProblems ?? 0,
+    highestRating,
+    githubContributions: solved.githubContributions ?? 0,
+  }
 }
 
 export async function POST(request: Request) {
@@ -40,7 +44,15 @@ export async function POST(request: Request) {
 
     // Check job exists and is active
     const job = await db.collection("jobs").findOne({ _id: new ObjectId(jobId), status: "active" })
-    if (!job) return NextResponse.json({ error: "Job not found or closed" }, { status: 404 })
+    if (!job) return NextResponse.json({ error: "Application closed — job not found or no longer active." }, { status: 404 })
+
+    // Enforce application deadline server-side (timezone-safe end-of-day comparison)
+    if (isOpportunityExpired(job.deadline, job.status)) {
+      return NextResponse.json(
+        { error: "Application closed — the application deadline for this role has passed.", closed: true },
+        { status: 400 },
+      )
+    }
 
     // Check already applied
     const alreadyApplied = (job.applicants ?? []).some(

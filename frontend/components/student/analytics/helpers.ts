@@ -1,5 +1,13 @@
 import type { CodeHiringScoreBreakdown } from "@/shared/score"
 import { formatPlatformName } from "@/frontend/components/student/dashboard/helpers"
+import {
+  classifyTopicProficiency,
+  computeSolvedMetrics,
+  MIN_TOPIC_SAMPLE_SIZE,
+  type TopicClassification,
+} from "@/shared/student-metrics"
+
+export { MIN_TOPIC_SAMPLE_SIZE }
 
 export type DateRangeKey = "7d" | "30d" | "3m" | "6m" | "1y"
 export type ActivityGranularity = "daily" | "weekly" | "monthly"
@@ -351,8 +359,7 @@ export interface OverallKpis {
 }
 
 export function computeOverallKpis(linkedPlatforms: Record<string, any>): OverallKpis {
-  let solvedSum = 0
-  let hasSolved = false
+  const solvedMetrics = computeSolvedMetrics(linkedPlatforms)
   let subTotal = 0
   let subOk = 0
   let hasCfSubs = false
@@ -367,12 +374,6 @@ export function computeOverallKpis(linkedPlatforms: Record<string, any>): Overal
     connectedCount++
     const s = raw.stats
     if (!s || typeof s !== "object") continue
-
-    const solved = Number(s.totalSolved ?? s.problemsSolved ?? 0)
-    if (solved > 0) {
-      solvedSum += solved
-      hasSolved = true
-    }
 
     if (pid === "codeforces" && Array.isArray(s.submissions) && s.submissions.length > 0) {
       hasCfSubs = true
@@ -398,19 +399,21 @@ export function computeOverallKpis(linkedPlatforms: Record<string, any>): Overal
       contestSources.push(formatPlatformName(pid))
     }
 
-    const r = Math.max(
-      Number(s.currentRating ?? 0),
-      Number(s.rating ?? 0),
-      Number(s.contestRating ?? 0),
-    )
-    if (r > peakRating) {
-      peakRating = r
-      peakRatingPlatform = formatPlatformName(pid)
+    if (pid !== "github") {
+      const r = Math.max(
+        Number(s.currentRating ?? 0),
+        Number(s.rating ?? 0),
+        Number(s.contestRating ?? 0),
+      )
+      if (r > peakRating) {
+        peakRating = r
+        peakRatingPlatform = formatPlatformName(pid)
+      }
     }
   }
 
   return {
-    totalProblemsSolved: hasSolved ? solvedSum : null,
+    totalProblemsSolved: solvedMetrics.totalReportedProblems,
     totalSubmissions: hasCfSubs ? subTotal : null,
     totalSubmissionsSource: hasCfSubs ? "Verified · Codeforces (recent feed)" : null,
     successfulSubmissions: hasCfSubs ? subOk : null,
@@ -432,6 +435,7 @@ export interface DsaTopicRow {
   difficultySplit: { easy: number; medium: number; hard: number } | null
   source: string | null
   needsWork: boolean
+  classification: TopicClassification
   query: string
 }
 
@@ -464,6 +468,7 @@ export function computeDsaTopics(linkedPlatforms: Record<string, any>): DsaTopic
         difficultySplit: null,
         source: null,
         needsWork: false,
+        classification: "insufficient_data" as TopicClassification,
         query: rule.query,
       }
     }
@@ -504,11 +509,13 @@ export function computeDsaTopics(linkedPlatforms: Record<string, any>): DsaTopic
         difficultySplit: null,
         source: null,
         needsWork: false,
+        classification: "insufficient_data" as TopicClassification,
         query: rule.query,
       }
     }
 
     const successRatePct = Math.round((solved / attempted) * 100)
+    const classification = classifyTopicProficiency(attempted, successRatePct)
     return {
       topic: rule.topic,
       attempted,
@@ -516,7 +523,8 @@ export function computeDsaTopics(linkedPlatforms: Record<string, any>): DsaTopic
       successRatePct,
       difficultySplit: diff.easy + diff.medium + diff.hard > 0 ? diff : null,
       source: "Verified · Codeforces",
-      needsWork: successRatePct < 60,
+      needsWork: classification === "needs_improvement",
+      classification,
       query: rule.query,
     }
   })

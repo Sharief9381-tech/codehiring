@@ -205,32 +205,32 @@ export default function ProblemsPage() {
   const hasFilters = topic || diff || search
 
   return (
-    <div className="min-h-screen" style={{ background: "linear-gradient(135deg,#0d1117 0%,#161b22 100%)" }}>
-      <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
+    <div className="min-h-screen bg-background text-foreground">
+      <div className="max-w-7xl mx-auto px-4 pt-6 pb-10 sm:pt-8 space-y-6 scroll-mt-20">
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4 scroll-mt-20">
           <div>
             <div className="flex items-center gap-3 mb-1">
-              <div className="p-2 rounded-xl" style={{ background: "rgba(99,102,241,0.15)", border: "1px solid rgba(99,102,241,0.3)" }}>
-                <Code2 className="h-5 w-5 text-indigo-400" />
+              <div className="p-2 rounded-xl bg-indigo-500/15 border border-indigo-500/30">
+                <Code2 className="h-5 w-5 text-indigo-500 dark:text-indigo-400" aria-hidden="true" />
               </div>
-              <h1 className="text-2xl font-black text-white">Coding Practice</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">Coding Practice</h1>
             </div>
-            <p className="text-sm text-gray-400 ml-14">
-              {stats.total} problems across {TOPICS.length} topics · {stats.solvedCount} solved
+            <p className="text-sm text-muted-foreground ml-12">
+              {stats.total} problems across {TOPICS.length} topics · {stats.solvedCount} solved locally
             </p>
           </div>
 
           {/* Progress ring */}
-          <div className="flex items-center gap-3 px-4 py-3 rounded-2xl" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
-            <Trophy className="h-4 w-4 text-yellow-400" />
+          <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-card border border-border">
+            <Trophy className="h-4 w-4 text-amber-500" aria-hidden="true" />
             <div>
-              <p className="text-xs text-gray-400">Progress</p>
-              <p className="text-sm font-bold text-white">{stats.solvedCount} / {stats.total}</p>
+              <p className="text-xs text-muted-foreground">Progress</p>
+              <p className="text-sm font-bold text-foreground tabular-nums">{stats.solvedCount} / {stats.total}</p>
             </div>
-            <div className="w-1 h-8 rounded-full bg-gray-700">
-              <div className="w-full rounded-full" style={{ height: `${(stats.solvedCount / stats.total) * 100}%`, background: "linear-gradient(180deg,#10b981,#6366f1)", transition: "height 0.5s" }} />
+            <div className="w-1.5 h-8 rounded-full bg-muted overflow-hidden flex items-end">
+              <div className="w-full rounded-full bg-emerald-500" style={{ height: `${stats.total > 0 ? (stats.solvedCount / stats.total) * 100 : 0}%`, transition: "height 0.5s" }} />
             </div>
           </div>
         </div>
@@ -363,34 +363,28 @@ export default function ProblemsPage() {
               </span>
               <span className="text-xs">{stats.total}</span>
             </button>
-            {/* 2-column grid of topics */}
-            <div className="grid grid-cols-2 gap-1.5">
+            {/* Full-width readable topic list (prevents truncating Dynamic Programming / Heap & Priority Queue / Binary Search Tree) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
               {TOPICS.map(t => {
                 const topicSolved = ALL_PROBLEMS.filter(p => p.track === t.track && solved.has(p.id)).length
                 const topicNew = newProblems.filter(p => p.track === t.track).length
                 const isActive = topic === t.track
                 return (
                   <button key={t.track} onClick={() => setTopic(isActive ? null : t.track)}
-                    className="flex flex-col items-start px-2.5 py-2 rounded-xl text-left transition-all hover:opacity-100"
-                    style={{
-                      background: isActive ? `${t.color}15` : "rgba(255,255,255,0.03)",
-                      border: `1px solid ${isActive ? t.color + "40" : "rgba(255,255,255,0.07)"}`,
-                      color: isActive ? t.color : "#6b7280",
-                      opacity: isActive ? 1 : 0.85,
-                    }}>
-                    {/* Color dot + name */}
-                    <div className="flex items-center gap-1.5 w-full min-w-0">
-                      <div className="h-1.5 w-1.5 rounded-full shrink-0" style={{ background: t.color }} />
-                      <span className="text-[11px] font-semibold truncate leading-tight">{t.label}</span>
+                    title={t.label}
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-colors border ${
+                      isActive ? "bg-card border-primary/40 text-foreground" : "bg-card/60 border-border text-muted-foreground hover:text-foreground hover:bg-muted/40"
+                    }`}>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="h-2 w-2 rounded-full shrink-0" style={{ background: t.color }} aria-hidden="true" />
+                      <span className="text-xs font-medium whitespace-normal break-words leading-snug">{t.label}</span>
                     </div>
-                    {/* Count row */}
-                    <div className="flex items-center gap-1 mt-0.5 ml-3">
-                      <span className="text-[10px]">
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="text-xs tabular-nums text-muted-foreground">
                         {topicSolved > 0 ? `${topicSolved}/` : ""}{t.count + topicNew}
                       </span>
                       {topicNew > 0 && (
-                        <span className="text-[8px] font-bold px-1 py-0.5 rounded-full"
-                          style={{ background: "rgba(99,102,241,0.2)", color: "#a5b4fc" }}>
+                        <span className="text-xs font-semibold px-1.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
                           +{topicNew}
                         </span>
                       )}

@@ -11,6 +11,7 @@ import { requireRole } from "@/backend/lib/auth-guards"
 import { JobModel } from "@/backend/lib/models/job"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { UserModel } from "@/backend/lib/models/user"
+import { isOpportunityExpired } from "@/shared/student-metrics"
 
 export const dynamic = "force-dynamic"
 
@@ -29,7 +30,9 @@ export async function GET() {
     if (!student) return NextResponse.json({ onCampus: [], offCampus: [] })
 
     const collegeCode = String((student as any).collegeCode || "").trim().toUpperCase()
-    const allJobs = await JobModel.findAll({ status: "active" })
+    const rawJobs = await JobModel.findAll({ status: "active" })
+    const nowMs = Date.now()
+    const allJobs = rawJobs.filter((j: any) => !isOpportunityExpired(j.deadline, j.status, nowMs))
 
     // On-campus: posted by a college, matching the student's exact college code
     const onCampus = allJobs

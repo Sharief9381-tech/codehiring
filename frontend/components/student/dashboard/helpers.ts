@@ -1,5 +1,6 @@
 import type { StudentProfile } from "@/shared/types"
 import type { CodeHiringScoreBreakdown } from "@/shared/score"
+import { computeSolvedMetrics, type StudentDataState } from "@/shared/student-metrics"
 
 export interface PlatformCardSummary {
   id: string
@@ -14,6 +15,12 @@ export interface PlatformCardSummary {
 
 export interface DashboardMetrics {
   totalProblems: number
+  totalReportedProblems: number | null
+  estimatedOverlapLow: number | null
+  estimatedOverlapHigh: number | null
+  trackCompletions: number | null
+  solvedState: StudentDataState
+  solvedMethodologyNote: string
   easyProblems: number | null
   mediumProblems: number | null
   hardProblems: number | null
@@ -21,6 +28,7 @@ export interface DashboardMetrics {
   highestRatingPlatform: string | null
   totalContests: number | null
   githubContributions: number | null
+  githubState: StudentDataState
   hasGithub: boolean
   lastSyncedAt: string | null
   platforms: PlatformCardSummary[]
@@ -107,7 +115,8 @@ export function formatDateTime(value: string | Date | null | undefined): string 
 
 export function extractDashboardMetrics(student: StudentProfile): DashboardMetrics {
   const linked = (student.linkedPlatforms || {}) as Record<string, any>
-  let totalProblems = 0
+  const solvedAgg = computeSolvedMetrics(linked)
+  let totalProblems = solvedAgg.totalReportedProblems ?? 0
   let easySum = 0
   let mediumSum = 0
   let hardSum = 0
@@ -117,7 +126,7 @@ export function extractDashboardMetrics(student: StudentProfile): DashboardMetri
   let contestSum = 0
   let hasContests = false
   let hasGithub = false
-  let githubContributions: number | null = null
+  let githubContributions: number | null = solvedAgg.githubContributions
   let latestSyncMs = 0
   let lastSyncedAt: string | null = null
 
@@ -150,8 +159,6 @@ export function extractDashboardMetrics(student: StudentProfile): DashboardMetri
 
     if (s) {
       const solved = Number(s.totalSolved ?? s.problemsSolved ?? 0)
-      if (solved > 0) totalProblems += solved
-
       if (typeof s.easySolved === "number" || typeof s.mediumSolved === "number" || typeof s.hardSolved === "number") {
         hasDifficulty = true
         easySum += Number(s.easySolved ?? 0)
@@ -229,6 +236,12 @@ export function extractDashboardMetrics(student: StudentProfile): DashboardMetri
 
   return {
     totalProblems,
+    totalReportedProblems: solvedAgg.totalReportedProblems,
+    estimatedOverlapLow: solvedAgg.estimatedOverlapLow,
+    estimatedOverlapHigh: solvedAgg.estimatedOverlapHigh,
+    trackCompletions: solvedAgg.trackCompletions,
+    solvedState: solvedAgg.solvedState,
+    solvedMethodologyNote: solvedAgg.methodologyNote,
     easyProblems: hasDifficulty ? easySum : null,
     mediumProblems: hasDifficulty ? mediumSum : null,
     hardProblems: hasDifficulty ? hardSum : null,
@@ -236,6 +249,7 @@ export function extractDashboardMetrics(student: StudentProfile): DashboardMetri
     highestRatingPlatform,
     totalContests: hasContests ? contestSum : null,
     githubContributions,
+    githubState: solvedAgg.githubState,
     hasGithub,
     lastSyncedAt,
     platforms,

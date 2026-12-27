@@ -6,17 +6,18 @@ import { requireRole } from "@/backend/lib/auth-guards"
 import { DriveModel } from "@/backend/lib/models/drive"
 import { UserModel } from "@/backend/lib/models/user"
 import { isDatabaseAvailable } from "@/backend/lib/database"
+import { computeSolvedMetrics, isOpportunityExpired } from "@/shared/student-metrics"
 
 function getStats(student: any) {
-  let totalProblems = 0, highestRating = 0
-  Object.entries(student.linkedPlatforms || {}).forEach(([, data]: [string, any]) => {
-    if (!data?.stats) return
+  const solved = computeSolvedMetrics(student?.linkedPlatforms)
+  let highestRating = 0
+  Object.entries(student.linkedPlatforms || {}).forEach(([pid, data]: [string, any]) => {
+    if (!data?.stats || pid === "github") return
     const s = data.stats
-    totalProblems += s.totalSolved || s.problemsSolved || 0
     const r = Math.max(s.rating || 0, s.currentRating || 0, s.highestRating || 0)
     if (r > highestRating) highestRating = r
   })
-  return { totalProblems, highestRating }
+  return { totalProblems: solved.totalReportedProblems ?? 0, highestRating }
 }
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -28,11 +29,16 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     const { id } = await params
     const drive = await DriveModel.findById(id)
     if (!drive) return NextResponse.json({ error: "Drive not found" }, { status: 404 })
-    if (!["active", "assessment"].includes(drive.status)) return NextResponse.json({ error: "Applications closed" }, { status: 400 })
+    if (!["active", "assessment", "applications_open"].includes(drive.status)) {
+      return NextResponse.json({ error: "Application closed for this drive.", closed: true }, { status: 400 })
+    }
 
-    // Check deadline
-    if (drive.applicationDeadline && new Date(drive.applicationDeadline) < new Date()) {
-      return NextResponse.json({ error: "Application deadline passed" }, { status: 400 })
+    // Timezone-safe end-of-day deadline check
+    if (isOpportunityExpired(drive.applicationDeadline, drive.status)) {
+      return NextResponse.json(
+        { error: "Application closed — the application deadline has passed.", closed: true },
+        { status: 400 },
+      )
     }
 
     // Check already applied

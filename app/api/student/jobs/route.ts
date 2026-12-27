@@ -12,17 +12,18 @@ import { JobModel } from "@/backend/lib/models/job"
 import { matchJobsToStudent } from "@/backend/lib/services/job-matcher"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { UserModel } from "@/backend/lib/models/user"
+import { computeSolvedMetrics, isOpportunityExpired } from "@/shared/student-metrics"
 
 function getStudentStats(student: any) {
-  let totalProblems = 0, rating = 0
+  const solved = computeSolvedMetrics(student?.linkedPlatforms)
+  let rating = 0
   Object.entries(student.linkedPlatforms || {}).forEach(([pid, data]: [string, any]) => {
-    if (!data?.stats) return
+    if (!data?.stats || pid === "github") return
     const s = data.stats
-    totalProblems += s.totalSolved || s.problemsSolved || 0
     const r = Math.max(s.rating || 0, s.currentRating || 0, s.highestRating || 0, s.contestRating || 0)
     if (r > rating) rating = r
   })
-  return { totalProblems, rating }
+  return { totalProblems: solved.totalReportedProblems ?? 0, rating }
 }
 
 export const dynamic = "force-dynamic"
@@ -131,24 +132,39 @@ export async function GET(request: Request) {
       }
       return true
     })
-    // Compute match scores for eligible jobs only and strip other applicants' PII
-    const matched = matchJobsToStudent(studentProfile, eligibleJobs).map((job: any) => {
-      const list = Array.isArray(job.applicants) ? job.applicants : []
-      const mine = list.find((a: any) => String(a?.studentId ?? "") === userId)
-      const { applicants: _removed, ...safeJob } = job
-      return {
-        ...safeJob,
-        hasApplied: Boolean(mine),
-        myStatus: mine?.status ?? null,
-        myAppliedAt: mine?.appliedAt ?? null,
-      }
-    })
+    // Separate active open opportunities from expired/closed ones (preserving historical records)
+    const nowMs = Date.now()
+    const openEligibleJobs = eligibleJobs.filter(
+      (job: any) => !isOpportunityExpired(job.deadline, job.status, nowMs),
+    )
+    const closedEligibleJobs = eligibleJobs.filter(
+      (job: any) => isOpportunityExpired(job.deadline, job.status, nowMs),
+    )
+
+    const sanitizeMatched = (jobList: any[]) =>
+      matchJobsToStudent(studentProfile, jobList).map((job: any) => {
+        const list = Array.isArray(job.applicants) ? job.applicants : []
+        const mine = list.find((a: any) => String(a?.studentId ?? "") === userId)
+        const { applicants: _removed, ...safeJob } = job
+        return {
+          ...safeJob,
+          isExpired: isOpportunityExpired(job.deadline, job.status, nowMs),
+          hasApplied: Boolean(mine),
+          myStatus: mine?.status ?? null,
+          myAppliedAt: mine?.appliedAt ?? null,
+        }
+      })
+
+    const matchedOpen = sanitizeMatched(openEligibleJobs)
+    const matchedClosed = sanitizeMatched(closedEligibleJobs)
 
     return NextResponse.json({
-      jobs: matched,
+      jobs: matchedOpen,
+      closedJobs: matchedClosed,
       matchProfile: studentProfile,
-      totalJobs: allJobs.length,
-      eligibleJobs: eligibleJobs.length,
+      totalJobs: allJobs.filter((j: any) => !isOpportunityExpired(j.deadline, j.status, nowMs)).length,
+      eligibleJobs: openEligibleJobs.length,
+      closedCount: closedEligibleJobs.length,
     })
   } catch (error) {
     console.error("GET /api/student/jobs error:", error)

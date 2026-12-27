@@ -745,18 +745,42 @@ export function DashboardClient({ student: initialStudent }: { student: StudentP
         {/* Column B: Problems Solved Donut (Easy / Medium / Hard) */}
         <section className="lg:col-span-3 rounded-2xl border border-border bg-card p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-orange-500/45 hover:bg-orange-500/[0.03] hover:shadow-md flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="min-w-0">
+              <p
+                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                title={metrics.solvedMethodologyNote}
+              >
                 Problems Solved
               </p>
               <p className="text-3xl font-extrabold tabular-nums text-foreground mt-1 leading-none">
-                {metrics.totalProblems.toLocaleString("en-US")}
+                {metrics.solvedState === "value" && metrics.totalReportedProblems !== null
+                  ? metrics.totalReportedProblems.toLocaleString("en-US")
+                  : metrics.solvedState === "not_connected"
+                    ? "—"
+                    : metrics.solvedState === "sync_failed"
+                      ? "Sync Failed"
+                      : "N/A"}
               </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                {metrics.platformCount > 0
-                  ? `Across ${metrics.platformCount} platform${metrics.platformCount === 1 ? "" : "s"}`
-                  : "No platforms linked"}
+              <p className="text-xs text-muted-foreground mt-1" title={metrics.solvedMethodologyNote}>
+                {metrics.solvedState === "not_connected"
+                  ? "Not Connected · link a platform"
+                  : metrics.solvedState === "not_synced"
+                    ? "Not Synced yet"
+                    : metrics.solvedState === "sync_failed"
+                      ? "Retry sync in Platforms"
+                      : metrics.solvedState === "unavailable"
+                        ? "Unavailable from source"
+                        : metrics.estimatedOverlapLow !== null &&
+                            metrics.estimatedOverlapHigh !== null &&
+                            metrics.estimatedOverlapLow < metrics.estimatedOverlapHigh
+                          ? `Est. ${metrics.estimatedOverlapLow}–${metrics.estimatedOverlapHigh} overlap-adjusted`
+                          : "Platform-reported DSA count"}
               </p>
+              {metrics.trackCompletions !== null && metrics.trackCompletions > 0 && (
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  +{metrics.trackCompletions.toLocaleString("en-US")} track completions (separate)
+                </p>
+              )}
             </div>
             <div className="rounded-lg bg-violet-500/10 p-2 shrink-0">
               <Code2 className="h-4 w-4 text-violet-600 dark:text-violet-400" aria-hidden="true" />

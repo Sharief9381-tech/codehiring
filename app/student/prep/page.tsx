@@ -1554,7 +1554,6 @@ function TopicPractice({ pathId, topic, onBack, aptDifficulty = "Medium+Hard" }:
 // --- Company Assessment Grid (Unstop-style) -----------------------------------
 function CompanyAssessmentGrid({ onSelect, onBack }: { onSelect: (c: any) => void; onBack: () => void }) {
   const [categoryFilter, setCategoryFilter] = useState<string>("All")
-  const [companyFilter, setCompanyFilter]   = useState<string>("All")
   const [roleFilter, setRoleFilter]         = useState<string>("All")
   const [search, setSearch]                 = useState("")
   // Best scores per company from assessment history
@@ -1581,86 +1580,91 @@ function CompanyAssessmentGrid({ onSelect, onBack }: { onSelect: (c: any) => voi
 
   const filtered = ALL_COMPANIES.filter(c => {
     const cat = categoryFilter === "All" || (c as any).category === categoryFilter
-    const comp = companyFilter === "All" || c.name.toLowerCase().includes(companyFilter.toLowerCase())
     const role = roleFilter === "All" || ((c as any).roles ?? []).includes(roleFilter)
-    const srch = !search || c.name.toLowerCase().includes(search.toLowerCase()) || c.desc.toLowerCase().includes(search.toLowerCase()) || (c as any).category?.toLowerCase().includes(search.toLowerCase())
-    return cat && comp && role && srch
+    const q = search.trim().toLowerCase()
+    const srch =
+      !q ||
+      c.name.toLowerCase().includes(q) ||
+      c.desc.toLowerCase().includes(q) ||
+      String((c as any).category ?? "").toLowerCase().includes(q) ||
+      ((c as any).roles ?? []).some((r: string) => r.toLowerCase().includes(q))
+    return cat && role && srch
   })
 
-  const clearAll = () => { setCategoryFilter("All"); setCompanyFilter("All"); setRoleFilter("All"); setSearch("") }
+  const hasFilters = categoryFilter !== "All" || roleFilter !== "All" || search.trim() !== ""
+  const clearAll = () => { setCategoryFilter("All"); setRoleFilter("All"); setSearch("") }
 
   return (
     <div className="flex-1 p-4 md:p-6 max-w-screen-2xl mx-auto w-full space-y-5">
       {/* Header */}
-      <div className="flex items-center gap-4">
-        <button onClick={onBack} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
-          <ArrowLeft className="h-4 w-4" /> Back
+      <div className="flex items-start gap-4 scroll-mt-20">
+        <button onClick={onBack} className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
         </button>
         <div>
-          <h2 className="text-xl font-bold text-foreground">Choose From The Top Roles</h2>
-          <p className="text-sm text-muted-foreground">AI generates real previous-year pattern questions for each company</p>
+          <h2 className="text-xl font-bold text-foreground">Company Track</h2>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            AI-generated practice assessments modeled on common hiring patterns — not official verified company exams.
+          </p>
         </div>
       </div>
 
-      {/* Filters - Unstop style */}
-      <div className="flex items-center gap-3 flex-wrap">
-        {/* Category */}
-        <div className="relative">
-          <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}
-            className="appearance-none pl-4 pr-8 py-2 rounded-full border border-border bg-card text-sm font-medium text-foreground cursor-pointer focus:outline-none focus:border-primary/50 transition-all">
-            {categories.map(c => <option key={c} value={c}>{c === "All" ? "Category: All" : c}</option>)}
-          </select>
-          <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-        </div>
-
-        {/* Company - search input */}
-        <div className="relative">
+      {/* Streamlined single search + role dropdown + reset + count */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
           <input
-            value={companyFilter === "All" ? "" : companyFilter}
-            onChange={e => setCompanyFilter(e.target.value || "All")}
-            placeholder="Search company..."
-            className="pl-9 pr-8 py-2 rounded-full border border-border bg-card text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-all w-48"
+            type="search"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search company, role, or category..."
+            aria-label="Search companies"
+            className="w-full h-9 pl-9 pr-4 rounded-xl border border-border bg-card text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
-          <svg viewBox="0 0 24 24" className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
-          </svg>
-          {companyFilter !== "All" && (
-            <button onClick={() => setCompanyFilter("All")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-xs">✕</button>
-          )}
+          <Sparkles className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" aria-hidden="true" />
         </div>
 
-        {/* Role */}
         <div className="relative">
-          <select value={roleFilter} onChange={e => setRoleFilter(e.target.value)}
-            className="appearance-none pl-4 pr-8 py-2 rounded-full border border-border bg-card text-sm font-medium text-foreground cursor-pointer focus:outline-none focus:border-primary/50 transition-all">
-            <option value="All">Select Role</option>
+          <select
+            value={roleFilter}
+            onChange={e => setRoleFilter(e.target.value)}
+            aria-label="Filter by role"
+            className="h-9 appearance-none pl-3.5 pr-8 rounded-xl border border-border bg-card text-xs sm:text-sm font-medium text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            <option value="All">All Roles</option>
             {allRoles.slice(1).map(r => <option key={r} value={r}>{r}</option>)}
           </select>
-          <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+          <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" aria-hidden="true" />
         </div>
 
-        {/* Search */}
-        <input
-          value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="Search company…"
-          className="pl-4 pr-4 py-2 rounded-full border border-border bg-card text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-all w-40"
-        />
-
-        {/* Clear */}
-        {(categoryFilter !== "All" || companyFilter !== "All" || roleFilter !== "All" || search) && (
-          <button onClick={clearAll} className="text-sm font-semibold text-red-500 hover:text-red-400 transition-colors">
-            Clear All
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={clearAll}
+            className="inline-flex items-center gap-1 h-9 px-3 rounded-xl border border-border bg-card text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Reset Filters
           </button>
         )}
 
-        <span className="ml-auto text-xs text-muted-foreground">{filtered.length} companies</span>
+        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+          {filtered.length} {filtered.length === 1 ? "company" : "companies"}
+        </span>
       </div>
 
-      {/* Category quick pills */}
-      <div className="flex gap-2 flex-wrap">
+      {/* Single canonical category filter system */}
+      <div className="flex gap-2 flex-wrap" role="group" aria-label="Filter companies by category">
         {categories.map(cat => (
-          <button key={cat} onClick={() => setCategoryFilter(cat)}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold border transition-all ${categoryFilter === cat ? "bg-primary text-white border-primary" : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"}`}>
+          <button
+            key={cat}
+            type="button"
+            onClick={() => setCategoryFilter(cat)}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+              categoryFilter === cat
+                ? "bg-primary text-[#ffffff] border-primary"
+                : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+            }`}
+          >
             {cat}
           </button>
         ))}
@@ -1694,13 +1698,13 @@ function CompanyAssessmentGrid({ onSelect, onBack }: { onSelect: (c: any) => voi
                   </div>
                   {/* Completed badge */}
                   {completed && (
-                    <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold shadow">
-                      ✓ Cleared
+                    <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-[#ffffff] text-xs font-semibold shadow">
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Cleared
                     </div>
                   )}
                   {/* Best score (if attempted but not cleared) */}
                   {!completed && best !== undefined && (
-                    <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow">
+                    <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-600 text-[#ffffff] text-xs font-semibold shadow">
                       Best: {best}%
                     </div>
                   )}
@@ -1714,18 +1718,22 @@ function CompanyAssessmentGrid({ onSelect, onBack }: { onSelect: (c: any) => voi
                   <p className="text-xs text-muted-foreground mb-3">{c.name}</p>
 
                   {/* Tags */}
-                  <div className="flex flex-wrap gap-1 mb-3">
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold border"
+                  <div className="flex flex-wrap gap-1.5 mb-3">
+                    <span className="text-xs px-2 py-0.5 rounded-full font-medium border"
                       style={{ background: `${diffColor}15`, color: diffColor, borderColor: `${diffColor}30` }}>
                       {(c as any).difficulty}
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-white/5 text-muted-foreground border border-border">
+                    <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-muted/60 text-muted-foreground border border-border">
                       {c.duration} min
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-white/5 text-muted-foreground border border-border">
+                    <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-muted/60 text-muted-foreground border border-border">
                       {c.questions} Qs
                     </span>
                   </div>
+                  <p className="text-xs text-muted-foreground mb-3 inline-flex items-center gap-1">
+                    <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    AI-generated practice pattern
+                  </p>
 
                   {/* Start/Retake button */}
                   <button
