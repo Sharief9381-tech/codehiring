@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb"
 import { sanitizeUser } from "@/backend/lib/auth"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { isSafeHttpUrl, sanitizeClientUpdate } from "@/backend/lib/rbac"
+import { assertNoMongoOperators, UnsafeQueryError } from "@/backend/lib/db-security"
 import { logAccessEvent } from "@/backend/lib/access-audit"
 import { UserModel } from "@/backend/lib/models/user"
 import { safeLogError } from "@/backend/lib/token-security"
@@ -30,6 +31,24 @@ export async function PATCH(request: Request) {
     }
 
     const body = await request.json().catch(() => ({}))
+    try {
+      assertNoMongoOperators(body)
+    } catch (err) {
+      if (err instanceof UnsafeQueryError) {
+        void logAccessEvent({
+          actorId: userId,
+          actorRole: String(user.role ?? "student"),
+          organizationId: (user as any).collegeId ?? null,
+          action: "nosql_operator_blocked",
+          entityType: "student",
+          entityId: userId,
+          outcome: "denied",
+          reason: "mongo_operator_in_payload",
+        })
+        return NextResponse.json({ error: "Invalid request payload." }, { status: 400 })
+      }
+      throw err
+    }
     const { updates, rejectedProtected } = sanitizeClientUpdate(body, ALLOWED_FIELDS)
 
     if (rejectedProtected.length > 0) {
@@ -64,7 +83,7 @@ export async function PATCH(request: Request) {
         delete updates.privacySettings
       } else {
         const cleanPrivacy: Record<string, boolean> = {}
-        for (const key of ["allowPeerComparison", "allowRecruiterDiscovery", "showContactToRecruiters"]) {
+        for (const key of ["allowPublicProfile", "allowPeerComparison", "allowRecruiterDiscovery", "showContactToRecruiters"]) {
           if (typeof updates.privacySettings[key] === "boolean") {
             cleanPrivacy[key] = updates.privacySettings[key]
           }

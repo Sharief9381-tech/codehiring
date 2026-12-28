@@ -81,12 +81,36 @@ const nextConfig = {
     ]
   },
   async headers() {
+    const noStoreHeaders = [
+      { key: "Cache-Control", value: "private, no-store, max-age=0, must-revalidate" },
+      { key: "Pragma", value: "no-cache" },
+    ]
+    const privateApiPaths = [
+      "/api/auth/:path*",
+      "/api/student/:path*",
+      "/api/college/:path*",
+      "/api/recruiter/:path*",
+      "/api/admin/:path*",
+      "/api/drives/:path*",
+      "/api/ecosystem/:path*",
+      "/api/notifications/:path*",
+      "/api/notifications",
+      "/api/analytics/:path*",
+      "/api/analytics",
+      "/api/platforms/:path*",
+      "/api/platforms",
+    ]
     return [
       {
-        // Apply to all routes
+        // Apply baseline security headers to all routes
         source: "/:path*",
         headers: securityHeaders,
       },
+      // Prevent public/proxy caching on all private API responses
+      ...privateApiPaths.map((source) => ({
+        source,
+        headers: noStoreHeaders,
+      })),
     ]
   },
 }

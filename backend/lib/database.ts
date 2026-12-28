@@ -1,16 +1,31 @@
 import { MongoClient, Db } from 'mongodb'
-
-if (!process.env.MONGODB_URI) {
-  console.warn('MONGODB_URI environment variable is not set. Database features will be disabled.')
-}
+import { isEncryptedMongoUri, sanitizeDatabaseErrorMessage } from '@/backend/lib/db-security'
+import { safeLogError } from '@/backend/lib/token-security'
 
 const uri = process.env.MONGODB_URI
+
+if (!uri) {
+  console.warn('MONGODB_URI environment variable is not set. Database features will be disabled.')
+} else if (process.env.NODE_ENV === 'production' && !isEncryptedMongoUri(uri, 'production')) {
+  safeLogError('database:insecure-uri', new Error('UnencryptedMongoUriRejected'))
+}
 
 let client: MongoClient | null = null
 let clientPromise: Promise<MongoClient> | null = null
 
+function assertSafeUri(): string {
+  if (!uri) {
+    throw new Error(sanitizeDatabaseErrorMessage('database'))
+  }
+  if (process.env.NODE_ENV === 'production' && !isEncryptedMongoUri(uri, 'production')) {
+    throw new Error(sanitizeDatabaseErrorMessage('tls-required'))
+  }
+  return uri
+}
+
 function getClientPromise(): Promise<MongoClient> | null {
   if (!uri) return null
+  const safeUri = assertSafeUri()
 
   if (process.env.NODE_ENV === 'development') {
     const globalWithMongo = global as typeof globalThis & {
@@ -18,7 +33,7 @@ function getClientPromise(): Promise<MongoClient> | null {
       _mongoClient?: MongoClient
     }
     if (!globalWithMongo._mongoClientPromise) {
-      const c = new MongoClient(uri, {
+      const c = new MongoClient(safeUri, {
         serverSelectionTimeoutMS: 10000,
         connectTimeoutMS: 10000,
         socketTimeoutMS: 30000,
@@ -32,44 +47,39 @@ function getClientPromise(): Promise<MongoClient> | null {
       })
     }
     return globalWithMongo._mongoClientPromise
-  } else {
-    // Production — lazy singleton, reused across warm invocations
-    if (!clientPromise) {
-      client = new MongoClient(uri, {
-        serverSelectionTimeoutMS: 10000,
-        connectTimeoutMS: 10000,
-        socketTimeoutMS: 30000,
-        maxPoolSize: 10,
-        // Critical for Vercel serverless: keep connections alive between invocations
-        maxIdleTimeMS: 270000,
-        heartbeatFrequencyMS: 10000,
-      })
-      clientPromise = client.connect().catch(err => {
-        // Reset on failure so next request retries
-        clientPromise = null
-        client = null
-        throw err
-      })
-    }
-    return clientPromise
   }
+
+  // Production — lazy singleton with TLS required
+  if (!clientPromise) {
+    client = new MongoClient(safeUri, {
+      serverSelectionTimeoutMS: 10000,
+      connectTimeoutMS: 10000,
+      socketTimeoutMS: 30000,
+      maxPoolSize: 10,
+      maxIdleTimeMS: 270000,
+      heartbeatFrequencyMS: 10000,
+      tls: true,
+    })
+    clientPromise = client.connect().catch(err => {
+      clientPromise = null
+      client = null
+      throw err
+    })
+  }
+  return clientPromise
 }
 
 export async function getDatabase(): Promise<Db> {
-  if (!uri) {
-    throw new Error('MONGODB_URI is not configured. Please set up your database connection.')
-  }
-
+  assertSafeUri()
   const promise = getClientPromise()
   if (!promise) {
-    throw new Error('MongoDB client not initialized')
+    throw new Error(sanitizeDatabaseErrorMessage('database'))
   }
 
   try {
     const connectedClient = await promise
     return connectedClient.db()
   } catch (error) {
-    // Reset so next request retries with fresh connection
     if (process.env.NODE_ENV === 'development') {
       delete (global as any)._mongoClientPromise
       delete (global as any)._mongoClient
@@ -77,14 +87,18 @@ export async function getDatabase(): Promise<Db> {
       clientPromise = null
       client = null
     }
-    console.error('MongoDB connection error:', error)
-    throw new Error(`Failed to connect to MongoDB: ${error instanceof Error ? error.message : 'Unknown error'}`)
+    safeLogError('database:connect', error)
+    // Never leak connection strings, Atlas shard hostnames, or raw driver errors
+    throw new Error(sanitizeDatabaseErrorMessage('database'))
   }
 }
 
 export function isDatabaseAvailable(): boolean {
-  return !!uri
+  if (!uri) return false
+  if (process.env.NODE_ENV === 'production') {
+    return isEncryptedMongoUri(uri, 'production')
+  }
+  return true
 }
 
-// DO NOT call getClientPromise() at module load time — keep lazy for serverless
 export default null

@@ -1,16 +1,27 @@
 /**
  * GET /api/public/profile/[username]
- * Returns a public student profile by name slug or email prefix.
- * No auth required - safe fields only.
+ * Returns a privacy-safe public student profile by name slug.
+ * - Never matches email prefixes (prevents email enumeration).
+ * - Respects student visibility opt-out & suspension status.
+ * - Never exposes private contact details, roll numbers, CGPA, or resumes.
  */
 import { NextResponse } from "next/server"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { isStudentPubliclyVisible } from "@/backend/lib/data-privacy"
+import { isSafeHttpUrl } from "@/backend/lib/rbac"
+import { safeLogError } from "@/backend/lib/token-security"
 import { computeCodeHiringScore } from "@/shared/score"
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ username: string }> }
 ) {
+  const ip = getIP(req)
+  const rl = await rateLimitDistributed(`public-profile:${ip}`, "public-profile", 30, 60 * 1000)
+  if (!rl.allowed) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 })
+  }
   if (!isDatabaseAvailable()) {
     return NextResponse.json({ error: "Service unavailable" }, { status: 503 })
   }
@@ -18,44 +29,78 @@ export async function GET(
   try {
     const db = await getDatabase()
     const { username } = await params
-    const slug = username.toLowerCase()
-
-    // Search by name slug (lowercase, spaces->hyphens) or email prefix
-    const students = await db
-      .collection("users")
-      .find({ role: "student" }, { projection: { password: 0 } })
-      .toArray()
-
-    const student = students.find((s) => {
-      const nameSlug = s.name?.toLowerCase().replace(/\s+/g, "-")
-      const emailPrefix = s.email?.split("@")[0]?.toLowerCase()
-      return nameSlug === slug || emailPrefix === slug
-    })
-
-    if (!student) {
+    const slug = String(username || "").trim().toLowerCase().slice(0, 80)
+    if (!slug || !/^[a-z0-9-]+$/.test(slug)) {
       return NextResponse.json({ error: "Profile not found" }, { status: 404 })
     }
 
-    // Compute stats
+    // Never match email prefixes and exclude suspended / opted-out accounts
+    const students = await db
+      .collection("users")
+      .find(
+        {
+          role: "student",
+          accountStatus: { $ne: "suspended" },
+          verificationStatus: { $ne: "suspended" },
+          "privacySettings.allowPublicProfile": { $ne: false },
+        },
+        {
+          projection: {
+            _id: 1,
+            name: 1,
+            branch: 1,
+            graduationYear: 1,
+            skills: 1,
+            isOpenToWork: 1,
+            linkedinUrl: 1,
+            linkedPlatforms: 1,
+            stats: 1,
+            createdAt: 1,
+            accountStatus: 1,
+            verificationStatus: 1,
+            privacySettings: 1,
+          },
+        },
+      )
+      .limit(500)
+      .toArray()
+
+    const student = students.find((s) => {
+      const nameSlug = String(s.name ?? "").trim().toLowerCase().replace(/\s+/g, "-")
+      return nameSlug === slug
+    })
+
+    if (!student || !isStudentPubliclyVisible(student as any)) {
+      return NextResponse.json({ error: "Profile not found" }, { status: 404 })
+    }
+
+    // Aggregate public coding statistics without leaking raw internal platform payloads
     let totalProblems = 0, highestRating = 0, githubContributions = 0, contests = 0
     const platformSummary: Record<string, any> = {}
 
     Object.entries(student.linkedPlatforms || {}).forEach(([pid, data]: [string, any]) => {
       if (!data) return
       const s = data.stats
-      const username = data.username || ""
-      if (!s) { platformSummary[pid] = { username, connected: true }; return }
-
-      const problems = s.totalSolved || s.problemsSolved || 0
-      const rating = Math.max(s.rating || 0, s.currentRating || 0, s.highestRating || 0, s.contestRating || 0)
-      const contribs = pid === "github" ? (s.totalContributions || 0) : 0
+      const handle = data.username || ""
+      if (!s) {
+        platformSummary[pid] = { username: handle, connected: true }
+        return
+      }
+      const problems = Number(s.totalSolved || s.problemsSolved || 0)
+      const rating = Math.max(
+        Number(s.rating || 0),
+        Number(s.currentRating || 0),
+        Number(s.highestRating || 0),
+        Number(s.contestRating || 0),
+      )
+      const contribs = pid === "github" ? Number(s.totalContributions || 0) : 0
 
       totalProblems += problems
       if (pid === "github") githubContributions = contribs
       if (rating > highestRating) highestRating = rating
-      contests += s.contests?.length || s.contestsParticipated || s.attendedContestsCount || 0
+      contests += Number(s.contests?.length || s.contestsParticipated || s.attendedContestsCount || 0)
 
-      platformSummary[pid] = { username, problems, rating, contributions: contribs }
+      platformSummary[pid] = { username: handle, problems, rating, contributions: contribs }
     })
 
     const codetrackScore = computeCodeHiringScore(student)
@@ -64,20 +109,19 @@ export async function GET(
       profile: {
         name: student.name,
         branch: student.branch || "",
-        collegeCode: student.collegeCode || "",
         graduationYear: student.graduationYear || null,
-        skills: student.skills || [],
-        isOpenToWork: student.isOpenToWork || false,
-        linkedinUrl: student.linkedinUrl || null,
+        skills: Array.isArray(student.skills) ? student.skills.slice(0, 25) : [],
+        isOpenToWork: Boolean(student.isOpenToWork),
+        linkedinUrl: isSafeHttpUrl(student.linkedinUrl) ? (student.linkedinUrl || null) : null,
         joinedAt: student.createdAt,
       },
       stats: { totalProblems, highestRating, githubContributions, contests },
       platforms: platformSummary,
       codetrackScore,
-      slug: student.name?.toLowerCase().replace(/\s+/g, "-"),
+      slug,
     })
   } catch (error) {
-    console.error("Public profile error:", error)
+    safeLogError("public-profile", error)
     return NextResponse.json({ error: "Failed to load profile" }, { status: 500 })
   }
 }
