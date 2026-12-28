@@ -42,14 +42,19 @@ interface Announcement {
   title: string
   message: string
   type: "general" | "drive" | "training" | "alert"
-  audience: "all" | "branch" | "year"
+  audience: "all" | "year" | "branch" | "branches"
   branch: string | null
+  branches: string[]
   year: string | null
+  years: string[]
   status: "published" | "draft" | "archived"
   pinned: boolean
   scheduledFor?: string | null
   createdAt: string
 }
+
+const DEFAULT_BRANCHES = ["CSE", "IT", "ECE", "EEE", "MECH", "CIVIL", "AI&DS", "AIML", "CSD", "CSM"]
+const DEFAULT_YEARS = ["2025", "2026", "2027", "2028", "2029"]
 
 const CATEGORY_LABEL: Record<string, string> = {
   drive: "Campus Drive",
@@ -64,13 +69,19 @@ const EMPTY_FORM = {
   type: "general" as Announcement["type"],
   audience: "all" as Announcement["audience"],
   branch: "",
+  branches: [] as string[],
+  customBranch: "",
   year: "",
+  years: [] as string[],
   status: "published" as Announcement["status"],
   scheduledFor: "",
 }
 
 export function Announcements() {
   const [list, setList] = useState<Announcement[]>([])
+  const [availableBranches, setAvailableBranches] = useState<string[]>([])
+  const [branchesConfigured, setBranchesConfigured] = useState(false)
+  const [availableYears, setAvailableYears] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
@@ -89,6 +100,9 @@ export function Announcements() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
       setList(Array.isArray(data.announcements) ? data.announcements : [])
+      setAvailableBranches(Array.isArray(data.availableBranches) ? data.availableBranches : [])
+      setBranchesConfigured(Boolean(data.branchesConfigured))
+      setAvailableYears(Array.isArray(data.availableYears) ? data.availableYears : [])
     } catch {
       setError("Unable to load announcements right now. Please retry.")
     } finally {
@@ -105,6 +119,18 @@ export function Announcements() {
       toast.error("Please enter both a title and announcement message.")
       return
     }
+    if (form.audience === "branch" && !form.branch.trim()) {
+      toast.error("Please select a branch.")
+      return
+    }
+    if (form.audience === "branches" && form.branches.length === 0) {
+      toast.error("Please select at least one branch.")
+      return
+    }
+    if (form.audience === "year" && form.years.length === 0) {
+      toast.error("Please select at least one graduation year.")
+      return
+    }
     setSaving(true)
     try {
       const res = await fetch("/api/college/announcements", {
@@ -117,7 +143,14 @@ export function Announcements() {
           type: form.type,
           audience: form.audience,
           branch: form.audience === "branch" ? form.branch.trim() : null,
-          year: form.audience === "year" ? form.year : null,
+          branches:
+            form.audience === "branches"
+              ? form.branches
+              : form.audience === "branch" && form.branch.trim()
+                ? [form.branch.trim()]
+                : [],
+          year: form.audience === "year" ? (form.years[0] || null) : null,
+          years: form.years,
           status: form.status,
           scheduledFor: form.scheduledFor || null,
         }),
@@ -152,7 +185,10 @@ export function Announcements() {
       type: ann.type,
       audience: ann.audience,
       branch: ann.branch || "",
+      branches: Array.isArray(ann.branches) && ann.branches.length > 0 ? ann.branches : ann.branch ? [ann.branch] : [],
+      customBranch: "",
       year: ann.year || "",
+      years: Array.isArray(ann.years) && ann.years.length > 0 ? ann.years : ann.year ? [ann.year] : [],
       status: ann.status,
       scheduledFor: ann.scheduledFor || "",
     })
@@ -216,9 +252,42 @@ export function Announcements() {
     })
     .sort((a, b) => Number(b.pinned) - Number(a.pinned))
 
+  const branchOptions = branchesConfigured
+    ? availableBranches
+    : Array.from(new Set([...availableBranches, ...DEFAULT_BRANCHES])).sort((a, b) => a.localeCompare(b))
+  const yearOptions = Array.from(new Set([...availableYears, ...DEFAULT_YEARS])).sort()
+
+  const toggleBranch = (b: string) => {
+    setForm((p) => ({
+      ...p,
+      branches: p.branches.includes(b) ? p.branches.filter((x) => x !== b) : [...p.branches, b],
+    }))
+  }
+
+  const toggleYear = (y: string) => {
+    setForm((p) => ({
+      ...p,
+      years: p.years.includes(y) ? p.years.filter((x) => x !== y) : [...p.years, y],
+    }))
+  }
+
+  const addCustomBranch = () => {
+    const val = form.customBranch.trim().toUpperCase()
+    if (!val) return
+    setForm((p) => ({
+      ...p,
+      branches: p.branches.includes(val) ? p.branches : [...p.branches, val],
+      customBranch: "",
+    }))
+  }
+
   const audienceLabel = (a: Announcement) => {
-    if (a.audience === "branch" && a.branch) return `Department: ${a.branch}`
-    if (a.audience === "year" && a.year) return `Batch: ${a.year}`
+    const yrList = Array.isArray(a.years) && a.years.length > 0 ? a.years : a.year ? [a.year] : []
+    const brList = Array.isArray(a.branches) && a.branches.length > 0 ? a.branches : a.branch ? [a.branch] : []
+    const yrSuffix = yrList.length > 0 ? ` · Batch ${yrList.join(", ")}` : ""
+    if (a.audience === "branches" && brList.length > 0) return `Branches: ${brList.join(", ")}${yrSuffix}`
+    if (a.audience === "branch" && brList.length > 0) return `Branch: ${brList[0]}${yrSuffix}`
+    if (a.audience === "year" && yrList.length > 0) return `Year: ${yrList.join(", ")}`
     return "All Students"
   }
 
@@ -406,7 +475,7 @@ export function Announcements() {
 
       {/* Create Dialog */}
       <Dialog open={showForm} onOpenChange={setShowForm}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="sm:max-w-xl w-[95vw] max-h-[88vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>New Institutional Announcement</DialogTitle>
             <DialogDescription>
@@ -452,8 +521,9 @@ export function Announcements() {
                   <SelectTrigger className="text-xs"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Students</SelectItem>
-                    <SelectItem value="branch">Specific Department</SelectItem>
-                    <SelectItem value="year">Graduation Batch</SelectItem>
+                    <SelectItem value="year">Year-wise (Graduation Batch)</SelectItem>
+                    <SelectItem value="branch">Branch-wise (Single Branch)</SelectItem>
+                    <SelectItem value="branches">Selected Branches</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -469,36 +539,137 @@ export function Announcements() {
               </div>
             </div>
             {form.audience === "branch" && (
-              <div className="space-y-1.5">
-                <Label htmlFor="ann-branch" className="text-xs font-medium">Target Department</Label>
-                <Input
-                  id="ann-branch"
-                  placeholder="e.g., CSE"
-                  value={form.branch}
-                  onChange={(e) => setForm((p) => ({ ...p, branch: e.target.value }))}
-                />
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="ann-branch" className="text-xs font-medium">Target Branch</Label>
+                  <Input
+                    id="ann-branch"
+                    list="college-branch-options"
+                    placeholder="Select or type branch (e.g., CSE)"
+                    value={form.branch}
+                    onChange={(e) => setForm((p) => ({ ...p, branch: e.target.value }))}
+                  />
+                  <datalist id="college-branch-options">
+                    {branchOptions.map((b) => <option key={b} value={b} />)}
+                  </datalist>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-muted-foreground">Optional: Filter by graduation year(s)</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {yearOptions.map((y) => {
+                      const active = form.years.includes(y)
+                      return (
+                        <button
+                          key={y}
+                          type="button"
+                          onClick={() => toggleYear(y)}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            active
+                              ? "border-[#6D28D9] bg-[#6D28D9] dark:border-[#8B5CF6] dark:bg-[#8B5CF6] text-[#ffffff]"
+                              : "border-border bg-card text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {y}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+            {form.audience === "branches" && (
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium">Select Branches ({form.branches.length} selected)</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Array.from(new Set([...branchOptions, ...form.branches])).map((b) => {
+                      const active = form.branches.includes(b)
+                      return (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() => toggleBranch(b)}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            active
+                              ? "border-[#6D28D9] bg-[#6D28D9] dark:border-[#8B5CF6] dark:bg-[#8B5CF6] text-[#ffffff]"
+                              : "border-border bg-card text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {b}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="Add another branch (e.g., BIO)"
+                      value={form.customBranch}
+                      onChange={(e) => setForm((p) => ({ ...p, customBranch: e.target.value }))}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustomBranch() } }}
+                      className="h-8 text-xs"
+                    />
+                    <Button type="button" variant="outline" size="sm" onClick={addCustomBranch} className="h-8 text-xs shrink-0">
+                      Add
+                    </Button>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-muted-foreground">Optional: Filter by graduation year(s)</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {yearOptions.map((y) => {
+                      const active = form.years.includes(y)
+                      return (
+                        <button
+                          key={y}
+                          type="button"
+                          onClick={() => toggleYear(y)}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            active
+                              ? "border-[#6D28D9] bg-[#6D28D9] dark:border-[#8B5CF6] dark:bg-[#8B5CF6] text-[#ffffff]"
+                              : "border-border bg-card text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {y}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
               </div>
             )}
             {form.audience === "year" && (
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Target Batch</Label>
-                <Select value={form.year} onValueChange={(v) => setForm((p) => ({ ...p, year: v }))}>
-                  <SelectTrigger className="text-xs"><SelectValue placeholder="Select batch" /></SelectTrigger>
-                  <SelectContent>
-                    {["2025", "2026", "2027", "2028", "2029"].map((y) => (
-                      <SelectItem key={y} value={y}>Batch {y}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label className="text-xs font-medium">Select Graduation Year(s)</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {yearOptions.map((y) => {
+                    const active = form.years.includes(y)
+                    return (
+                      <button
+                        key={y}
+                        type="button"
+                        onClick={() => toggleYear(y)}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          active
+                            ? "border-[#6D28D9] bg-[#6D28D9] dark:border-[#8B5CF6] dark:bg-[#8B5CF6] text-[#ffffff]"
+                            : "border-border bg-card text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Batch {y}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             )}
             <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
               <strong className="text-foreground">Audience preview:</strong>{" "}
               {form.audience === "all"
                 ? "All registered students in your institution"
-                : form.audience === "branch"
-                  ? `Students in department "${form.branch || "…"}"`
-                  : `Students in graduation batch "${form.year || "…"}"`}
+                : form.audience === "branches"
+                  ? `${form.branches.length > 0 ? `Selected branches: ${form.branches.join(", ")}` : "Select one or more branches"}${form.years.length > 0 ? ` · Batch ${form.years.join(", ")}` : ""}`
+                  : form.audience === "branch"
+                    ? `Students in branch "${form.branch || "…"}"${form.years.length > 0 ? ` · Batch ${form.years.join(", ")}` : ""}`
+                    : `Students in graduation batch "${form.years.length > 0 ? form.years.join(", ") : "…"}"`}
               {form.scheduledFor ? ` · Scheduled for ${formatReadableDate(form.scheduledFor)}` : ""}
             </div>
             <div className="flex justify-end gap-2 pt-2 border-t border-border">

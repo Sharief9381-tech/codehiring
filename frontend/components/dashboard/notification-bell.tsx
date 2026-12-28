@@ -106,7 +106,10 @@ export function NotificationBell() {
   }, [])
 
   const markRead = async (id: string) => {
-    await fetch(`/api/notifications/read?id=${id}`, { method: "POST" }).catch(() => {})
+    await fetch(`/api/notifications/read?id=${encodeURIComponent(id)}`, {
+      method: "POST",
+      credentials: "include",
+    }).catch(() => {})
     setNotifications((prev) =>
       prev.map((n) => (n._id === id ? { ...n, read: true } : n))
     )
@@ -114,7 +117,10 @@ export function NotificationBell() {
   }
 
   const markAllRead = async () => {
-    await fetch("/api/notifications/read?all=1", { method: "POST" }).catch(() => {})
+    await fetch("/api/notifications/read?all=1", {
+      method: "POST",
+      credentials: "include",
+    }).catch(() => {})
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
     setUnread(0)
   }
@@ -122,7 +128,14 @@ export function NotificationBell() {
   return (
     <div ref={ref} className="relative">
       <button
-        onClick={() => { setOpen(!open); if (!open) fetchNotifications() }}
+        onClick={() => {
+          const nextOpen = !open
+          setOpen(nextOpen)
+          if (nextOpen) {
+            stoppedRef.current = false
+            void fetchNotifications()
+          }
+        }}
         className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors relative"
         aria-label="Notifications"
       >

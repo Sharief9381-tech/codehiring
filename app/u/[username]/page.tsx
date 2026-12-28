@@ -42,7 +42,7 @@ export default async function PublicProfilePage({ params }: Props) {
   if (!student) notFound()
 
   // Compute stats
-  let totalProblems = 0, highestRating = 0, githubContributions = 0, contests = 0
+  let totalProblems = 0, highestRating = 0, githubContributions = 0, githubRepos = 0, contests = 0
   const platformEntries: [string, any][] = []
 
   Object.entries(student.linkedPlatforms || {}).forEach(([pid, data]: [string, any]) => {
@@ -52,13 +52,17 @@ export default async function PublicProfilePage({ params }: Props) {
     const problems = s?.totalSolved || s?.problemsSolved || 0
     const rating = Math.max(s?.rating || 0, s?.currentRating || 0, s?.highestRating || 0, s?.contestRating || 0)
     const contribs = pid === "github" ? (s?.totalContributions || 0) : 0
+    const repos = pid === "github" && typeof s?.publicRepos === "number" ? s.publicRepos : 0
 
     totalProblems += problems
-    if (pid === "github") githubContributions = contribs
+    if (pid === "github") {
+      githubContributions = contribs
+      githubRepos = repos
+    }
     if (rating > highestRating) highestRating = rating
     contests += s?.contests?.length || s?.contestsParticipated || s?.attendedContestsCount || 0
 
-    platformEntries.push([pid, { username: uname, problems, rating, contributions: contribs }])
+    platformEntries.push([pid, { username: uname, problems, rating, contributions: contribs, repos }])
   })
 
   const codehiringScore = computeCodeHiringScore(student)
@@ -144,15 +148,16 @@ export default async function PublicProfilePage({ params }: Props) {
           {[
             { label: "Problems Solved", value: totalProblems, icon: Code2, color: "text-blue-500", bg: "bg-blue-500/10" },
             { label: "Highest Rating", value: highestRating || "-", icon: Star, color: "text-amber-500", bg: "bg-amber-500/10" },
-            { label: "GitHub Contributions", value: githubContributions, icon: GitBranch, color: "text-green-500", bg: "bg-green-500/10" },
+            { label: "GitHub Contributions", value: githubContributions, sub: `${githubRepos} repos`, icon: GitBranch, color: "text-green-500", bg: "bg-green-500/10" },
             { label: "Contests", value: contests, icon: Trophy, color: "text-purple-500", bg: "bg-purple-500/10" },
-          ].map((item) => (
+          ].map((item: any) => (
             <div key={item.label} className="rounded-xl border border-border bg-card p-4">
               <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${item.bg} mb-3`}>
                 <item.icon className={`h-5 w-5 ${item.color}`} />
               </div>
               <p className="text-2xl font-bold text-foreground">{item.value}</p>
               <p className="text-xs text-muted-foreground mt-0.5">{item.label}</p>
+              {item.sub && <p className="text-xs text-muted-foreground/80 mt-0.5">{item.sub}</p>}
             </div>
           ))}
         </div>
@@ -175,7 +180,13 @@ export default async function PublicProfilePage({ params }: Props) {
                     <div className="text-right shrink-0">
                       {pdata.problems > 0 && <p className="text-sm font-bold text-foreground">{pdata.problems}</p>}
                       {pdata.rating > 0 && <p className="text-xs text-muted-foreground">{pdata.rating} rating</p>}
-                      {pdata.contributions > 0 && <p className="text-xs text-muted-foreground">{pdata.contributions} contrib</p>}
+                      {pid === "github" && (
+                        <>
+                          <p className="text-xs text-muted-foreground">{pdata.contributions} contrib</p>
+                          <p className="text-xs text-muted-foreground">{pdata.repos} repos</p>
+                        </>
+                      )}
+                      {pid !== "github" && pdata.contributions > 0 && <p className="text-xs text-muted-foreground">{pdata.contributions} contrib</p>}
                     </div>
                     <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
                   </div>

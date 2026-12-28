@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import React, { useState, useEffect, useRef, useCallback, Suspense } from "react"
 import Link from "next/link"
@@ -48,14 +48,17 @@ const cardS: React.CSSProperties = {
 }
 
 /* controlled input with focus glow */
-function GlassInput({ id, type = "text", placeholder, value, onChange, required, autoComplete, iconLeft, iconRight, onFocus: onFocusProp, style }: {
+function GlassInput({ id, type = "text", placeholder, value, onChange, required, autoComplete, iconLeft, iconRight, onFocus: onFocusProp, style, readOnly, disabled }: {
   id?: string; type?: string; placeholder?: string; value: string;
   onChange: (v: string) => void; required?: boolean; autoComplete?: string;
   iconLeft?: React.ReactNode; iconRight?: React.ReactNode;
   onFocus?: () => void;
-  style?: React.CSSProperties
+  style?: React.CSSProperties;
+  readOnly?: boolean;
+  disabled?: boolean;
 }) {
   const [focused, setFocused] = useState(false)
+  const locked = Boolean(readOnly || disabled)
   return (
     <div style={{ position: "relative" }}>
       {iconLeft && (
@@ -64,10 +67,19 @@ function GlassInput({ id, type = "text", placeholder, value, onChange, required,
         </div>
       )}
       <input id={id} type={type} placeholder={placeholder} value={value}
-        onChange={e => onChange(e.target.value)}
-        onFocus={() => { setFocused(true); onFocusProp?.() }} onBlur={() => setFocused(false)}
+        className="auth-input"
+        onChange={e => { if (!locked) onChange(e.target.value) }}
+        onFocus={() => { if (!locked) { setFocused(true); onFocusProp?.() } }} onBlur={() => setFocused(false)}
         required={required} autoComplete={autoComplete}
-        style={{ ...(focused ? inputFocus : inputS), ...(iconLeft ? { paddingLeft: 40 } : {}), ...(iconRight ? { paddingRight: 42 } : {}), ...style, WebkitTextFillColor: "#ffffff" }}
+        readOnly={readOnly}
+        disabled={disabled}
+        style={{
+          ...(focused && !locked ? inputFocus : inputS),
+          ...(iconLeft ? { paddingLeft: 40 } : {}),
+          ...(iconRight ? { paddingRight: 42 } : {}),
+          ...(locked ? { opacity: 0.78, cursor: "not-allowed", background: "rgba(255,255,255,0.03)" } : {}),
+          ...style,
+        }}
       />
       {iconRight && (
         <div style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", display: "flex" }}>
@@ -149,11 +161,12 @@ function CollegeAutocomplete({
               <Search style={{ width: 16, height: 16 }} />
             </span>
             <input
+              className="auth-input"
               type="text" placeholder="Type college name or code…"
               value={q} onChange={e => handleChange(e.target.value)}
               onFocus={() => { if (q.length >= 2) setOpen(true) }}
               autoComplete="off"
-              style={{ ...inputS, paddingLeft: 40, WebkitTextFillColor: "#ffffff" }}
+              style={{ ...inputS, paddingLeft: 40 }}
             />
             {loading && (
               <span style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)" }}>
@@ -210,15 +223,15 @@ function CollegeAutocomplete({
           </div>
           <div>
             <label style={{ ...labelS, marginBottom: 4 }}>College Code (e.g. RVRJC, IITD)</label>
-            <input type="text" placeholder="MYCOLLEGECODE" value={manualCode}
+            <input className="auth-input" type="text" placeholder="MYCOLLEGECODE" value={manualCode}
               onChange={e => setManualCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-              style={{ ...inputS, WebkitTextFillColor: "#ffffff" }} />
+              style={inputS} />
           </div>
           <div>
             <label style={{ ...labelS, marginBottom: 4 }}>College Full Name</label>
-            <input type="text" placeholder="My College of Engineering" value={manualName}
+            <input className="auth-input" type="text" placeholder="My College of Engineering" value={manualName}
               onChange={e => setManualName(e.target.value)}
-              style={{ ...inputS, WebkitTextFillColor: "#ffffff" }} />
+              style={inputS} />
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <button type="button" onClick={() => setNotListed(false)}
@@ -312,6 +325,7 @@ function SignupForm() {
 
   // Email verification state
   const [verifyEmail, setVerifyEmail] = useState("")
+  const [emailVerified, setEmailVerified] = useState(false)
   const [otp, setOtp]                 = useState(["", "", "", "", "", ""])
   const [otpSending, setOtpSending]   = useState(false)
   const [otpVerifying, setOtpVerifying] = useState(false)
@@ -324,6 +338,9 @@ function SignupForm() {
     collegeCode: "", collegeName: "", rollNumber: "", branch: "", graduationYear: "",
     location: "", companyName: "", designation: "",
   })
+  const [collegeBranches, setCollegeBranches] = useState<string[]>([])
+  const [customCollegeBranch, setCustomCollegeBranch] = useState("")
+  const STARTER_COLLEGE_BRANCHES = ["CSE", "IT", "ECE", "EEE", "MECH", "CIVIL", "AI&DS", "CSM", "CSD"]
   // Selected college from autocomplete — { code, name } or null
   const [selectedCollege, setSelectedCollege] = useState<{ code: string; name: string } | null>(null)
 
@@ -400,6 +417,8 @@ function SignupForm() {
       const data = await res.json()
       if (!res.ok) { setError(data.error || "Invalid code"); return }
       setDevOtp(null)
+      setEmailVerified(true)
+      setFormData(p => ({ ...p, email: verifyEmail.trim().toLowerCase() }))
       setStep("verified")
       setTimeout(() => setStep("role"), 1800)
     } catch { setError("Network error. Please try again.") }
@@ -412,7 +431,13 @@ function SignupForm() {
     setCollegeSuggestions(res); setShowSuggestions(res.length > 0)
   }
   const selectCollege = (c: CollegeEntry) => {
-    setFormData(p => ({ ...p, collegeName: c.name, collegeCode: c.code, email: p.email || c.email, location: c.location }))
+    setFormData(p => ({
+      ...p,
+      collegeName: c.name,
+      collegeCode: c.code,
+      email: emailVerified ? p.email : (p.email || c.email),
+      location: c.location,
+    }))
     setCollegeSuggestions([]); setShowSuggestions(false)
   }
 
@@ -428,6 +453,7 @@ function SignupForm() {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...formData,
+          departments: selectedRole === "college" ? collegeBranches : undefined,
           role: selectedRole === "graduate" ? "student" : selectedRole,
           isGraduate: selectedRole === "graduate",
           isOpenToWork: selectedRole === "graduate" ? true : undefined,
@@ -599,9 +625,27 @@ function SignupForm() {
 
               {/* Email */}
               <div>
-                <label style={labelS}>Email</label>
-                <GlassInput type="email" placeholder="you@example.com" value={formData.email} onChange={set("email")} required autoComplete="email"
-                  iconLeft={<Mail style={{ width: 16, height: 16 }} />} />
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                  <label style={{ ...labelS, marginBottom: 0 }}>Email</label>
+                  {emailVerified && (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, fontWeight: 600, color: "#34d399" }}>
+                      <CheckCircle2 style={{ width: 12, height: 12 }} />
+                      Verified (locked)
+                    </span>
+                  )}
+                </div>
+                <GlassInput
+                  type="email"
+                  placeholder="you@example.com"
+                  value={formData.email}
+                  onChange={emailVerified ? () => {} : set("email")}
+                  readOnly={emailVerified}
+                  required
+                  autoComplete="email"
+                  iconLeft={<Mail style={{ width: 16, height: 16 }} />}
+                  iconRight={emailVerified ? <CheckCircle2 style={{ width: 16, height: 16, color: "#34d399", pointerEvents: "none" }} /> : undefined}
+                  style={emailVerified ? { borderColor: "rgba(52,211,153,0.35)" } : undefined}
+                />
               </div>
 
               {/* Student */}
@@ -674,6 +718,83 @@ function SignupForm() {
                 <div>
                   <label style={labelS}>Location</label>
                   <GlassInput placeholder="Auto-filled" value={formData.location} onChange={set("location")} required iconLeft={<MapPin style={{ width: 16, height: 16 }} />} />
+                </div>
+                <div>
+                  <label style={labelS}>Branches Offered This Academic Year ({collegeBranches.length})</label>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+                    {Array.from(new Set([...STARTER_COLLEGE_BRANCHES, ...collegeBranches])).map((b) => {
+                      const active = collegeBranches.includes(b)
+                      return (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() =>
+                            setCollegeBranches((prev) =>
+                              prev.includes(b) ? prev.filter((x) => x !== b) : [...prev, b],
+                            )
+                          }
+                          style={{
+                            padding: "5px 10px",
+                            borderRadius: 8,
+                            fontSize: 12,
+                            fontWeight: 500,
+                            cursor: "pointer",
+                            border: active ? "1px solid rgba(139,92,246,0.9)" : "1px solid rgba(255,255,255,0.12)",
+                            background: active ? "rgba(124,58,237,0.35)" : "rgba(255,255,255,0.04)",
+                            color: active ? "#ffffff" : "rgba(255,255,255,0.65)",
+                          }}
+                        >
+                          {b}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <input
+                      className="auth-input"
+                      type="text"
+                      placeholder="Add another branch (e.g., Chemical, BioTech)"
+                      value={customCollegeBranch}
+                      onChange={(e) => setCustomCollegeBranch(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault()
+                          const val = customCollegeBranch.trim().replace(/\s+/g, " ")
+                          if (val && !collegeBranches.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                            setCollegeBranches((prev) => [...prev, val])
+                          }
+                          setCustomCollegeBranch("")
+                        }
+                      }}
+                      style={{ ...inputS, padding: "8px 12px", fontSize: 13 }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const val = customCollegeBranch.trim().replace(/\s+/g, " ")
+                        if (val && !collegeBranches.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                          setCollegeBranches((prev) => [...prev, val])
+                        }
+                        setCustomCollegeBranch("")
+                      }}
+                      style={{
+                        padding: "0 14px",
+                        borderRadius: 10,
+                        border: "1px solid rgba(139,92,246,0.4)",
+                        background: "rgba(124,58,237,0.18)",
+                        color: "#e9d5ff",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        flexShrink: 0,
+                      }}
+                    >
+                      Add
+                    </button>
+                  </div>
+                  <p style={{ fontSize: 11, color: "rgba(167,139,250,0.65)", marginTop: 6 }}>
+                    You can update this list in College Settings before every new academic year starts.
+                  </p>
                 </div>
               </>}
 

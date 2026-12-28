@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { NotificationModel } from "@/backend/lib/models/notification"
 import { INTERVIEW_ROUND_TYPES } from "@/shared/recruiter-utils"
 
 const VALID_STATUSES = new Set(["scheduled", "completed", "cancelled", "rescheduled"])
@@ -200,6 +201,21 @@ export async function POST(request: Request) {
           $set: { updatedAt: now },
         },
       )
+    }
+
+    // Notify student that an interview has been scheduled
+    if (candidateId) {
+      try {
+        await NotificationModel.create({
+          userId: candidateId,
+          type: "application",
+          title: `Interview scheduled: ${jobTitle}`,
+          message: `${roundType} scheduled for ${new Date(scheduledAt).toLocaleString("en-US")} (${doc.timezone}).`,
+          href: "/student/jobs",
+        })
+      } catch (notifyErr) {
+        console.error("Interview notification error:", notifyErr)
+      }
     }
 
     return NextResponse.json(

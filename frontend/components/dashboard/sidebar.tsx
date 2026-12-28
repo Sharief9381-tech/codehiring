@@ -197,12 +197,11 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
 
   const handleLogout = async () => {
     try {
-      await fetch("/api/auth/logout", { method: "POST" })
+      await fetch("/api/auth/logout", { method: "POST", credentials: "include" })
     } catch {
       // Redirect anyway
     }
-    router.push("/")
-    router.refresh()
+    window.location.assign("/login")
   }
 
   const isRouteActive = (href: string) => {
@@ -212,7 +211,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <SessionWatcher />
+      {!["000000000000000000000000", "000000000000000000000001"].includes(String((user as any)._id ?? "")) && <SessionWatcher />}
 
       {/* Desktop collapsible sidebar */}
       <aside
@@ -453,7 +452,13 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
                       </Link>
                     </DropdownMenuItem>
                   )}
-                  {/* TEMPORARY: Sign Out hidden while login is disabled */}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={handleLogout}
+                    className="gap-2 cursor-pointer rounded-lg text-sm text-rose-600 dark:text-rose-400 focus:text-rose-600 dark:focus:text-rose-400 focus:bg-rose-500/10"
+                  >
+                    <LogOut className="h-4 w-4" aria-hidden="true" /> Log out
+                  </DropdownMenuItem>
                 </div>
               </DropdownMenuContent>
             </DropdownMenu>

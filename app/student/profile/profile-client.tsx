@@ -41,6 +41,7 @@ import { ProfileForm } from "@/frontend/components/student/profile-form"
 import { ActivityHeatmap } from "@/frontend/components/student/activity-heatmap"
 import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
 import { PlatformLogo } from "@/frontend/components/student/platform-logo"
+import { GithubReposSection } from "@/frontend/components/student/github-repos-section"
 import { extractDashboardMetrics, formatDateTime } from "@/frontend/components/student/dashboard/helpers"
 import { getCodeHiringScoreBreakdown } from "@/shared/score"
 
@@ -513,7 +514,17 @@ function ProfileView({
           {
             label: "GitHub",
             val: metrics.githubContributions !== null ? metrics.githubContributions.toLocaleString("en-US") : "—",
-            sub: metrics.githubContributions !== null ? "in the last year" : metrics.hasGithub ? "synced" : "not linked",
+            sub: (() => {
+              const ghRepos = user?.linkedPlatforms?.github?.stats?.publicRepos
+              const repoText = typeof ghRepos === "number" ? `${ghRepos.toLocaleString("en-US")} repos` : null
+              if (metrics.githubContributions !== null) {
+                return repoText ? `Contributions · ${repoText}` : "Contributions (1y)"
+              }
+              if (metrics.hasGithub) {
+                return repoText ? `Synced · ${repoText}` : "Synced"
+              }
+              return "Not linked"
+            })(),
             icon: GitBranch,
             border: "border-t-[4px] border-t-emerald-500",
             iconBg: "bg-emerald-500/10",
@@ -884,6 +895,9 @@ function ProfileView({
           </div>
         </section>
       </div>
+
+      {/* ══ GITHUB PUBLIC REPOSITORIES ══════════════════════════════ */}
+      <GithubReposSection githubEntry={user?.linkedPlatforms?.github} />
 
       {/* ══ VERIFIED 4-PART SCORE BREAKDOWN ═════════════════════════ */}
       <section className="rounded-2xl border border-border bg-card p-5 shadow-xs transition-all duration-200 hover:border-violet-500/45 hover:bg-violet-500/[0.02] hover:shadow-md space-y-4">

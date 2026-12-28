@@ -21,6 +21,7 @@ import {
 import { Button } from "@/frontend/components/ui/button"
 import { AddPlatformDialog } from "@/frontend/components/student/add-platform-dialog"
 import { PlatformLogo } from "@/frontend/components/student/platform-logo"
+import { GithubReposSection } from "@/frontend/components/student/github-repos-section"
 import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
 import {
   extractDashboardMetrics,
@@ -728,6 +729,9 @@ export function PlatformsPageClient({ student: initialStudent }: { student: any 
           })}
         </div>
       )}
+
+      {/* ══ GITHUB PUBLIC REPOSITORIES ══════════════════════════════ */}
+      <GithubReposSection githubEntry={lp.github} />
 
       {/* ══ SUPPORTED CORE PLATFORMS NOT YET CONNECTED ══════════════ */}
       {unconnectedCore.length > 0 && (

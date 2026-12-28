@@ -13,8 +13,8 @@ export type NotificationType =
 export const NOTIFICATION_DEFAULT_HREF: Partial<Record<NotificationType, string>> = {
   job_match:      "/student/jobs",
   platform_sync:  "/student/platforms",
-  shortlist:      "/student/drives",
-  application:    "/student/drives",
+  shortlist:      "/student/jobs",
+  application:    "/student/jobs",
 }
 
 export interface NotificationDocument {
@@ -57,6 +57,21 @@ export const NotificationModel = {
     }
     const result = await db.collection(COLLECTION).insertOne(doc)
     return { ...doc, _id: result.insertedId.toString() }
+  },
+
+  async createMany(
+    items: Array<Omit<NotificationDocument, "_id" | "read" | "createdAt">>,
+  ): Promise<void> {
+    if (!items.length) return
+    const db = await getDatabase()
+    const now = new Date()
+    const docs = items.map((data) => ({
+      ...data,
+      href: data.href ?? NOTIFICATION_DEFAULT_HREF[data.type as NotificationType],
+      read: false,
+      createdAt: now,
+    }))
+    await db.collection(COLLECTION).insertMany(docs)
   },
 
   async markRead(id: string, userId: string): Promise<void> {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { NotificationModel } from "@/backend/lib/models/notification"
 import { ATS_STAGES, normalizeAtsStage } from "@/shared/recruiter-utils"
 
 const VALID_STAGES = new Set<string>(ATS_STAGES)
@@ -104,6 +105,21 @@ export async function PATCH(request: Request) {
 
     if (res.matchedCount === 0) {
       return NextResponse.json({ error: "Application not found" }, { status: 404 })
+    }
+
+    // Notify student about the updated application stage
+    try {
+      const jobDoc = await db.collection("jobs").findOne({ _id: new ObjectId(jobId) }, { projection: { title: 1, companyName: 1 } })
+      const prettyStage = stage.replace(/_/g, " ")
+      await NotificationModel.create({
+        userId: studentId,
+        type: stage === "shortlisted" ? "shortlist" : "application",
+        title: `Application update: ${jobDoc?.title || "Job"}`,
+        message: `${jobDoc?.companyName || "Recruiter"} moved your application to ${prettyStage}.`,
+        href: "/student/jobs",
+      })
+    } catch (notifyErr) {
+      console.error("Pipeline notification error:", notifyErr)
     }
 
     return NextResponse.json({ success: true, historyEntry })

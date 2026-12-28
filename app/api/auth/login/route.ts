@@ -52,7 +52,7 @@ export async function POST(request: Request) {
 
     const user = await findUserByEmail(email)
     if (!user) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
+      return NextResponse.json({ error: "No account exists with this email." }, { status: 404 })
     }
 
     const userId = user._id?.toString()

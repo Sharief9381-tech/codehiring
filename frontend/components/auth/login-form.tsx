@@ -118,6 +118,7 @@ export function LoginForm() {
       <div>
         <label htmlFor="email" style={labelStyle}>Email</label>
         <input
+          className="auth-input"
           id="email"
           name="email"
           type="email"
@@ -128,10 +129,7 @@ export function LoginForm() {
           onBlur={() => setFocused(null)}
           required
           autoComplete="email"
-          style={{
-            ...focusStyle("email"),
-            WebkitTextFillColor: "#ffffff",
-          }}
+          style={focusStyle("email")}
         />
       </div>
 
@@ -150,6 +148,7 @@ export function LoginForm() {
         </div>
         <div style={{ position: "relative" }}>
           <input
+            className="auth-input"
             id="password"
             name="password"
             type={showPassword ? "text" : "password"}
@@ -163,7 +162,6 @@ export function LoginForm() {
             style={{
               ...focusStyle("password"),
               paddingRight: 42,
-              WebkitTextFillColor: "#ffffff",
             }}
           />
           <button

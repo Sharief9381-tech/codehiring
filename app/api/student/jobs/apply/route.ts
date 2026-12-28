@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { UserModel } from "@/backend/lib/models/user"
+import { NotificationModel } from "@/backend/lib/models/notification"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
 import { computeSolvedMetrics, isOpportunityExpired } from "@/shared/student-metrics"
@@ -119,6 +120,31 @@ export async function POST(request: Request) {
 
     if (updateRes.matchedCount === 0) {
       return NextResponse.json({ error: "Already applied or job closed", alreadyApplied: true }, { status: 400 })
+    }
+
+    // Notify both student (confirmation) and recruiter (new applicant)
+    try {
+      const items = [
+        {
+          userId: String(studentId),
+          type: "application" as const,
+          title: `Application submitted: ${job.title}`,
+          message: `Your application to ${job.companyName || "the recruiter"} has been received.`,
+          href: "/student/jobs",
+        },
+      ]
+      if (job.recruiterId) {
+        items.push({
+          userId: String(job.recruiterId),
+          type: "application" as const,
+          title: `New application: ${job.title}`,
+          message: `${student.name} applied for ${job.title}.`,
+          href: "/recruiter/pipeline",
+        })
+      }
+      await NotificationModel.createMany(items)
+    } catch (notifyErr) {
+      console.error("Apply notification error:", notifyErr)
     }
 
     return NextResponse.json({ success: true, message: "Application submitted successfully" })

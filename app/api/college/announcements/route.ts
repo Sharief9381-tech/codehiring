@@ -2,24 +2,68 @@ import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { NotificationModel } from "@/backend/lib/models/notification"
 
 const VALID_TYPES = new Set(["general", "drive", "training", "alert"])
-const VALID_AUDIENCES = new Set(["all", "branch", "year"])
+const VALID_AUDIENCES = new Set(["all", "branch", "branches", "year"])
 const VALID_STATUSES = new Set(["published", "draft", "archived"])
+
+function normalizeStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of raw) {
+    const val = String(item ?? "").trim()
+    if (!val) continue
+    const key = val.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(val)
+  }
+  return out
+}
 
 export async function GET() {
   try {
     const { user, response: _authRes } = await requireRole(["college"])
     if (_authRes) return _authRes
-    if (!isDatabaseAvailable()) return NextResponse.json({ announcements: [] })
+    if (!isDatabaseAvailable()) return NextResponse.json({ announcements: [], availableBranches: [], availableYears: [] })
 
     const db = await getDatabase()
-    const docs = await db
-      .collection("announcements")
-      .find({ collegeCode: (user as any).collegeCode })
-      .sort({ pinned: -1, createdAt: -1 })
-      .limit(100)
-      .toArray()
+    const collegeCode = String((user as any).collegeCode || "").trim().toUpperCase()
+    const [docs, studentRows, branchDocs, collegeDoc] = await Promise.all([
+      db
+        .collection("announcements")
+        .find({ collegeCode: (user as any).collegeCode })
+        .sort({ pinned: -1, createdAt: -1 })
+        .limit(100)
+        .toArray(),
+      collegeCode
+        ? db
+            .collection("users")
+            .find({ role: "student", collegeCode }, { projection: { branch: 1, graduationYear: 1 } })
+            .toArray()
+        : Promise.resolve([]),
+      collegeCode
+        ? db.collection("college_branches").find({ collegeCode }).sort({ academicYear: -1 }).limit(1).toArray()
+        : Promise.resolve([]),
+      collegeCode
+        ? db.collection("users").findOne({ role: "college", collegeCode }, { projection: { departments: 1 } })
+        : Promise.resolve(null),
+    ])
+
+    const configuredList = normalizeStringList(
+      (branchDocs[0] as any)?.branches ?? (collegeDoc as any)?.departments ?? [],
+    )
+    const branchSet = new Set<string>(configuredList)
+    const yearSet = new Set<string>()
+    for (const s of studentRows as any[]) {
+      const b = String(s?.branch ?? "").trim()
+      if (b && !Array.from(branchSet).some((x) => x.toLowerCase() === b.toLowerCase())) {
+        branchSet.add(b)
+      }
+      if (s?.graduationYear) yearSet.add(String(s.graduationYear).trim())
+    }
 
     return NextResponse.json({
       announcements: docs.map((d: any) => ({
@@ -29,13 +73,18 @@ export async function GET() {
         type: VALID_TYPES.has(d.type) ? d.type : "general",
         audience: VALID_AUDIENCES.has(d.audience) ? d.audience : "all",
         branch: d.branch || null,
+        branches: Array.isArray(d.branches) ? d.branches : d.branch ? [d.branch] : [],
         year: d.year || null,
+        years: Array.isArray(d.years) ? d.years : d.year ? [d.year] : [],
         status: VALID_STATUSES.has(d.status) ? d.status : "published",
         pinned: Boolean(d.pinned),
         scheduledFor: d.scheduledFor || null,
         createdAt: d.createdAt,
         updatedAt: d.updatedAt || d.createdAt,
       })),
+      availableBranches: Array.from(branchSet).sort((a, b) => a.localeCompare(b)),
+      branchesConfigured: configuredList.length > 0,
+      availableYears: Array.from(yearSet).sort(),
     })
   } catch (error) {
     console.error("GET /api/college/announcements error:", error)
@@ -61,10 +110,30 @@ export async function POST(req: Request) {
     const type = VALID_TYPES.has(body?.type) ? body.type : "general"
     const audience = VALID_AUDIENCES.has(body?.audience) ? body.audience : "all"
     const status = VALID_STATUSES.has(body?.status) ? body.status : "published"
-    const branch = audience === "branch" && body?.branch ? String(body.branch).trim() : null
-    const year = audience === "year" && body?.year ? String(body.year).trim() : null
+    const branches = normalizeStringList(
+      audience === "branches" ? body?.branches : audience === "branch" && body?.branch ? [body.branch] : [],
+    )
+    const years = normalizeStringList(
+      Array.isArray(body?.years) && body.years.length > 0
+        ? body.years
+        : body?.year
+          ? [body.year]
+          : [],
+    )
+    const branch = audience === "branch" ? (branches[0] ?? null) : null
+    const year = audience === "year" ? (years[0] ?? null) : null
     const scheduledFor = body?.scheduledFor ? String(body.scheduledFor) : null
     const now = new Date()
+
+    if (audience === "branch" && !branch) {
+      return NextResponse.json({ error: "Please select a branch." }, { status: 400 })
+    }
+    if (audience === "branches" && branches.length === 0) {
+      return NextResponse.json({ error: "Please select at least one branch." }, { status: 400 })
+    }
+    if (audience === "year" && years.length === 0) {
+      return NextResponse.json({ error: "Please select at least one graduation year." }, { status: 400 })
+    }
 
     const doc = {
       title,
@@ -72,7 +141,9 @@ export async function POST(req: Request) {
       type,
       audience,
       branch,
+      branches,
       year,
+      years,
       status,
       pinned: Boolean(body?.pinned),
       scheduledFor,
@@ -85,6 +156,51 @@ export async function POST(req: Request) {
 
     const db = await getDatabase()
     const result = await db.collection("announcements").insertOne(doc)
+
+    // Notify targeted students in this college when an announcement is published
+    if (status === "published" && doc.collegeCode) {
+      try {
+        const studentFilter: Record<string, any> = {
+          role: "student",
+          collegeCode: doc.collegeCode,
+        }
+        const students = await db
+          .collection("users")
+          .find(studentFilter, { projection: { _id: 1, branch: 1, graduationYear: 1 } })
+          .toArray()
+        const targetBranches = new Set(branches.map((b) => b.toLowerCase()))
+        const targetYears = new Set(years.map((y) => y.toLowerCase()))
+
+        const recipients = students.filter((s: any) => {
+          const sb = String(s?.branch ?? "").trim().toLowerCase()
+          const sy = String(s?.graduationYear ?? "").trim().toLowerCase()
+          if (audience === "branch" || audience === "branches") {
+            if (targetBranches.size > 0 && !targetBranches.has(sb)) return false
+            if (targetYears.size > 0 && !targetYears.has(sy)) return false
+            return true
+          }
+          if (audience === "year") {
+            return targetYears.size === 0 || targetYears.has(sy)
+          }
+          return true
+        })
+
+        if (recipients.length > 0) {
+          await NotificationModel.createMany(
+            recipients.map((s: any) => ({
+              userId: String(s._id),
+              type: "announcement" as const,
+              title: `${doc.collegeName}: ${title}`,
+              message: message.length > 140 ? `${message.slice(0, 137)}...` : message,
+              href: "/student/dashboard",
+            })),
+          )
+        }
+      } catch (notifyErr) {
+        console.error("Announcement notification fan-out error:", notifyErr)
+      }
+    }
+
     return NextResponse.json(
       { success: true, announcement: { ...doc, id: result.insertedId.toString() } },
       { status: 201 },
@@ -117,7 +233,9 @@ export async function PATCH(req: Request) {
     if (VALID_TYPES.has(body.type)) updates.type = body.type
     if (VALID_AUDIENCES.has(body.audience)) updates.audience = body.audience
     if (typeof body.branch === "string") updates.branch = body.branch.trim() || null
+    if (Array.isArray(body.branches)) updates.branches = normalizeStringList(body.branches)
     if (typeof body.year === "string") updates.year = body.year.trim() || null
+    if (Array.isArray(body.years)) updates.years = normalizeStringList(body.years)
     if (typeof body.scheduledFor === "string") updates.scheduledFor = body.scheduledFor.trim() || null
 
     const db = await getDatabase()

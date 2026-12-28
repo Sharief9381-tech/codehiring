@@ -56,6 +56,10 @@ export async function GET(request: Request) {
         skills: Array.isArray(student.skills) ? student.skills.filter(Boolean) : [],
         totalProblems: coding.totalProblems,
         githubContributions: coding.githubContributions,
+        githubRepos:
+          typeof (student as any)?.linkedPlatforms?.github?.stats?.publicRepos === "number"
+            ? (student as any).linkedPlatforms.github.stats.publicRepos
+            : null,
         contestsAttended: coding.contestsAttended,
         currentRating: coding.currentRating,
         activityLevel: coding.activityLevel,

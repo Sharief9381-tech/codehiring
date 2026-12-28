@@ -377,3 +377,16 @@ select:disabled,
 textarea:disabled {
   cursor: not-allowed;
 }
+
+/* -- Auth form placeholders & dark autofill ------------------- */
+.auth-input::placeholder {
+  color: rgba(255, 255, 255, 0.35);
+  -webkit-text-fill-color: rgba(255, 255, 255, 0.35);
+}
+.auth-input:-webkit-autofill,
+.auth-input:-webkit-autofill:hover,
+.auth-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #ffffff;
+  -webkit-box-shadow: 0 0 0 1000px rgba(24, 18, 44, 0.98) inset;
+  transition: background-color 5000s ease-in-out 0s;
+}

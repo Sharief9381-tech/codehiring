@@ -25,9 +25,9 @@ const SCORE_COLOR = (v: number) =>
   v >= 80 ? "text-emerald-500" : v >= 60 ? "text-amber-500" : "text-red-500"
 
 const LEVEL_COLOR: Record<string, string> = {
-  Advanced:     "bg-violet-500/10 text-violet-600 dark:text-violet-400",
-  Intermediate: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  Beginner:     "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  Advanced:     "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  Intermediate: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  Beginner:     "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
 }
 
 export function StudentProfileModal({ student, open, onClose }: StudentProfileModalProps) {
@@ -39,6 +39,7 @@ export function StudentProfileModal({ student, open, onClose }: StudentProfileMo
   const problems = student.totalProblems ?? 0
   const rating   = student.currentRating ?? 0
   const contrib  = student.githubContributions ?? 0
+  const repos    = typeof student.githubRepos === "number" ? student.githubRepos : null
   const readiness = Math.min(100, Math.round(
     (problems / 300) * 40 + (rating / 2000) * 30 + (contrib / 500) * 20 + (student.platformCount ?? 0) * 2
   ))
@@ -58,30 +59,36 @@ export function StudentProfileModal({ student, open, onClose }: StudentProfileMo
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-0">
+      <DialogContent className="w-[95vw] max-w-4xl sm:max-w-4xl max-h-[90vh] overflow-y-auto p-0">
         {/* Header */}
-        <div className="sticky top-0 z-10 bg-background border-b border-border px-6 py-4">
+        <div className="sticky top-0 z-10 bg-background border-b border-border px-6 py-4 pr-12">
           <div className="flex items-center gap-4">
-            <Avatar className="h-12 w-12">
+            <Avatar className="h-12 w-12 shrink-0">
               <AvatarFallback className="bg-primary/10 text-primary font-bold">{initials}</AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0">
               <h2 className="text-lg font-bold text-foreground truncate">{student.name}</h2>
-              <p className="text-sm text-muted-foreground">{student.rollNumber} . {student.department} . {student.year}</p>
+              <p className="text-sm text-muted-foreground truncate">
+                {[student.rollNumber, student.department, student.year].filter(Boolean).join(" · ")}
+              </p>
             </div>
-            <Badge className={
-              student.placementStatus === "placed" ? "bg-emerald-500/10 text-emerald-600" :
-              student.placementStatus === "interviewing" ? "bg-amber-500/10 text-amber-600" :
-              "bg-blue-500/10 text-blue-600"
-            }>
-              {student.placementStatus ?? "searching"}
+            <Badge
+              className={`capitalize shrink-0 border ${
+                student.placementStatus === "placed"
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                  : student.placementStatus === "interviewing"
+                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                    : "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30"
+              }`}
+            >
+              {student.placementStatus ?? "Searching"}
             </Badge>
           </div>
         </div>
 
         <div className="px-6 pb-6">
           <Tabs value={tab} onValueChange={setTab} className="mt-4">
-            <TabsList className="w-full grid grid-cols-4 sm:grid-cols-7 h-auto gap-1 bg-muted p-1 rounded-xl mb-4">
+            <TabsList className="w-full h-auto flex flex-wrap sm:flex-nowrap items-center justify-start gap-1 bg-muted p-1.5 rounded-xl mb-5 overflow-x-auto">
               {[
                 { value: "overview",  label: "Overview",  icon: User },
                 { value: "skills",    label: "Skills",    icon: Zap },
@@ -91,8 +98,13 @@ export function StudentProfileModal({ student, open, onClose }: StudentProfileMo
                 { value: "resume",    label: "Resume",    icon: FileText },
                 { value: "ai",        label: "AI Report", icon: Brain },
               ].map(({ value, label, icon: Icon }) => (
-                <TabsTrigger key={value} value={value} className="text-xs py-1.5 rounded-lg flex items-center gap-1">
-                  <Icon className="h-3 w-3" /><span className="hidden sm:inline">{label}</span>
+                <TabsTrigger
+                  key={value}
+                  value={value}
+                  className="text-xs font-medium px-3 py-2 rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 sm:flex-1"
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{label}</span>
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -101,16 +113,17 @@ export function StudentProfileModal({ student, open, onClose }: StudentProfileMo
             <TabsContent value="overview" className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
-                  { label: "Problems", value: problems, icon: Code2, color: "text-violet-500" },
-                  { label: "Readiness", value: `${readiness}%`, icon: Target, color: "text-emerald-500" },
-                  { label: "Rating", value: rating || "-", icon: Trophy, color: "text-amber-500" },
-                  { label: "Contributions", value: contrib, icon: Github, color: "text-slate-400" },
+                  { label: "Problems", value: problems, sub: null as string | null, icon: Code2, color: "text-violet-500" },
+                  { label: "Readiness", value: `${readiness}%`, sub: null as string | null, icon: Target, color: "text-emerald-500" },
+                  { label: "Rating", value: rating || "—", sub: null as string | null, icon: Trophy, color: "text-amber-500" },
+                  { label: "Contributions", value: contrib, sub: repos !== null ? `${repos} repos` : null, icon: Github, color: "text-foreground" },
                 ].map(s => (
                   <Card key={s.label}>
-                    <CardContent className="p-4 text-center">
+                    <CardContent className="p-4 text-center space-y-0.5">
                       <s.icon className={`h-5 w-5 mx-auto mb-1 ${s.color}`} />
-                      <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
+                      <p className={`text-2xl font-bold tabular-nums ${s.color}`}>{s.value}</p>
                       <p className="text-xs text-muted-foreground">{s.label}</p>
+                      {s.sub && <p className="text-xs text-muted-foreground/80">{s.sub}</p>}
                     </CardContent>
                   </Card>
                 ))}
@@ -206,15 +219,16 @@ export function StudentProfileModal({ student, open, onClose }: StudentProfileMo
                   </Card>
                 ))}
               </div>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
                   { label: "Total Problems", value: problems, color: "text-violet-500" },
                   { label: "Contests", value: student.contestsAttended ?? 0, color: "text-amber-500" },
-                  { label: "GitHub Repos", value: student.githubContributions ?? 0, color: "text-emerald-500" },
+                  { label: "Contributions", value: contrib, color: "text-emerald-500" },
+                  { label: "Repositories", value: repos !== null ? repos : "—", color: "text-foreground" },
                 ].map(s => (
                   <Card key={s.label}>
                     <CardContent className="p-4 text-center">
-                      <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
+                      <p className={`text-2xl font-bold tabular-nums ${s.color}`}>{s.value}</p>
                       <p className="text-xs text-muted-foreground">{s.label}</p>
                     </CardContent>
                   </Card>

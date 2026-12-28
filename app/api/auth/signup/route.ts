@@ -227,20 +227,62 @@ export async function POST(request: Request) {
           }
         }
       } else if (role === "college") {
+        const rawDepts = Array.isArray(additionalData.departments)
+          ? additionalData.departments
+          : Array.isArray(additionalData.branches)
+            ? additionalData.branches
+            : []
+        const seenDept = new Set<string>()
+        const departments: string[] = []
+        for (const d of rawDepts) {
+          const val = String(d ?? "").trim().replace(/\s+/g, " ")
+          if (!val || seenDept.has(val.toLowerCase())) continue
+          seenDept.add(val.toLowerCase())
+          departments.push(val)
+        }
+        const collegeCodeUpper = String(additionalData.collegeCode || "").trim().toUpperCase()
         userData = {
           ...userData,
           role: "college",
           name: additionalData.collegeName || name,
           collegeName: additionalData.collegeName || name,
-          collegeCode: additionalData.collegeCode || "",
+          collegeCode: collegeCodeUpper,
           location: additionalData.location || "",
           website: additionalData.website || "",
           placementOfficerName: name,
           placementOfficerEmail: email,
           totalStudents: 0,
-          departments: additionalData.departments || [],
+          departments,
         }
         user = await createCollege(userData as any)
+
+        // Seed initial academic-year branch catalog on college registration
+        if (collegeCodeUpper && departments.length > 0) {
+          try {
+            const { getDatabase } = await import("@/backend/lib/database")
+            const db = await getDatabase()
+            const now = new Date()
+            const startY = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
+            const academicYear = `${startY}-${String((startY + 1) % 100).padStart(2, "0")}`
+            await db.collection("college_branches").updateOne(
+              { collegeCode: collegeCodeUpper, academicYear },
+              {
+                $set: {
+                  collegeCode: collegeCodeUpper,
+                  collegeName: additionalData.collegeName || name,
+                  academicYear,
+                  branches: departments,
+                  updatedBy: user._id?.toString() ?? "",
+                  updatedAt: now,
+                },
+                $setOnInsert: { createdAt: now },
+              },
+              { upsert: true },
+            )
+          } catch (branchErr) {
+            console.error("Initial college_branches save error (non-fatal):", branchErr)
+          }
+        }
       } else if (role === "recruiter") {
         userData = {
           ...userData,

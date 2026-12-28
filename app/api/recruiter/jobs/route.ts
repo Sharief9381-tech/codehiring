@@ -6,7 +6,8 @@
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { JobModel } from "@/backend/lib/models/job"
-import { isDatabaseAvailable } from "@/backend/lib/database"
+import { NotificationModel } from "@/backend/lib/models/notification"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET() {
   try {
@@ -91,6 +92,46 @@ export async function POST(request: Request) {
     }
 
     const job = await JobModel.create(jobData)
+
+    // Notify eligible students when a job is published as active
+    if (jobData.status === "active") {
+      try {
+        const db = await getDatabase()
+        const studentQuery: Record<string, any> = { role: "student" }
+        if (jobData.allowedCollegeCodes.length > 0) {
+          studentQuery.collegeCode = { $in: jobData.allowedCollegeCodes }
+        }
+        const students = await db
+          .collection("users")
+          .find(studentQuery, { projection: { _id: 1, branch: 1, graduationYear: 1 } })
+          .limit(500)
+          .toArray()
+
+        const branchSet = new Set(jobData.allowedBranches.map((b: string) => b.toLowerCase()))
+        const yearSet = new Set(jobData.allowedGradYears.map((y: number) => Number(y)))
+
+        const eligible = students.filter((s: any) => {
+          if (branchSet.size > 0 && !branchSet.has(String(s?.branch ?? "").trim().toLowerCase())) return false
+          if (yearSet.size > 0 && !yearSet.has(Number(s?.graduationYear ?? 0))) return false
+          return true
+        })
+
+        if (eligible.length > 0) {
+          await NotificationModel.createMany(
+            eligible.map((s: any) => ({
+              userId: String(s._id),
+              type: "job_match" as const,
+              title: `New role: ${jobData.title}`,
+              message: `${jobData.companyName || "A recruiter"} posted a ${jobData.type} opportunity${jobData.location ? ` in ${jobData.location}` : ""}.`,
+              href: "/student/jobs",
+            })),
+          )
+        }
+      } catch (notifyErr) {
+        console.error("Job notification fan-out error:", notifyErr)
+      }
+    }
+
     return NextResponse.json({ success: true, job }, { status: 201 })
   } catch (error) {
     console.error("POST /api/recruiter/jobs error:", error)

@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
@@ -99,13 +99,16 @@ export function DashboardHero({ student, onSync, isSyncing }: DashboardHeroProps
   const platformCount   = Object.keys(linkedPlatforms).filter(k => linkedPlatforms[k]).length
   const isGraduate      = !!(student as any).isGraduate || (student.graduationYear && student.graduationYear <= new Date().getFullYear())
 
-  let totalProblems = 0, highestRating = 0, contestsAttended = 0, githubContributions = 0
+  let totalProblems = 0, highestRating = 0, contestsAttended = 0, githubContributions = 0, githubRepos = 0
   Object.entries(linkedPlatforms).forEach(([pid, data]) => {
     if (!data || typeof data !== "object") return
     const s = (data as any).stats
     if (!s) return
     totalProblems += s.totalSolved || s.problemsSolved || 0
-    if (pid === "github") githubContributions = s.totalContributions || 0
+    if (pid === "github") {
+      githubContributions = s.totalContributions || 0
+      githubRepos = typeof s.publicRepos === "number" ? s.publicRepos : 0
+    }
     const r = Math.max(s.rating || 0, s.currentRating || 0, s.highestRating || 0, s.contestRating || 0, s.codingScore || 0)
     if (r > highestRating) highestRating = r
     contestsAttended += s.contests?.length || s.contestsParticipated || s.attendedContestsCount || 0
@@ -199,13 +202,14 @@ export function DashboardHero({ student, onSync, isSyncing }: DashboardHeroProps
               { label: "Problems",      val: totalProblems,        color: "text-violet-500", bg: "bg-violet-500/10",  icon: Code2    },
               { label: "Rating",        val: highestRating,        color: "text-amber-500",  bg: "bg-amber-500/10",   icon: Star     },
               { label: "Contests",      val: contestsAttended,     color: "text-blue-500",   bg: "bg-blue-500/10",    icon: Trophy   },
-              { label: "Contributions", val: githubContributions,  color: "text-emerald-500",bg: "bg-emerald-500/10", icon: Activity },
+              { label: "Contributions", val: githubContributions,  color: "text-emerald-500",bg: "bg-emerald-500/10", icon: Activity, sub: `${githubRepos} repos` },
               { label: "Platforms",     val: platformCount,        color: "text-pink-500",   bg: "bg-pink-500/10",    icon: Globe    },
-            ].map(({ label, val, color, bg, icon: Icon }) => (
+            ].map(({ label, val, color, bg, icon: Icon, sub }: any) => (
               <div key={label} className={`flex flex-col items-center justify-center gap-1.5 px-3 py-4 rounded-xl ${bg}`}>
                 <Icon className={`h-7 w-7 ${color}`} />
                 <p className={`text-2xl font-black tabular-nums leading-none ${color}`}>{val || "-"}</p>
                 <p className="text-xs text-muted-foreground leading-none text-center">{label}</p>
+                {sub && <p className="text-xs text-muted-foreground/80 leading-none text-center">{sub}</p>}
               </div>
             ))}
           </div>

@@ -192,8 +192,14 @@ export function extractDashboardMetrics(student: StudentProfile): DashboardMetri
         metrics.push({ label: "Easy / Med / Hard", value: `${s.easySolved ?? 0} / ${s.mediumSolved ?? 0} / ${s.hardSolved ?? 0}` })
         if (s.contestRating) metrics.push({ label: "Contest Rating", value: Number(s.contestRating).toLocaleString("en-US") })
       } else if (id === "github") {
-        if (typeof s.totalContributions === "number") metrics.push({ label: "Contributions", value: s.totalContributions.toLocaleString("en-US") })
-        metrics.push({ label: "Public Repos", value: String(s.publicRepos ?? 0) })
+        metrics.push({
+          label: "Contributions",
+          value: typeof s.totalContributions === "number" ? s.totalContributions.toLocaleString("en-US") : "Unavailable",
+        })
+        metrics.push({
+          label: "Repositories",
+          value: typeof s.publicRepos === "number" ? s.publicRepos.toLocaleString("en-US") : "Unavailable",
+        })
       } else if (id === "codeforces") {
         if (s.rating) metrics.push({ label: "Rating", value: Number(s.rating).toLocaleString("en-US") })
         if (s.maxRating) metrics.push({ label: "Max Rating", value: Number(s.maxRating).toLocaleString("en-US") })
