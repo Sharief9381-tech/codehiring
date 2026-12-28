@@ -55,10 +55,10 @@ export async function GET(request: Request) {
     let activeStudents = 0
     let totalProblems = 0
     let totalContributions = 0
+    let totalRepos = 0
     let totalContests = 0
-    let ratingSum = 0
-    let ratedCount = 0
     let placedCount = 0
+    let interviewingCount = 0
     let eligibleCount = 0
 
     const activityLevels: Record<string, number> = {
@@ -75,12 +75,17 @@ export async function GET(request: Request) {
       {
         department: string
         students: number
+        linked: number
         eligible: number
         placed: number
+        interviewing: number
         totalProblems: number
         totalContributions: number
-        ratingSum: number
-        ratedCount: number
+        totalRepos: number
+        totalContests: number
+        easy: number
+        medium: number
+        hard: number
         languages: Map<string, number>
       }
     >()
@@ -95,7 +100,15 @@ export async function GET(request: Request) {
       { band: "Complete (100%)", min: 100, max: 101, count: 0 },
     ]
     const recordedPackages: number[] = []
-    const topPerformers: any[] = []
+    const scatterPoints: Array<{
+      name: string
+      department: string
+      problems: number
+      contributions: number
+      repos: number
+      platforms: number
+      status: string
+    }> = []
 
     for (const s of students) {
       const dept = normalizeDepartment(s.branch)
@@ -105,9 +118,14 @@ export async function GET(request: Request) {
       const completion = computeStudentProfileCompletion(s)
       const status = s.placementStatus || "searching"
       const isEligible = s.isOpenToWork !== false && status !== "not_eligible"
+      const ghRepos =
+        typeof (s as any)?.linkedPlatforms?.github?.stats?.publicRepos === "number"
+          ? (s as any).linkedPlatforms.github.stats.publicRepos
+          : 0
 
       if (platforms.length > 0) activeStudents++
       if (isEligible) eligibleCount++
+      if (status === "interviewing") interviewingCount++
       if (status === "placed") {
         placedCount++
         if (typeof s.packageLpa === "number" && s.packageLpa > 0) recordedPackages.push(s.packageLpa)
@@ -115,11 +133,8 @@ export async function GET(request: Request) {
 
       totalProblems += coding.totalProblems
       totalContributions += coding.githubContributions
+      totalRepos += ghRepos
       totalContests += coding.contestsAttended
-      if (coding.currentRating > 0) {
-        ratingSum += coding.currentRating
-        ratedCount++
-      }
 
       activityLevels[coding.activityLevel] = (activityLevels[coding.activityLevel] ?? 0) + 1
       difficultyDistribution.easy += coding.easySolved
@@ -143,25 +158,33 @@ export async function GET(request: Request) {
         deptMap.set(dept, {
           department: dept,
           students: 0,
+          linked: 0,
           eligible: 0,
           placed: 0,
+          interviewing: 0,
           totalProblems: 0,
           totalContributions: 0,
-          ratingSum: 0,
-          ratedCount: 0,
+          totalRepos: 0,
+          totalContests: 0,
+          easy: 0,
+          medium: 0,
+          hard: 0,
           languages: new Map(),
         })
       }
       const dRow = deptMap.get(dept)!
       dRow.students++
+      if (platforms.length > 0) dRow.linked++
       if (isEligible) dRow.eligible++
       if (status === "placed") dRow.placed++
+      if (status === "interviewing") dRow.interviewing++
       dRow.totalProblems += coding.totalProblems
       dRow.totalContributions += coding.githubContributions
-      if (coding.currentRating > 0) {
-        dRow.ratingSum += coding.currentRating
-        dRow.ratedCount++
-      }
+      dRow.totalRepos += ghRepos
+      dRow.totalContests += coding.contestsAttended
+      dRow.easy += coding.easySolved
+      dRow.medium += coding.mediumSolved
+      dRow.hard += coding.hardSolved
       for (const lang of coding.primaryLanguages) {
         dRow.languages.set(lang, (dRow.languages.get(lang) ?? 0) + 1)
       }
@@ -175,17 +198,15 @@ export async function GET(request: Request) {
       if (status === "placed") bRow.placed++
       bRow.totalProblems += coding.totalProblems
 
-      if (platforms.length > 0 || coding.totalProblems > 0) {
-        topPerformers.push({
-          id: s._id?.toString(),
-          name: s.name,
-          rollNumber: s.rollNumber || "Not recorded",
+      if (scatterPoints.length < 150) {
+        scatterPoints.push({
+          name: s.name || "Student",
           department: dept,
-          totalProblems: coding.totalProblems,
-          githubContributions: coding.githubContributions,
-          contestsAttended: coding.contestsAttended,
-          currentRating: coding.currentRating,
-          placementStatus: status,
+          problems: coding.totalProblems,
+          contributions: coding.githubContributions,
+          repos: ghRepos,
+          platforms: platforms.length,
+          status,
         })
       }
     }
@@ -194,12 +215,19 @@ export async function GET(request: Request) {
       .map((d) => ({
         department: d.department,
         students: d.students,
+        linked: d.linked,
+        platformCoveragePct: d.students > 0 ? Math.round((d.linked / d.students) * 100) : 0,
         eligible: d.eligible,
         placed: d.placed,
-        placementRate: d.eligible > 0 ? Math.round((d.placed / d.eligible) * 100) : 0,
-        avgProblems: d.students > 0 ? Math.round(d.totalProblems / d.students) : 0,
-        avgContributions: d.students > 0 ? Math.round(d.totalContributions / d.students) : 0,
-        avgRating: d.ratedCount > 0 ? Math.round(d.ratingSum / d.ratedCount) : null,
+        interviewing: d.interviewing,
+        placementRate: d.eligible > 0 ? Math.round((d.placed / d.eligible) * 100) : null,
+        avgProblems: d.linked > 0 ? Math.round(d.totalProblems / d.linked) : null,
+        avgContributions: d.linked > 0 ? Math.round(d.totalContributions / d.linked) : null,
+        avgRepos: d.linked > 0 ? Math.round((d.totalRepos / d.linked) * 10) / 10 : null,
+        contests: d.totalContests,
+        easy: d.easy,
+        medium: d.medium,
+        hard: d.hard,
         topLanguages: Array.from(d.languages.entries())
           .sort((a, b) => b[1] - a[1])
           .slice(0, 3)
@@ -229,20 +257,26 @@ export async function GET(request: Request) {
     const skillDistribution = Array.from(skillCounts.entries())
       .map(([skill, count]) => ({ skill, count }))
       .sort((a, b) => b.count - a.count)
-      .slice(0, 10)
+      .slice(0, 14)
 
-    const salaryDistribution =
-      recordedPackages.length > 0
-        ? [
-            { range: "< 4 LPA", count: recordedPackages.filter((p) => p < 4).length },
-            { range: "4–8 LPA", count: recordedPackages.filter((p) => p >= 4 && p < 8).length },
-            { range: "8–12 LPA", count: recordedPackages.filter((p) => p >= 8 && p < 12).length },
-            { range: "12–20 LPA", count: recordedPackages.filter((p) => p >= 12 && p < 20).length },
-            { range: "20+ LPA", count: recordedPackages.filter((p) => p >= 20).length },
-          ]
-        : []
+    const sortedPkgs = [...recordedPackages].sort((a, b) => a - b)
+    const medianPkg =
+      sortedPkgs.length === 0
+        ? null
+        : sortedPkgs.length % 2 === 1
+          ? sortedPkgs[Math.floor(sortedPkgs.length / 2)]
+          : Math.round(((sortedPkgs[sortedPkgs.length / 2 - 1] + sortedPkgs[sortedPkgs.length / 2]) / 2) * 10) / 10
 
-    topPerformers.sort((a, b) => b.totalProblems - a.totalProblems)
+    const packageStats =
+      sortedPkgs.length > 0
+        ? {
+            min: sortedPkgs[0],
+            median: medianPkg,
+            max: sortedPkgs[sortedPkgs.length - 1],
+            avg: Math.round((sortedPkgs.reduce((s, p) => s + p, 0) / sortedPkgs.length) * 10) / 10,
+            sampleSize: sortedPkgs.length,
+          }
+        : null
 
     return NextResponse.json({
       college: { name: collegeName, code: collegeCode },
@@ -256,31 +290,36 @@ export async function GET(request: Request) {
         totalStudents,
         activeStudents,
         eligibleStudents: eligibleCount,
+        interviewingStudents: interviewingCount,
         placedStudents: placedCount,
         placementRate: eligibleCount > 0 ? Math.round((placedCount / eligibleCount) * 100) : null,
         totalProblems,
         avgProblems: activeStudents > 0 ? Math.round(totalProblems / activeStudents) : null,
         totalContributions,
         avgContributions: activeStudents > 0 ? Math.round(totalContributions / activeStudents) : null,
+        totalRepos,
+        avgRepos: activeStudents > 0 ? Math.round((totalRepos / activeStudents) * 10) / 10 : null,
         totalContests,
-        averageRating: ratedCount > 0 ? Math.round(ratingSum / ratedCount) : null,
-        ratedStudentsCount: ratedCount,
-        avgPackageLpa:
-          recordedPackages.length > 0
-            ? Math.round((recordedPackages.reduce((s, p) => s + p, 0) / recordedPackages.length) * 10) / 10
-            : null,
-        highestPackageLpa: recordedPackages.length > 0 ? Math.max(...recordedPackages) : null,
+        avgPackageLpa: packageStats?.avg ?? null,
+        highestPackageLpa: packageStats?.max ?? null,
         packageSampleSize: recordedPackages.length,
       },
+      pipelineFunnel: [
+        { stage: "Registered", count: totalStudents },
+        { stage: "Eligible", count: eligibleCount },
+        { stage: "Linked Profiles", count: activeStudents },
+        { stage: "Interviewing", count: interviewingCount },
+        { stage: "Placed", count: placedCount },
+      ],
       departmentStats,
       batchComparison,
+      scatterPoints,
       activityLevels: Object.entries(activityLevels).map(([name, value]) => ({ name, value })),
       difficultyDistribution,
       platformAdoption,
       skillDistribution,
       profileCompletionBands: completionBands.map(({ band, count }) => ({ band, count })),
-      salaryDistribution,
-      topPerformers: topPerformers.slice(0, 8),
+      packageStats,
       lastUpdated: new Date().toISOString(),
     })
   } catch (error) {

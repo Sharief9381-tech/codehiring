@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react"
 import { Button } from "@/frontend/components/ui/button"
+import { DriveApplyDialog } from "@/frontend/components/student/drive-apply-dialog"
 import { toast } from "sonner"
 import Link from "next/link"
 import {
@@ -57,6 +58,7 @@ export function StudentDrivesClient({ student }: { student: any }) {
   const [myDrives, setMyDrives] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [applying, setApplying] = useState<string | null>(null)
+  const [driveModal, setDriveModal] = useState<any | null>(null)
   const [applied, setApplied] = useState<Set<string>>(new Set())
   const [activeTab, setActiveTab] = useState<"available" | "campus" | "offcampus" | "closed" | "mine">("available")
 
@@ -83,29 +85,12 @@ export function StudentDrivesClient({ student }: { student: any }) {
     [drives],
   )
 
-  async function applyToDrive(drive: any) {
+  function applyToDrive(drive: any) {
     if (isOpportunityExpired(drive.applicationDeadline, drive.status)) {
       toast.error("Application closed — the deadline for this drive has passed.")
       return
     }
-    setApplying(drive._id)
-    try {
-      const res = await fetch(`/api/drives/${drive._id}/apply`, { method: "POST" })
-      const data = await res.json().catch(() => ({}))
-      if (res.ok) {
-        toast.success("Application submitted successfully!")
-        setApplied((prev) => new Set([...prev, drive._id]))
-      } else if (data.alreadyApplied) {
-        toast.info("You've already applied to this drive.")
-        setApplied((prev) => new Set([...prev, drive._id]))
-      } else {
-        toast.error(data.error || "Failed to apply.")
-      }
-    } catch {
-      toast.error("Network error.")
-    } finally {
-      setApplying(null)
-    }
+    setDriveModal(drive)
   }
 
   if (loading) {
@@ -313,6 +298,24 @@ export function StudentDrivesClient({ student }: { student: any }) {
           </div>
         )
       })()}
+
+      <DriveApplyDialog
+        open={Boolean(driveModal)}
+        onOpenChange={(open) => !open && setDriveModal(null)}
+        drive={
+          driveModal
+            ? {
+                id: driveModal._id,
+                title: driveModal.title,
+                companyName: driveModal.companyName,
+                requiresResume: driveModal.requiresResume !== false,
+              }
+            : null
+        }
+        onSubmitted={() => {
+          if (driveModal?._id) setApplied((prev) => new Set([...prev, driveModal._id]))
+        }}
+      />
     </div>
   )
 }

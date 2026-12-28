@@ -63,6 +63,7 @@ export interface DriveDocument {
 
   // Eligibility
   eligibility: EligibilityCriteria
+  requiresResume?: boolean
 
   // Linked assessment
   assessmentId?: string
@@ -82,9 +83,15 @@ export interface DriveDocument {
     studentId: string
     name: string
     email: string
+    phone?: string
+    rollNumber?: string
     college: string
     branch?: string
     graduationYear?: number
+    cgpa?: number
+    resumeUrl?: string
+    resumeFileName?: string
+    coverNote?: string
     skills?: string[]
     totalProblems?: number
     highestRating?: number

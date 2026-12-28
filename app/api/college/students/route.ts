@@ -44,33 +44,106 @@ export async function GET(request: Request) {
       const coding = getStudentCodingTotals(student)
       const completion = computeStudentProfileCompletion(student)
 
+      const rawLp = (student?.linkedPlatforms && typeof student.linkedPlatforms === "object"
+        ? student.linkedPlatforms
+        : {}) as Record<string, any>
+      const platformDetails = Object.entries(rawLp)
+        .filter(([, v]) => v && typeof v === "object" && (v.username || v.stats))
+        .map(([pid, v]) => {
+          const s = (v?.stats ?? {}) as Record<string, any>
+          const solved =
+            pid === "github" || pid === "hackerrank"
+              ? null
+              : typeof s.totalSolved === "number"
+                ? s.totalSolved
+                : typeof s.problemsSolved === "number"
+                  ? s.problemsSolved
+                  : null
+          const rating =
+            pid === "leetcode"
+              ? typeof s.contestRating === "number" && s.contestRating > 0
+                ? Math.round(s.contestRating)
+                : null
+              : pid === "codechef" || pid === "codeforces" || pid === "atcoder"
+                ? Math.max(Number(s.currentRating ?? 0), Number(s.rating ?? 0)) > 0
+                  ? Math.round(Math.max(Number(s.currentRating ?? 0), Number(s.rating ?? 0)))
+                  : null
+                : null
+          return {
+            id: pid,
+            username: String(v?.username || ""),
+            solved,
+            rating,
+            contests:
+              Array.isArray(s.contests) && s.contests.length > 0
+                ? s.contests.length
+                : typeof s.contestsParticipated === "number"
+                  ? s.contestsParticipated
+                  : typeof s.attendedContestsCount === "number"
+                    ? s.attendedContestsCount
+                    : null,
+            contributions: pid === "github" && typeof s.totalContributions === "number" ? s.totalContributions : null,
+            repos: pid === "github" && typeof s.publicRepos === "number" ? s.publicRepos : null,
+            lastSync: v?.lastSync || null,
+          }
+        })
+
+      const ghReposRaw = Array.isArray(rawLp.github?.stats?.repositories)
+        ? rawLp.github.stats.repositories
+        : []
+
       return {
         id: student._id?.toString(),
         name: student.name || "Unnamed Student",
         email: student.email || "",
+        phone: student.phone || "",
+        location: student.location || "",
+        bio: student.bio || "",
         rollNumber: student.rollNumber || "",
+        degree: student.degree || "",
         department: dept,
         year: student.graduationYear ? Number(student.graduationYear) : null,
+        backlogs: typeof student.backlogs === "number" ? student.backlogs : null,
         collegeCode: student.collegeCode,
         cgpa: typeof student.cgpa === "number" ? student.cgpa : null,
         skills: Array.isArray(student.skills) ? student.skills.filter(Boolean) : [],
+        projects: Array.isArray(student.projects) ? student.projects : [],
+        experience: Array.isArray(student.experience) ? student.experience : [],
+        certifications: Array.isArray(student.certifications) ? student.certifications : [],
+        achievements: Array.isArray(student.achievements) ? student.achievements : [],
         totalProblems: coding.totalProblems,
         githubContributions: coding.githubContributions,
         githubRepos:
-          typeof (student as any)?.linkedPlatforms?.github?.stats?.publicRepos === "number"
-            ? (student as any).linkedPlatforms.github.stats.publicRepos
+          typeof rawLp.github?.stats?.publicRepos === "number"
+            ? rawLp.github.stats.publicRepos
             : null,
+        githubRepositories: ghReposRaw.slice(0, 10).map((r: any) => ({
+          name: String(r?.name || ""),
+          description: String(r?.description || ""),
+          language: String(r?.language || ""),
+          stars: Number(r?.stars ?? 0),
+          forks: Number(r?.forks ?? 0),
+          url: typeof r?.url === "string" && /^https?:\/\//i.test(r.url) ? r.url : "",
+        })),
         contestsAttended: coding.contestsAttended,
         currentRating: coding.currentRating,
         activityLevel: coding.activityLevel,
         overallRank: coding.overallRank,
         primaryLanguages: coding.primaryLanguages,
         linkedPlatforms,
+        platformDetails,
         platformCount: linkedPlatforms.length,
         profileCompletionPct: completion.pct,
         missingItems: completion.missing,
         hasResume: Boolean(student.resumeFile || student.resumeUrl),
+        resumeUrl: typeof student.resumeUrl === "string" && /^https?:\/\//i.test(student.resumeUrl) ? student.resumeUrl : null,
+        resumeFileName: student.resumeFile?.fileName || null,
+        hasResumeFile: Boolean(student.resumeFile?.dataUri),
         hasLinkedin: Boolean(student.linkedinUrl),
+        linkedinUrl: student.linkedinUrl || null,
+        githubUrl: student.githubUrl || null,
+        portfolioUrl: student.portfolioUrl || null,
+        twitterUrl: student.twitterUrl || null,
         isOpenToWork: student.isOpenToWork !== false,
         placementStatus: student.placementStatus || "searching",
         placedCompany: student.placedCompany || null,

@@ -7,6 +7,7 @@ import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { JobModel } from "@/backend/lib/models/job"
 import { notifyCollegeStudents } from "@/backend/lib/college-notify"
+import { getMissingCollegeProfileFields } from "@/shared/college-profile-guard"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET() {
@@ -32,6 +33,17 @@ export async function POST(request: Request) {
     if (_authRes) return _authRes
 
     const college = user as any
+    const missingProfile = getMissingCollegeProfileFields(college)
+    if (missingProfile.length > 0) {
+      return NextResponse.json(
+        {
+          error: `Complete your college profile before posting jobs. Missing: ${missingProfile.join(", ")}.`,
+          code: "COLLEGE_PROFILE_INCOMPLETE",
+          missingFields: missingProfile,
+        },
+        { status: 403 },
+      )
+    }
     const body = await request.json()
     const {
       title, type, location, salary, description,

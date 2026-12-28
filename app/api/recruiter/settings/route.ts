@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { getMissingRecruiterProfileFields } from "@/shared/recruiter-profile-guard"
 
 function safeWebsite(raw: unknown): string {
   const s = String(raw ?? "").trim()
@@ -16,6 +17,7 @@ export async function GET() {
     if (response) return response
 
     const u = user as any
+    const missingFields = getMissingRecruiterProfileFields(u)
     return NextResponse.json({
       profile: {
         name: u.name || "",
@@ -34,6 +36,8 @@ export async function GET() {
           weeklySummary: false,
         },
       },
+      missingFields,
+      isComplete: missingFields.length === 0,
     })
   } catch (error) {
     console.error("GET /api/recruiter/settings error:", error)
@@ -68,7 +72,9 @@ export async function PATCH(request: Request) {
 
     const db = await getDatabase()
     await db.collection("users").updateOne({ _id: new ObjectId(userId) }, { $set: updates })
-    return NextResponse.json({ success: true })
+    const saved = await db.collection("users").findOne({ _id: new ObjectId(userId) })
+    const missingFields = getMissingRecruiterProfileFields(saved as any)
+    return NextResponse.json({ success: true, missingFields, isComplete: missingFields.length === 0 })
   } catch (error) {
     console.error("PATCH /api/recruiter/settings error:", error)
     return NextResponse.json({ error: "Failed to save settings" }, { status: 500 })

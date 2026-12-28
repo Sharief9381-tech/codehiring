@@ -133,12 +133,29 @@ export function StudentProfileModal({ student, open, onClose }: StudentProfileMo
                   <div className="flex items-center gap-2 text-sm">
                     <Mail className="h-4 w-4 text-muted-foreground" />
                     <span className="text-muted-foreground">Email:</span>
-                    <span className="font-medium">{student.email}</span>
+                    <span className="font-medium">{student.email || "Not provided"}</span>
                   </div>
+                  {student.phone && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <span className="text-muted-foreground">Phone:</span>
+                      <span className="font-medium tabular-nums">{student.phone}</span>
+                    </div>
+                  )}
+                  {student.location && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <span className="text-muted-foreground">Location:</span>
+                      <span className="font-medium">{student.location}</span>
+                    </div>
+                  )}
+                  {student.bio && (
+                    <p className="text-xs text-muted-foreground border-t border-border/60 pt-2.5 leading-relaxed">
+                      {student.bio}
+                    </p>
+                  )}
                   <div className="flex items-center gap-2 text-sm">
                     <Calendar className="h-4 w-4 text-muted-foreground" />
                     <span className="text-muted-foreground">Graduation:</span>
-                    <span className="font-medium">{student.year}</span>
+                    <span className="font-medium">{student.year ?? "Not recorded"}{student.degree ? ` · ${student.degree}` : ""}</span>
                   </div>
                   <div className="flex items-center gap-2 text-sm">
                     <BarChart3 className="h-4 w-4 text-muted-foreground" />
@@ -150,6 +167,31 @@ export function StudentProfileModal({ student, open, onClose }: StudentProfileMo
                     <span className="text-muted-foreground">Rank:</span>
                     <Badge className="text-xs">{student.overallRank ?? "Beginner"}</Badge>
                   </div>
+                  {(student.linkedinUrl || student.githubUrl || student.portfolioUrl) && (
+                    <div className="flex flex-wrap gap-2 pt-2 border-t border-border/60">
+                      {student.linkedinUrl && (
+                        <Button asChild size="sm" variant="outline" className="h-7 text-xs gap-1">
+                          <a href={student.linkedinUrl} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink className="h-3 w-3" /> LinkedIn
+                          </a>
+                        </Button>
+                      )}
+                      {student.githubUrl && (
+                        <Button asChild size="sm" variant="outline" className="h-7 text-xs gap-1">
+                          <a href={student.githubUrl} target="_blank" rel="noopener noreferrer">
+                            <Github className="h-3 w-3" /> GitHub
+                          </a>
+                        </Button>
+                      )}
+                      {student.portfolioUrl && (
+                        <Button asChild size="sm" variant="outline" className="h-7 text-xs gap-1">
+                          <a href={student.portfolioUrl} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink className="h-3 w-3" /> Portfolio
+                          </a>
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
               <Card>
@@ -172,27 +214,35 @@ export function StudentProfileModal({ student, open, onClose }: StudentProfileMo
               {(student.skills?.length ?? 0) === 0 ? (
                 <Card><CardContent className="py-12 text-center text-muted-foreground">No skills added yet</CardContent></Card>
               ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {(student.skills ?? []).map((skill: string, i: number) => {
-                    const level = i < 3 ? "Advanced" : i < 6 ? "Intermediate" : "Beginner"
-                    const confidence = Math.max(40, 95 - i * 8)
-                    return (
-                      <Card key={skill}>
-                        <CardContent className="p-4">
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="font-medium text-sm">{skill}</span>
-                            <Badge className={`text-xs ${LEVEL_COLOR[level]}`}>{level}</Badge>
-                          </div>
-                          <div className="flex justify-between text-xs mb-1">
-                            <span className="text-muted-foreground">Confidence</span>
-                            <span className={SCORE_COLOR(confidence)}>{confidence}%</span>
-                          </div>
-                          <Progress value={confidence} className="h-1.5" />
-                        </CardContent>
-                      </Card>
-                    )
-                  })}
-                </div>
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm">Reported Technical Skills ({student.skills.length})</CardTitle>
+                  </CardHeader>
+                  <CardContent className="flex flex-wrap gap-2">
+                    {(student.skills ?? []).map((skill: string) => (
+                      <Badge key={skill} variant="secondary" className="text-xs px-2.5 py-1">
+                        {skill}
+                      </Badge>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+              {(student.certifications?.length ?? 0) > 0 && (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm">Certifications ({student.certifications.length})</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    {student.certifications.map((cert: any, i: number) => (
+                      <div key={i} className="rounded-lg border border-border p-3 text-xs">
+                        <p className="font-semibold text-foreground">{typeof cert === "string" ? cert : cert?.name || cert?.title || "Certification"}</p>
+                        {typeof cert === "object" && (cert?.issuer || cert?.date) && (
+                          <p className="text-muted-foreground mt-0.5">{[cert.issuer, cert.date].filter(Boolean).join(" · ")}</p>
+                        )}
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
               )}
             </TabsContent>
 
@@ -234,36 +284,68 @@ export function StudentProfileModal({ student, open, onClose }: StudentProfileMo
                   </Card>
                 ))}
               </div>
-              {/* Topic analysis */}
-              <Card>
-                <CardHeader className="pb-2"><CardTitle className="text-sm">Topic Analysis (estimated)</CardTitle></CardHeader>
-                <CardContent className="space-y-2">
-                  {[
-                    { topic: "Arrays & Strings", pct: Math.min(95, 40 + Math.round(problems / 10)) },
-                    { topic: "Trees & Graphs", pct: Math.min(85, 20 + Math.round(problems / 15)) },
-                    { topic: "Dynamic Programming", pct: Math.min(70, 10 + Math.round(problems / 20)) },
-                    { topic: "Binary Search", pct: Math.min(80, 30 + Math.round(problems / 12)) },
-                  ].map(t => (
-                    <div key={t.topic}>
-                      <div className="flex justify-between text-xs mb-1">
-                        <span>{t.topic}</span>
-                        <span className={SCORE_COLOR(t.pct)}>{t.pct}%</span>
+              {/* Per-platform real stats */}
+              {Array.isArray(student.platformDetails) && student.platformDetails.length > 0 && (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm">Connected Platform Breakdown</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    {student.platformDetails.map((p: any) => (
+                      <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs">
+                        <div>
+                          <p className="font-semibold text-foreground capitalize">{p.id}</p>
+                          <p className="text-muted-foreground">@{p.username || "—"}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 tabular-nums text-muted-foreground">
+                          {p.solved !== null && <span>Solved: <strong className="text-foreground">{p.solved}</strong></span>}
+                          {p.rating !== null && <span>Rating: <strong className="text-foreground">{p.rating}</strong></span>}
+                          {p.contests !== null && <span>Contests: <strong className="text-foreground">{p.contests}</strong></span>}
+                          {p.contributions !== null && <span>Contributions: <strong className="text-foreground">{p.contributions}</strong></span>}
+                          {p.repos !== null && <span>Repos: <strong className="text-foreground">{p.repos}</strong></span>}
+                        </div>
                       </div>
-                      <Progress value={t.pct} className="h-1.5" />
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* GitHub public repositories */}
+              {Array.isArray(student.githubRepositories) && student.githubRepositories.length > 0 && (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm">GitHub Repositories ({student.githubRepositories.length})</CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid gap-2 sm:grid-cols-2">
+                    {student.githubRepositories.map((r: any, idx: number) => (
+                      <div key={r.url || r.name || idx} className="rounded-lg border border-border p-3 space-y-1 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-semibold text-foreground truncate">{r.name}</span>
+                          {r.url && (
+                            <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground shrink-0">
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </a>
+                          )}
+                        </div>
+                        {r.description && <p className="text-muted-foreground line-clamp-2">{r.description}</p>}
+                        <p className="text-muted-foreground/80">
+                          {[r.language && r.language !== "Unknown" ? r.language : null, `★ ${r.stars ?? 0}`, `Forks ${r.forks ?? 0}`].filter(Boolean).join(" · ")}
+                        </p>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
             </TabsContent>
 
             {/* ACADEMICS */}
             <TabsContent value="academics" className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 {[
-                  { label: "CGPA", value: student.cgpa ?? "N/A", icon: Award, color: "text-violet-500" },
-                  { label: "Branch", value: student.department ?? "N/A", icon: BookOpen, color: "text-blue-500" },
-                  { label: "Year", value: student.year ?? "N/A", icon: Calendar, color: "text-amber-500" },
-                  { label: "Backlogs", value: student.backlogs ?? "0", icon: AlertCircle, color: "text-red-500" },
+                  { label: "CGPA", value: student.cgpa ?? "Not recorded", icon: Award, color: "text-violet-500" },
+                  { label: "Branch", value: student.department ?? "Not recorded", icon: BookOpen, color: "text-amber-500" },
+                  { label: "Graduation Year", value: student.year ?? "Not recorded", icon: Calendar, color: "text-emerald-500" },
+                  { label: "Backlogs", value: student.backlogs ?? "Not recorded", icon: AlertCircle, color: "text-rose-500" },
                 ].map(s => (
                   <Card key={s.label}>
                     <CardContent className="p-4 flex items-center gap-3">
@@ -276,62 +358,64 @@ export function StudentProfileModal({ student, open, onClose }: StudentProfileMo
                   </Card>
                 ))}
               </div>
-              <Card>
-                <CardHeader className="pb-2"><CardTitle className="text-sm">Semester Performance (estimated)</CardTitle></CardHeader>
-                <CardContent>
-                  <div className="space-y-1.5">
-                    {[8.5, 8.2, 7.9, 8.1, 8.4, 8.6, 8.8].map((gpa, i) => (
-                      <div key={i} className="flex items-center gap-3">
-                        <span className="text-xs text-muted-foreground w-12">Sem {i + 1}</span>
-                        <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
-                          <div className="h-full rounded-full bg-primary" style={{ width: `${(gpa / 10) * 100}%` }} />
-                        </div>
-                        <span className="text-xs font-medium w-8 text-right">{gpa}</span>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
+              {student.degree && (
+                <Card>
+                  <CardContent className="p-4 text-sm">
+                    <span className="text-muted-foreground">Degree: </span>
+                    <span className="font-semibold text-foreground">{student.degree}</span>
+                  </CardContent>
+                </Card>
+              )}
             </TabsContent>
 
             {/* PROJECTS */}
             <TabsContent value="projects" className="space-y-3">
               {(student.projects?.length ?? 0) === 0 ? (
-                <Card><CardContent className="py-12 text-center text-muted-foreground">No projects listed</CardContent></Card>
+                <Card><CardContent className="py-12 text-center text-muted-foreground">No projects listed yet</CardContent></Card>
               ) : (
                 student.projects.map((project: any, i: number) => (
                   <Card key={i}>
                     <CardContent className="p-4 space-y-2">
-                      <div className="flex items-start justify-between">
-                        <h3 className="font-semibold text-sm">{project.name}</h3>
-                        <Badge className="text-xs bg-emerald-500/10 text-emerald-600">Completed</Badge>
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="font-semibold text-sm">{project.name || project.title || "Project"}</h3>
+                        {project.url || project.githubUrl ? (
+                          <a
+                            href={project.url || project.githubUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground shrink-0"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" /> Link
+                          </a>
+                        ) : null}
                       </div>
-                      <p className="text-xs text-muted-foreground">{project.description}</p>
-                      {project.techStack && (
+                      {project.description && <p className="text-xs text-muted-foreground">{project.description}</p>}
+                      {Array.isArray(project.techStack) && project.techStack.length > 0 && (
                         <div className="flex flex-wrap gap-1">
                           {project.techStack.map((tech: string) => (
                             <Badge key={tech} variant="secondary" className="text-xs">{tech}</Badge>
                           ))}
                         </div>
                       )}
-                      <div className="grid grid-cols-3 gap-2 mt-2">
-                        {[
-                          { label: "Code Quality", score: 75 + i * 3 },
-                          { label: "Innovation", score: 70 + i * 4 },
-                          { label: "Relevance", score: 80 + i * 2 },
-                        ].map(m => (
-                          <div key={m.label} className="text-center">
-                            <p className={`text-sm font-bold ${SCORE_COLOR(m.score)}`}>{m.score}%</p>
-                            <p className="text-xs text-muted-foreground">{m.label}</p>
-                          </div>
-                        ))}
-                      </div>
                     </CardContent>
                   </Card>
                 ))
               )}
-              {(student.projects?.length ?? 0) === 0 && (
-                <p className="text-xs text-muted-foreground text-center">Student has not added projects yet</p>
+              {(student.experience?.length ?? 0) > 0 && (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm">Experience & Internships ({student.experience.length})</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    {student.experience.map((exp: any, i: number) => (
+                      <div key={i} className="rounded-lg border border-border p-3 text-xs space-y-0.5">
+                        <p className="font-semibold text-foreground">{exp?.role || exp?.title || "Experience"}</p>
+                        {exp?.company && <p className="text-muted-foreground">{exp.company}{exp.duration ? ` · ${exp.duration}` : ""}</p>}
+                        {exp?.description && <p className="text-muted-foreground pt-1">{exp.description}</p>}
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
               )}
             </TabsContent>
 
@@ -340,32 +424,23 @@ export function StudentProfileModal({ student, open, onClose }: StudentProfileMo
               <Card>
                 <CardContent className="p-6 text-center space-y-3">
                   <FileText className="h-12 w-12 mx-auto text-muted-foreground/40" />
-                  <p className="font-medium">Resume Analysis</p>
-                  {student.resumeUrl ? (
+                  <p className="font-medium text-foreground">
+                    {student.resumeFileName || (student.hasResume ? "Student Resume" : "No resume uploaded yet")}
+                  </p>
+                  {(student.hasResumeFile || student.resumeUrl) ? (
                     <Button variant="outline" asChild>
-                      <a href={student.resumeUrl} target="_blank" rel="noopener noreferrer" className="gap-2">
-                        <ExternalLink className="h-4 w-4" /> View Resume
+                      <a
+                        href={student.hasResumeFile ? `/api/college/students/${student.id}/resume` : student.resumeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="gap-2"
+                      >
+                        <ExternalLink className="h-4 w-4" /> View / Download Resume
                       </a>
                     </Button>
                   ) : (
-                    <p className="text-sm text-muted-foreground">No resume uploaded yet</p>
+                    <p className="text-sm text-muted-foreground">Student has not uploaded a resume yet.</p>
                   )}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className="pb-2"><CardTitle className="text-sm">AI Resume Score</CardTitle></CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-3xl font-black text-primary">{Math.min(95, readiness + 5)}</span>
-                    <span className="text-muted-foreground text-sm">/100</span>
-                  </div>
-                  <Progress value={Math.min(95, readiness + 5)} className="h-2" />
-                  <div className="space-y-2 mt-3">
-                    <p className="text-xs font-semibold text-emerald-500">Strengths</p>
-                    {aiStrengths.map(s => <p key={s} className="text-xs text-muted-foreground">v {s}</p>)}
-                    <p className="text-xs font-semibold text-red-500 mt-2">Improvements</p>
-                    {aiWeaknesses.map(w => <p key={w} className="text-xs text-muted-foreground">{"->"} {w}</p>)}
-                  </div>
                 </CardContent>
               </Card>
             </TabsContent>

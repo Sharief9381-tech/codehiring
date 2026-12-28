@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { getMissingCollegeProfileFields } from "@/shared/college-profile-guard"
 
 const VALID_STATUSES = new Set(["draft", "active", "expiring", "expired", "archived"])
 
@@ -52,6 +53,17 @@ export async function POST(req: Request) {
     if (_authRes) return _authRes
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "Service temporarily unavailable" }, { status: 503 })
+    }
+    const missingProfile = getMissingCollegeProfileFields(user as any)
+    if (missingProfile.length > 0) {
+      return NextResponse.json(
+        {
+          error: `Complete your college profile before adding MoUs. Missing: ${missingProfile.join(", ")}.`,
+          code: "COLLEGE_PROFILE_INCOMPLETE",
+          missingFields: missingProfile,
+        },
+        { status: 403 },
+      )
     }
 
     const body = await req.json().catch(() => ({}))

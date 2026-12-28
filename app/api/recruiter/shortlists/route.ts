@@ -6,6 +6,7 @@ import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { ShortlistModel } from "@/backend/lib/models/shortlist"
+import { getMissingRecruiterProfileFields } from "@/shared/recruiter-profile-guard"
 
 export async function GET() {
   try {
@@ -31,6 +32,17 @@ export async function POST(request: Request) {
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
+    }
+    const missingProfile = getMissingRecruiterProfileFields(user as any)
+    if (missingProfile.length > 0) {
+      return NextResponse.json(
+        {
+          error: `Complete your company profile before creating talent pools. Missing: ${missingProfile.join(", ")}.`,
+          code: "RECRUITER_PROFILE_INCOMPLETE",
+          missingFields: missingProfile,
+        },
+        { status: 403 },
+      )
     }
 
     const body = await request.json()

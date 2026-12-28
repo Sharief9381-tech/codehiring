@@ -7,6 +7,8 @@ import { NextResponse } from "next/server"
 import { isDriveOwnerOrAdmin, requireAuth, requireRole } from "@/backend/lib/auth-guards"
 import { DriveModel } from "@/backend/lib/models/drive"
 import { notifyCollegeStudents, notifyCollegesByCodes } from "@/backend/lib/college-notify"
+import { getMissingCollegeProfileFields } from "@/shared/college-profile-guard"
+import { getMissingRecruiterProfileFields } from "@/shared/recruiter-profile-guard"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET(req: Request) {
@@ -62,6 +64,32 @@ export async function POST(req: Request) {
     const { user, userId, response } = await requireRole(["recruiter", "college"])
     if (response) return response
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
+
+    if (user.role === "college") {
+      const missingProfile = getMissingCollegeProfileFields(user as any)
+      if (missingProfile.length > 0) {
+        return NextResponse.json(
+          {
+            error: `Complete your college profile before creating a campus drive. Missing: ${missingProfile.join(", ")}.`,
+            code: "COLLEGE_PROFILE_INCOMPLETE",
+            missingFields: missingProfile,
+          },
+          { status: 403 },
+        )
+      }
+    } else if (user.role === "recruiter") {
+      const missingProfile = getMissingRecruiterProfileFields(user as any)
+      if (missingProfile.length > 0) {
+        return NextResponse.json(
+          {
+            error: `Complete your company profile before creating a hiring drive. Missing: ${missingProfile.join(", ")}.`,
+            code: "RECRUITER_PROFILE_INCOMPLETE",
+            missingFields: missingProfile,
+          },
+          { status: 403 },
+        )
+      }
+    }
 
     const body = await req.json()
     const {

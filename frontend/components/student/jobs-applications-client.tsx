@@ -22,6 +22,7 @@ import {
   GraduationCap,
 } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
+import { DriveApplyDialog } from "@/frontend/components/student/drive-apply-dialog"
 import {
   evaluateJobMatchVisibility,
   extractDashboardMetrics,
@@ -174,6 +175,7 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [applyingId, setApplyingId] = useState<string | null>(null)
+  const [driveModal, setDriveModal] = useState<{ id: string; title: string; companyName?: string; requiresResume?: boolean } | null>(null)
 
   const [query, setQuery] = useState("")
   const [sourceFilter, setSourceFilter] = useState<"all" | "saved" | "job" | "drive" | "on_campus" | "off_campus" | "closed">("all")
@@ -409,18 +411,23 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
       return
     }
 
+    if (item.source === "drive") {
+      setDriveModal({
+        id: item.id,
+        title: item.title,
+        companyName: item.companyName,
+        requiresResume: true,
+      })
+      return
+    }
+
     setApplyingId(`${item.source}:${item.id}`)
     try {
-      const endpoint = item.source === "drive" ? `/api/drives/${item.id}/apply` : "/api/student/jobs/apply"
-      const init: RequestInit =
-        item.source === "drive"
-          ? { method: "POST" }
-          : {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ jobId: item.id }),
-            }
-      const res = await fetch(endpoint, init)
+      const res = await fetch("/api/student/jobs/apply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId: item.id }),
+      })
       const json = await res.json().catch(() => null)
       if (res.ok) {
         toast.success(`Applied to ${item.title} at ${item.companyName}!`)
@@ -969,6 +976,13 @@ export function JobsApplicationsClient({ student: initialStudent }: { student: a
           </div>
         )}
       </section>
+
+      <DriveApplyDialog
+        open={Boolean(driveModal)}
+        onOpenChange={(open) => !open && setDriveModal(null)}
+        drive={driveModal}
+        onSubmitted={loadData}
+      />
     </div>
   )
 }

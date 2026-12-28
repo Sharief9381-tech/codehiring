@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { NotificationModel } from "@/backend/lib/models/notification"
+import { getMissingRecruiterProfileFields } from "@/shared/recruiter-profile-guard"
 import { INTERVIEW_ROUND_TYPES } from "@/shared/recruiter-utils"
 
 const VALID_STATUSES = new Set(["scheduled", "completed", "cancelled", "rescheduled"])
@@ -72,6 +73,17 @@ export async function POST(request: Request) {
     if (response) return response
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
+    }
+    const missingProfile = getMissingRecruiterProfileFields(user as any)
+    if (missingProfile.length > 0) {
+      return NextResponse.json(
+        {
+          error: `Complete your company profile before scheduling interviews. Missing: ${missingProfile.join(", ")}.`,
+          code: "RECRUITER_PROFILE_INCOMPLETE",
+          missingFields: missingProfile,
+        },
+        { status: 403 },
+      )
     }
 
     const body = await request.json().catch(() => ({}))
