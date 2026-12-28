@@ -13,6 +13,8 @@
 import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed } from "@/backend/lib/rate-limit"
+import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
 import { UserModel } from "@/backend/lib/models/user"
 import { getDatabase } from "@/backend/lib/database"
 
@@ -28,8 +30,22 @@ const MAX_UPLOADS    = 2                // per user, all time
 
 export async function POST(request: Request) {
   try {
-    const { user: user, response: _authRes } = await requireRole(["student"])
+    const { user, userId, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
+
+    const uploadPolicy = getRateLimitPolicy("file_upload")
+    const rl = await rateLimitDistributed(userId, "resume-upload", uploadPolicy.limit, uploadPolicy.windowMs, {
+      failClosed: uploadPolicy.failClosed,
+    })
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: rl.unavailable ? "Service temporarily unavailable." : "Too many uploads. Please wait a minute before trying again." },
+        {
+          status: rl.unavailable ? 503 : 429,
+          headers: rl.unavailable ? undefined : { "Retry-After": buildRetryAfterSeconds(rl.resetAt) },
+        },
+      )
+    }
 
     if (!ObjectId.isValid(String((user as any)._id ?? ""))) {
       return NextResponse.json(
@@ -120,8 +136,22 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
-    const { user: user, response: _authRes } = await requireRole(["student"])
+    const { user, userId, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
+
+    const uploadPolicy = getRateLimitPolicy("file_upload")
+    const rl = await rateLimitDistributed(userId, "resume-upload", uploadPolicy.limit, uploadPolicy.windowMs, {
+      failClosed: uploadPolicy.failClosed,
+    })
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: rl.unavailable ? "Service temporarily unavailable." : "Too many uploads. Please wait a minute before trying again." },
+        {
+          status: rl.unavailable ? 503 : 429,
+          headers: rl.unavailable ? undefined : { "Retry-After": buildRetryAfterSeconds(rl.resetAt) },
+        },
+      )
+    }
 
     if (!ObjectId.isValid(String((user as any)._id ?? ""))) {
       return NextResponse.json({ success: true, guestMode: true })

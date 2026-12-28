@@ -1,12 +1,13 @@
 /**
- * Distributed rate limiter for Next.js API routes.
+ * Distributed MongoDB-backed rate limiter for Next.js API routes.
  *
- * Uses MongoDB atomic findOneAndUpdate on the `rate_limits` collection (with a TTL index
- * on `expiresAt`) so limits are enforced consistently across server instances and serverless
- * cold starts. Falls back to an in-memory map ONLY when MONGODB_URI is not configured
- * (e.g. unit tests or offline local dev).
+ * - Atomic `findOneAndUpdate` on `rate_limits` (TTL auto-expiry) across Vercel instances.
+ * - Supports `failClosed: true` for sensitive operations (returns `unavailable: true` / 503
+ *   when MongoDB is unreachable in production instead of silently bypassing limits).
+ * - Uses trusted Vercel/proxy headers for IP resolution (normalized & bounded).
  */
 import { isDatabaseAvailable, getDatabase } from "@/backend/lib/database"
+import { safeLogError } from "@/backend/lib/token-security"
 
 interface Window {
   count:   number
@@ -16,7 +17,6 @@ interface Window {
 const memoryStore = new Map<string, Window>()
 let ttlIndexEnsured = false
 
-// Clean up expired entries every 5 minutes (unref so it never blocks Node exit / tests)
 const cleanupTimer = setInterval(() => {
   const now = Date.now()
   for (const [k, w] of memoryStore) {
@@ -28,13 +28,18 @@ if (typeof cleanupTimer === "object" && "unref" in cleanupTimer) {
 }
 
 export interface RateLimitResult {
-  allowed:   boolean
-  remaining: number
-  resetAt:   number // epoch ms
+  allowed:      boolean
+  remaining:    number
+  resetAt:      number // epoch ms
+  unavailable?: boolean
+}
+
+export interface RateLimitOptions {
+  failClosed?: boolean
 }
 
 /**
- * Synchronous in-memory sliding-window limiter (kept for backwards compatibility / tests).
+ * Synchronous in-memory fixed-window limiter (offline unit tests & local fallback).
  */
 export function rateLimit(
   key:      string,
@@ -61,23 +66,29 @@ export function rateLimit(
 }
 
 /**
- * Distributed MongoDB-backed rate limiter (fixed window aligned to `windowMs`).
- * Atomic across concurrent requests and multiple server instances.
+ * Distributed MongoDB-backed rate limiter (atomic across concurrent serverless requests).
  */
 export async function rateLimitDistributed(
   key:      string,
   action:   string,
   limit:    number,
   windowMs: number,
+  options:  RateLimitOptions = {},
 ): Promise<RateLimitResult> {
+  const safeKey = String(key || "unknown").slice(0, 160)
+  const safeAction = String(action || "default").slice(0, 80)
+
   if (!isDatabaseAvailable()) {
-    return rateLimit(key, action, limit, windowMs)
+    if (options.failClosed && process.env.NODE_ENV === "production") {
+      return { allowed: false, remaining: 0, resetAt: Date.now() + 30_000, unavailable: true }
+    }
+    return rateLimit(safeKey, safeAction, limit, windowMs)
   }
 
   const now = Date.now()
   const windowStart = Math.floor(now / windowMs) * windowMs
   const resetAt = windowStart + windowMs
-  const bucketId = `${action}:${key}:${windowStart}`
+  const bucketId = `${safeAction}:${safeKey}:${windowStart}`
 
   try {
     const db = await getDatabase()
@@ -95,9 +106,9 @@ export async function rateLimitDistributed(
       {
         $inc: { count: 1 },
         $setOnInsert: {
-          action,
-          key,
-          expiresAt: new Date(resetAt + 60_000), // auto-expire shortly after window ends
+          action: safeAction,
+          key: safeKey,
+          expiresAt: new Date(resetAt + 60_000),
         },
       },
       { upsert: true, returnDocument: "after" },
@@ -109,25 +120,57 @@ export async function rateLimitDistributed(
     }
     return { allowed: true, remaining: Math.max(0, limit - count), resetAt }
   } catch (err) {
-    console.warn("Distributed rate limit unavailable, falling back to memory:", err instanceof Error ? err.message : err)
-    return rateLimit(key, action, limit, windowMs)
+    safeLogError(`rate-limit:${safeAction}`, err)
+    if (options.failClosed && process.env.NODE_ENV === "production") {
+      return { allowed: false, remaining: 0, resetAt: now + 30_000, unavailable: true }
+    }
+    return rateLimit(safeKey, safeAction, limit, windowMs)
   }
 }
 
 /**
- * Reset in-memory buckets (useful for unit tests).
+ * Checks multiple independent rate-limit buckets (e.g., per-user + per-org) so shared
+ * campus Wi-Fi IPs aren't unfairly blocked while abusive accounts stay throttled.
  */
+export async function checkCompositeRateLimits(
+  checks: Array<{ key: string; action: string; limit: number; windowMs: number; failClosed?: boolean }>,
+): Promise<RateLimitResult> {
+  let minRemaining = Number.POSITIVE_INFINITY
+  let maxResetAt = Date.now()
+  for (const c of checks) {
+    const res = await rateLimitDistributed(c.key, c.action, c.limit, c.windowMs, { failClosed: c.failClosed })
+    if (!res.allowed) return res
+    minRemaining = Math.min(minRemaining, res.remaining)
+    maxResetAt = Math.max(maxResetAt, res.resetAt)
+  }
+  return {
+    allowed: true,
+    remaining: Number.isFinite(minRemaining) ? minRemaining : 0,
+    resetAt: maxResetAt,
+  }
+}
+
 export function _resetMemoryRateLimits(): void {
   memoryStore.clear()
 }
 
 /**
- * Extract the caller's IP from a Request.
+ * Resolves caller IP using trusted deployment headers (Vercel overwrites
+ * `x-vercel-forwarded-for` at the edge; fall back cleanly to `x-real-ip` / first XFF).
  */
 export function getIP(request: Request): string {
-  return (
-    request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-    request.headers.get("x-real-ip") ||
-    "unknown"
-  )
+  const candidates = [
+    request.headers.get("x-vercel-forwarded-for"),
+    request.headers.get("cf-connecting-ip"),
+    request.headers.get("x-real-ip"),
+    request.headers.get("x-forwarded-for"),
+  ]
+  for (const raw of candidates) {
+    if (!raw) continue
+    const first = raw.split(",")[0]?.trim() ?? ""
+    if (/^[a-fA-F0-9:.]{3,64}$/.test(first)) {
+      return first
+    }
+  }
+  return "unknown"
 }

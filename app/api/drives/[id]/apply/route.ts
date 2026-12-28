@@ -3,6 +3,8 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed } from "@/backend/lib/rate-limit"
+import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
 import { DriveModel } from "@/backend/lib/models/drive"
 import { UserModel } from "@/backend/lib/models/user"
 import { NotificationModel } from "@/backend/lib/models/notification"
@@ -25,6 +27,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const { userId, response } = await requireRole(["student"])
     if (response) return response
+
+    const applyPolicy = getRateLimitPolicy("job_apply")
+    const rl = await rateLimitDistributed(userId, "drive-apply", applyPolicy.limit, applyPolicy.windowMs, {
+      failClosed: applyPolicy.failClosed,
+    })
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: rl.unavailable ? "Service temporarily unavailable." : "Too many application requests. Please slow down." },
+        {
+          status: rl.unavailable ? 503 : 429,
+          headers: rl.unavailable ? undefined : { "Retry-After": buildRetryAfterSeconds(rl.resetAt) },
+        },
+      )
+    }
+
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
     const { id } = await params

@@ -6,7 +6,9 @@
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { UserModel } from "@/backend/lib/models/user"
-import { rateLimit, getIP } from "@/backend/lib/rate-limit"
+import { rateLimitDistributed } from "@/backend/lib/rate-limit"
+import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
+import { safeLogError } from "@/backend/lib/token-security"
 
 function buildStudentContext(student: any): string {
   const lp: Record<string, any> = student.linkedPlatforms || {}
@@ -99,19 +101,23 @@ Skills Found: ${(student.smartResume.analysis.skillsFound || []).slice(0, 8).joi
 }
 
 export async function POST(request: Request) {
-  // Rate limit: 30 messages per hour per IP
-  const ip = getIP(request)
-  const rl = rateLimit(ip, "ai-chat", 30, 60 * 60 * 1000)
-  if (!rl.allowed) {
-    return NextResponse.json(
-      { error: "Too many messages. Please wait before sending more." },
-      { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } },
-    )
-  }
-
   try {
-    const { user: user, response: _authRes } = await requireRole(["student"])
+    const { user, userId, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
+
+    const policy = getRateLimitPolicy("ai_request")
+    const rl = await rateLimitDistributed(userId, "ai-chat", policy.limit, policy.windowMs, {
+      failClosed: policy.failClosed,
+    })
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: rl.unavailable ? "Service temporarily unavailable." : "Too many AI requests. Please wait before sending more." },
+        {
+          status: rl.unavailable ? 503 : 429,
+          headers: rl.unavailable ? undefined : { "Retry-After": buildRetryAfterSeconds(rl.resetAt) },
+        },
+      )
+    }
 
     const groqKey = process.env.GROQ_API_KEY
     const openaiKey = process.env.OPENAI_API_KEY
@@ -119,8 +125,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "AI not configured" }, { status: 503 })
     }
 
-    const { message, history = [] } = await request.json()
-    if (!message?.trim()) return NextResponse.json({ error: "Message required" }, { status: 400 })
+    const body = await request.json().catch(() => ({}))
+    const message = typeof body?.message === "string" ? body.message.trim() : ""
+    const history = Array.isArray(body?.history) ? body.history : []
+    if (!message) return NextResponse.json({ error: "Message required" }, { status: 400 })
+    if (message.length > 4000) return NextResponse.json({ error: "Message exceeds maximum length of 4000 characters." }, { status: 413 })
 
     const student = await UserModel.findById(user._id as string).catch(() => null)
     // Trim context to avoid token limit issues
@@ -164,11 +173,10 @@ ${studentContext}`
           const data = await res.json()
           reply = data.choices?.[0]?.message?.content ?? ""
         } else {
-          const errText = await res.text()
-          console.error("Groq error:", res.status, errText)
+          safeLogError(`ai-chat:groq:${res.status}`, new Error("UpstreamAIError"))
         }
       } catch (e) {
-        console.error("Groq fetch failed:", e)
+        safeLogError("ai-chat:groq", e)
       }
     }
 

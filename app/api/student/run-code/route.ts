@@ -10,6 +10,7 @@ import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { requireSecret } from "@/backend/lib/env"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
 
 const MAX_CODE_BYTES = 32 * 1024
 const MAX_STDIN_BYTES = 32 * 1024
@@ -156,16 +157,21 @@ export async function POST(req: Request) {
   const { userId, response: authRes } = await requireRole(["student"])
   if (authRes) return authRes
 
+  const execPolicy = getRateLimitPolicy("code_execution")
   const rl = await rateLimitDistributed(
     userId || getIP(req),
     "run-code",
-    20,
-    60 * 1000,
+    execPolicy.limit,
+    execPolicy.windowMs,
+    { failClosed: execPolicy.failClosed },
   )
   if (!rl.allowed) {
     return NextResponse.json(
-      { error: "Too many code executions. Please slow down." },
-      { status: 429, headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) } },
+      { error: rl.unavailable ? "Rate limit service temporarily unavailable." : "Too many code executions. Please slow down." },
+      {
+        status: rl.unavailable ? 503 : 429,
+        headers: rl.unavailable ? undefined : { "Retry-After": buildRetryAfterSeconds(rl.resetAt) },
+      },
     )
   }
 

@@ -5,6 +5,13 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed } from "@/backend/lib/rate-limit"
+import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
+import {
+  sanitizeIdempotencyKey,
+  beginIdempotentOperation,
+  completeIdempotentOperation,
+} from "@/backend/lib/idempotency"
 import { UserModel } from "@/backend/lib/models/user"
 import { NotificationModel } from "@/backend/lib/models/notification"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
@@ -29,12 +36,44 @@ function getStudentStats(student: any) {
 
 export async function POST(request: Request) {
   try {
-    const { user: user, response: _authRes } = await requireRole(["student"])
+    const { user: user, userId, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
+
+    const applyPolicy = getRateLimitPolicy("job_apply")
+    const rl = await rateLimitDistributed(userId, "job-apply", applyPolicy.limit, applyPolicy.windowMs, {
+      failClosed: applyPolicy.failClosed,
+    })
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: rl.unavailable ? "Service temporarily unavailable." : "Too many application requests. Please slow down." },
+        {
+          status: rl.unavailable ? 503 : 429,
+          headers: rl.unavailable ? undefined : { "Retry-After": buildRetryAfterSeconds(rl.resetAt) },
+        },
+      )
+    }
 
     const { jobId } = await request.json()
     if (!jobId || typeof jobId !== "string" || !ObjectId.isValid(jobId)) {
       return NextResponse.json({ error: "Valid jobId required" }, { status: 400 })
+    }
+
+    const idemKey = sanitizeIdempotencyKey(request.headers.get("idempotency-key"))
+    let idemRecordId: string | undefined
+    if (idemKey) {
+      const idem = await beginIdempotentOperation({
+        actorId: userId,
+        operation: "job_apply",
+        key: idemKey,
+        payload: { jobId },
+      })
+      if (idem.conflict) {
+        return NextResponse.json({ error: "Idempotency key already used with a different request." }, { status: 409 })
+      }
+      if (!idem.proceed) {
+        return NextResponse.json(idem.cachedBody ?? { success: true }, { status: idem.cachedStatus ?? 200 })
+      }
+      idemRecordId = idem.recordId
     }
 
     if (!isDatabaseAvailable()) {
@@ -147,7 +186,9 @@ export async function POST(request: Request) {
       console.error("Apply notification error:", notifyErr)
     }
 
-    return NextResponse.json({ success: true, message: "Application submitted successfully" })
+    const okBody = { success: true, message: "Application submitted successfully" }
+    await completeIdempotentOperation(idemRecordId, 200, okBody)
+    return NextResponse.json(okBody)
   } catch (error) {
     console.error("Apply error:", error)
     return NextResponse.json({ error: "Failed to submit application" }, { status: 500 })

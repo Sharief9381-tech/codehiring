@@ -1,10 +1,9 @@
 /**
- * Next.js Edge Middleware — strict route protection.
+ * Next.js Edge Middleware — strict route protection, CSRF origin guard,
+ * and request correlation IDs.
  *
- * Enforces genuine session cookies across /student, /college, /recruiter,
- * /admin, and all protected /api/* routes. No demo or x-demo-role bypass.
- * Full database session, role, organization, and suspension verification
- * still executes inside every API route and Server Component.
+ * Full database session, role, verified membership, organization status,
+ * and suspension checks execute inside every API route and Server Component.
  */
 
 import { NextResponse } from "next/server"
@@ -37,8 +36,6 @@ const PROTECTED_API_PREFIXES = [
   "/api/notifications",
   "/api/platforms/",
   "/api/ecosystem/",
-  "/api/analytics",
-  "/api/stats",
 ]
 
 const PUBLIC_API_PREFIXES = [
@@ -46,8 +43,11 @@ const PUBLIC_API_PREFIXES = [
   "/api/public/",
   "/api/health",
   "/api/landing",
+  "/api/stats",
   "/api/cron/",
 ]
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"])
 
 function getSessionRole(request: NextRequest): string | null {
   return request.cookies.get("session_role")?.value ?? null
@@ -57,12 +57,52 @@ function hasSession(request: NextRequest): boolean {
   return Boolean(request.cookies.get("session_token")?.value)
 }
 
+function resolveRequestId(request: NextRequest): string {
+  const incoming = request.headers.get("x-request-id")?.trim() ?? ""
+  if (/^[a-zA-Z0-9_-]{8,64}$/.test(incoming)) return incoming
+  return crypto.randomUUID()
+}
+
+function isSameOriginOrTrusted(request: NextRequest): boolean {
+  const origin = request.headers.get("origin")?.trim()
+  if (!origin) return true // Non-browser / server-to-server requests without Origin header
+  if (origin === "null") return false
+  let originHost = ""
+  let parsedOrigin = ""
+  try {
+    const u = new URL(origin)
+    originHost = u.host.toLowerCase()
+    parsedOrigin = u.origin.toLowerCase()
+  } catch {
+    return false
+  }
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase()
+  if (host && originHost === host) return true
+
+  const allowedEnv = (process.env.ALLOWED_ORIGINS ?? "").split(",")
+  for (const raw of allowedEnv) {
+    const trimmed = raw.trim().replace(/\/+$/, "").toLowerCase()
+    if (trimmed && trimmed !== "*" && trimmed === parsedOrigin) return true
+  }
+  return false
+}
+
+function withRequestId(res: NextResponse, requestId: string): NextResponse {
+  res.headers.set("x-request-id", requestId)
+  return res
+}
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
+  const requestId = resolveRequestId(request)
 
-  // Always strip any client-supplied bypass headers
+  // Always strip any client-supplied bypass headers and attach correlation ID
   const requestHeaders = new Headers(request.headers)
   requestHeaders.delete("x-demo-role")
+  requestHeaders.set("x-request-id", requestId)
 
   // ── Page route protection ──────────────────────────────────────────────────
   for (const { prefix, roles } of PROTECTED) {
@@ -71,32 +111,44 @@ export function middleware(request: NextRequest) {
         const url = request.nextUrl.clone()
         url.pathname = "/login"
         url.searchParams.set("redirect", pathname)
-        return NextResponse.redirect(url)
+        return withRequestId(NextResponse.redirect(url), requestId)
       }
       const role = getSessionRole(request)
       if (role && !roles.includes(role)) {
         const url = request.nextUrl.clone()
         url.pathname = ROLE_PORTAL_MAP[role] ?? "/login"
         url.searchParams.delete("redirect")
-        return NextResponse.redirect(url)
+        return withRequestId(NextResponse.redirect(url), requestId)
       }
-      return NextResponse.next({ request: { headers: requestHeaders } })
+      return withRequestId(NextResponse.next({ request: { headers: requestHeaders } }), requestId)
     }
   }
 
-  // ── API route protection ───────────────────────────────────────────────────
+  // ── API route protection & CSRF origin check ───────────────────────────────
   if (pathname.startsWith("/api/")) {
+    if (MUTATING_METHODS.has(request.method) && !pathname.startsWith("/api/cron/")) {
+      if (!isSameOriginOrTrusted(request)) {
+        return withRequestId(
+          NextResponse.json({ error: "Cross-origin request blocked." }, { status: 403 }),
+          requestId,
+        )
+      }
+    }
+
     if (PUBLIC_API_PREFIXES.some((p) => pathname.startsWith(p))) {
-      return NextResponse.next({ request: { headers: requestHeaders } })
+      return withRequestId(NextResponse.next({ request: { headers: requestHeaders } }), requestId)
     }
     if (PROTECTED_API_PREFIXES.some((p) => pathname.startsWith(p))) {
       if (!hasSession(request)) {
-        return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+        return withRequestId(
+          NextResponse.json({ error: "Not authenticated" }, { status: 401 }),
+          requestId,
+        )
       }
     }
   }
 
-  return NextResponse.next({ request: { headers: requestHeaders } })
+  return withRequestId(NextResponse.next({ request: { headers: requestHeaders } }), requestId)
 }
 
 export const config = {
