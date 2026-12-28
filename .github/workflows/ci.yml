@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   verify:
-    name: Install, Typecheck, Test & Build
+    name: Lint, Typecheck, Test, Policy Coverage & Build
     runs-on: ubuntu-latest
     env:
       NODE_ENV: test
@@ -30,29 +30,43 @@ jobs:
           node-version: "22"
           cache: "npm"
 
-      - name: Install dependencies
+      - name: Clean install dependencies
         run: npm ci
 
-      - name: Lint
-        run: |
-          if [ -x node_modules/.bin/eslint ]; then
-            npm run lint
-          else
-            echo "::warning::eslint is not installed in devDependencies; skipping lint until eslint and eslint-config-next are added."
-          fi
+      - name: ESLint
+        run: npm run lint
 
-      - name: Type check
+      - name: TypeScript check
         run: npm run typecheck
 
-      - name: Run unit & integration tests
-        run: npm test
+      - name: Unit & security tests (with TAP report)
+        run: |
+          mkdir -p reports
+          node --experimental-strip-types --test --test-reporter=spec --test-reporter=tap --test-reporter-destination=stdout --test-reporter-destination=reports/unit-tests.tap tests/*.test.mjs
 
-      - name: Build Next.js app
+      - name: Integration tests
+        run: npm run test:integration
+
+      - name: API security policy coverage verification
+        run: |
+          mkdir -p reports
+          npm run test:coverage > reports/api-policy-coverage.json
+          cat reports/api-policy-coverage.json
+
+      - name: Production Next.js build
         env:
           NODE_ENV: production
           NEXT_PHASE: phase-production-build
           NEXTAUTH_URL: http://127.0.0.1:3000
         run: npm run build
+
+      - name: Upload CI reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-reports
+          path: reports/
+          if-no-files-found: ignore
 
   executor-image:
     name: Build code-executor Dockerfile

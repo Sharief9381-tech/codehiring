@@ -116,7 +116,7 @@ export function formatDateTime(value: string | Date | null | undefined): string 
 export function extractDashboardMetrics(student: StudentProfile): DashboardMetrics {
   const linked = (student.linkedPlatforms || {}) as Record<string, any>
   const solvedAgg = computeSolvedMetrics(linked)
-  let totalProblems = solvedAgg.totalReportedProblems ?? 0
+  const totalProblems = solvedAgg.totalReportedProblems ?? 0
   let easySum = 0
   let mediumSum = 0
   let hardSum = 0

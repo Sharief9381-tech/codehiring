@@ -327,7 +327,7 @@ export function VoiceCoach({ defaultMode = "practice" }: { defaultMode?: Mode })
         </div>
         <p className="font-bold text-lg text-foreground">Speech Recognition Not Supported</p>
         <p className="text-sm text-muted-foreground max-w-sm">
-          Your browser doesn't support the Web Speech API. Please use Chrome or Edge for the voice coach.
+          Your browser doesn&apos;t support the Web Speech API. Please use Chrome or Edge for the voice coach.
         </p>
       </div>
     )

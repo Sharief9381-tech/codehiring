@@ -1024,7 +1024,7 @@ function CompanyAssessment({ company, onBack }: { company: typeof ALL_COMPANIES[
       <button onClick={() => setStage("instructions")}
         className="w-full h-12 rounded-xl font-semibold text-white flex items-center justify-center gap-2"
         style={{ background: `linear-gradient(135deg,${company.color},${company.color}cc)` }}>
-        <Play className="h-4 w-4" /> I'm Ready - Start Assessment
+        <Play className="h-4 w-4" /> I&apos;m Ready - Start Assessment
       </button>
     </div>
   )

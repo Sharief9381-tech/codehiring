@@ -11,6 +11,7 @@ export type OperationalFlag =
   | "ai_features"
   | "code_execution"
   | "file_uploads"
+  | "resume_processing"
   | "bulk_exports"
   | "external_sync"
   | "outbound_email"
@@ -21,6 +22,7 @@ const FLAG_ENV_MAP: Readonly<Record<OperationalFlag, string>> = {
   ai_features:       "DISABLE_AI_FEATURES",
   code_execution:    "DISABLE_CODE_EXECUTION",
   file_uploads:      "DISABLE_FILE_UPLOADS",
+  resume_processing: "DISABLE_RESUME_PROCESSING",
   bulk_exports:      "DISABLE_BULK_EXPORTS",
   external_sync:     "DISABLE_EXTERNAL_SYNC",
   outbound_email:    "DISABLE_OUTBOUND_EMAIL",
@@ -32,6 +34,7 @@ const FLAG_MESSAGES: Readonly<Record<OperationalFlag, string>> = {
   ai_features:       "AI features are temporarily unavailable for maintenance. Your data is safe.",
   code_execution:    "Code execution is temporarily unavailable for maintenance. Please try again later.",
   file_uploads:      "File uploads are temporarily paused for maintenance. Existing files remain accessible.",
+  resume_processing: "Resume analysis and processing are temporarily paused for maintenance. Your saved resume is safe.",
   bulk_exports:      "Data exports are temporarily paused for maintenance. Please try again shortly.",
   external_sync:     "External coding platform synchronization is temporarily paused.",
   outbound_email:    "Email delivery is temporarily paused. Please try again shortly.",
@@ -65,6 +68,7 @@ export function getOperationalFlagsSnapshot(
     ai_features:       !isFeatureDisabled("ai_features", env),
     code_execution:    !isFeatureDisabled("code_execution", env),
     file_uploads:      !isFeatureDisabled("file_uploads", env),
+    resume_processing: !isFeatureDisabled("resume_processing", env),
     bulk_exports:      !isFeatureDisabled("bulk_exports", env),
     external_sync:     !isFeatureDisabled("external_sync", env),
     outbound_email:    !isFeatureDisabled("outbound_email", env),

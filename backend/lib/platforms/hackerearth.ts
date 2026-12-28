@@ -87,7 +87,7 @@ export async function fetchHackerEarthStats(username: string): Promise<HackerEar
     let avatar = ""
     let points: number | undefined
     let skills: string[] = []
-    let badges: { name: string; type: string; earned_date: string }[] = []
+    const badges: { name: string; type: string; earned_date: string }[] = []
 
     // 1. Parse RSC payload (Points, Badges, Skills, Location)
     if (rscRes.status === "fulfilled" && rscRes.value.ok) {

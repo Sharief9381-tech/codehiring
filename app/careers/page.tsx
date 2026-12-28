@@ -73,12 +73,12 @@ export default function CareersPage() {
       <div className="mx-auto max-w-4xl px-6 py-12">
         {/* Header */}
         <div className="mb-14">
-          <p className="text-sm text-primary font-semibold uppercase tracking-widest mb-3">We're Hiring</p>
+          <p className="text-sm text-primary font-semibold uppercase tracking-widest mb-3">We&apos;re Hiring</p>
           <h1 className="text-4xl font-bold text-foreground mb-5 text-balance">
             Help us build the future of tech hiring.
           </h1>
           <p className="text-lg text-muted-foreground leading-relaxed max-w-2xl">
-            We're a small team with a big mission - making hiring fair, transparent, and based on what developers can actually do. If that excites you, we'd love to hear from you.
+            We&apos;re a small team with a big mission - making hiring fair, transparent, and based on what developers can actually do. If that excites you, we&apos;d love to hear from you.
           </p>
         </div>
 
@@ -179,9 +179,9 @@ export default function CareersPage() {
 
         {/* General application */}
         <div className="rounded-xl border border-border bg-secondary/30 p-8 text-center">
-          <h2 className="text-lg font-bold text-foreground mb-2">Don't see the right role?</h2>
+          <h2 className="text-lg font-bold text-foreground mb-2">Don&apos;t see the right role?</h2>
           <p className="text-sm text-muted-foreground mb-5">
-            We're always open to meeting exceptional people. Send us your profile and tell us how you'd contribute.
+            We&apos;re always open to meeting exceptional people. Send us your profile and tell us how you&apos;d contribute.
           </p>
           <a
             href="mailto:careers@CodeHiring.io?subject=General Application"

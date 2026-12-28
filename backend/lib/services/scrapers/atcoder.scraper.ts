@@ -23,7 +23,7 @@ function rankFromRating(r: number): string {
 }
 
 export async function scrapeAtCoder(username: string): Promise<NormalizedPlatformStats> {
-  let u = username.trim().replace(/^https?:\/\/atcoder\.jp\/users\//i, "").replace(/\/$/, "")
+  const u = username.trim().replace(/^https?:\/\/atcoder\.jp\/users\//i, "").replace(/\/$/, "")
   if (!u || !/^[a-zA-Z0-9_]+$/.test(u)) return failResult(PLATFORM, username, "Invalid username")
 
   const profileUrl = `https://atcoder.jp/users/${u}`

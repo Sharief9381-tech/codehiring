@@ -294,7 +294,7 @@ export function StudentAssessmentClient({ driveId }: { driveId: string }) {
                   <div>
                     {q.starterCode && (
                       <div className="rounded-xl bg-zinc-950 border border-white/8 p-4 mb-3 font-mono text-xs text-zinc-300 overflow-x-auto">
-                        <p className="text-zinc-600 text-[10px] mb-2">// Starter code</p>
+                        <p className="text-zinc-600 text-[10px] mb-2">{"// Starter code"}</p>
                         <pre>{q.starterCode}</pre>
                       </div>
                     )}

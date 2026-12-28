@@ -63,7 +63,7 @@ export default function TermsPage() {
               <li>Scrape, crawl, or harvest data from the platform without authorization.</li>
               <li>Use the platform for spam, harassment, or fraudulent activity.</li>
               <li>Attempt to reverse-engineer, hack, or exploit any part of the platform.</li>
-              <li>Use another student's coding profile as your own.</li>
+              <li>Use another student&apos;s coding profile as your own.</li>
             </ul>
           </section>
 
@@ -91,7 +91,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-xl font-semibold text-foreground mb-3">8. Limitation of Liability</h2>
             <p className="text-sm leading-relaxed">
-              CodeHiring is provided "as is". We are not liable for any indirect, incidental, or consequential damages arising from your use of the platform, including reliance on profile data for hiring decisions.
+              CodeHiring is provided &quot;as is&quot;. We are not liable for any indirect, incidental, or consequential damages arising from your use of the platform, including reliance on profile data for hiring decisions.
             </p>
           </section>
 

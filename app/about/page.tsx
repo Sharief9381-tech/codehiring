@@ -52,12 +52,12 @@ export default function AboutPage() {
         <div className="mb-16">
           <p className="text-sm text-primary font-semibold uppercase tracking-widest mb-3">Company</p>
           <h1 className="text-4xl font-bold text-foreground mb-6 text-balance">
-            We're fixing how developers get hired.
+            We&apos;re fixing how developers get hired.
           </h1>
           <p className="text-lg text-muted-foreground leading-relaxed max-w-2xl">
             CodeHiring was built because the hiring process for developers was broken. Recruiters sifted through
             self-reported resumes. Students had no way to prove their skills beyond a PDF. Colleges had no visibility
-            into what was actually happening with their students' coding activity. We set out to change all three.
+            into what was actually happening with their students&apos; coding activity. We set out to change all three.
           </p>
         </div>
 
@@ -72,7 +72,7 @@ export default function AboutPage() {
             </p>
             <p>
               Recruiters waste weeks screening candidates based on keywords, only to discover in technical interviews
-              that the skill claims were exaggerated. Colleges have no systematic way to track their students'
+              that the skill claims were exaggerated. Colleges have no systematic way to track their students&apos;
               progress or demonstrate placement outcomes to accreditation bodies.
             </p>
             <p>
@@ -103,7 +103,7 @@ export default function AboutPage() {
         <div className="rounded-xl border border-primary/20 bg-primary/5 p-8 text-center">
           <h2 className="text-xl font-bold text-foreground mb-3">Want to be part of this?</h2>
           <p className="text-sm text-muted-foreground mb-6">
-            Whether you're a student, a college, or a company - there's a place for you on CodeHiring.
+            Whether you&apos;re a student, a college, or a company - there&apos;s a place for you on CodeHiring.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link href="/contact" className="inline-flex items-center justify-center rounded-lg border border-border px-6 py-2.5 text-sm font-medium text-foreground hover:bg-secondary transition-colors">

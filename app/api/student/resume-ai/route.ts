@@ -10,6 +10,7 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { requireFeatureEnabled } from "@/backend/lib/feature-flags"
 import { enforceResourceBudget } from "@/backend/lib/api-security-policy"
 import { UserModel } from "@/backend/lib/models/user"
 
@@ -26,6 +27,8 @@ function cleanText(t: string) {
 }
 
 export async function POST(request: Request) {
+  const flagRes = requireFeatureEnabled("resume_processing")
+  if (flagRes) return flagRes
   const { user: _rlUser, userId, response: _rlRes } = await requireRole(["student"])
   if (_rlRes) return _rlRes
   const budget = await enforceResourceBudget({

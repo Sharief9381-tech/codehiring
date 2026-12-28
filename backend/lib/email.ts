@@ -15,6 +15,11 @@ export async function sendEmail({
   subject: string
   html: string
 }): Promise<{ success: boolean; error?: string }> {
+  const disableRaw = String(process.env.DISABLE_OUTBOUND_EMAIL ?? "").trim().toLowerCase()
+  if (disableRaw === "true" || disableRaw === "1" || disableRaw === "yes") {
+    return { success: false, error: "Outbound email is temporarily paused for maintenance" }
+  }
+
   const gmailUser = process.env.GMAIL_USER || process.env.EMAIL_USER
   const gmailPass = process.env.GMAIL_APP_PASSWORD || process.env.EMAIL_PASS
 
@@ -73,7 +78,7 @@ export function otpEmailHtml(otp: string, name?: string): string {
         <div style="background:#111118;border:1px solid #2a2a35;border-radius:12px;padding:24px;text-align:center;margin-bottom:24px">
           <span style="font-size:40px;font-weight:900;letter-spacing:12px;color:#818cf8;font-family:monospace">${otp}</span>
         </div>
-        <p style="margin:0 0 8px;font-size:13px;color:#6b7280;text-align:center">This code expires in <strong style="color:#f8f8f8">10 minutes</strong>.</p>
+        <p style="margin:0 0 8px;font-size:13px;color:#6b7280;text-align:center">This code expires in <strong style="color:#f8f8f8">5 minutes</strong>.</p>
         <p style="margin:0;font-size:13px;color:#6b7280;text-align:center">If you didn't request this, you can safely ignore it.</p>
       </td>
     </tr>

@@ -9,7 +9,7 @@ import { failResult, fetchHTML, extractInt, extractStr } from "../scraper-utils"
 const PLATFORM = "hackerearth"
 
 export async function scrapeHackerEarth(username: string): Promise<NormalizedPlatformStats> {
-  let u = username.trim().replace(/^https?:\/\/(?:www\.)?hackerearth\.com\/@?/i, "").replace(/\/$/, "")
+  const u = username.trim().replace(/^https?:\/\/(?:www\.)?hackerearth\.com\/@?/i, "").replace(/\/$/, "")
   if (!u) return failResult(PLATFORM, username, "Invalid username")
 
   const profileUrl = `https://www.hackerearth.com/@${u}`

@@ -12,7 +12,7 @@ import { failResult, fetchHTML, extractInt, extractStr } from "../scraper-utils"
 const PLATFORM = "codingninjas"
 
 export async function scrapeCodingNinjas(username: string): Promise<NormalizedPlatformStats> {
-  let u = username.trim()
+  const u = username.trim()
     .replace(/^https?:\/\/(?:www\.)?(?:naukri\.com\/code360|codingninjas\.com\/studio)\/profile\//i, "")
     .replace(/\/$/, "")
   if (!u) return failResult(PLATFORM, username, "Invalid username")

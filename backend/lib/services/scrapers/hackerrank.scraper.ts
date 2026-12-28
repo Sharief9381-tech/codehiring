@@ -13,7 +13,7 @@ const BASE = "https://www.hackerrank.com"
 const HEADERS = { Referer: BASE + "/", Accept: "application/json" }
 
 export async function scrapeHackerRank(username: string): Promise<NormalizedPlatformStats> {
-  let u = username.trim().replace(/^https?:\/\/(?:www\.)?hackerrank\.com\/(?:profile\/)?/i, "").replace(/\/$/, "")
+  const u = username.trim().replace(/^https?:\/\/(?:www\.)?hackerrank\.com\/(?:profile\/)?/i, "").replace(/\/$/, "")
   if (!u) return failResult(PLATFORM, username, "Invalid username")
 
   // 1. Profile

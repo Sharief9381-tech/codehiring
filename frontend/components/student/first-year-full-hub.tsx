@@ -66,7 +66,7 @@ function TopicGrid({ topics, completedChallenges, topicIcons, onSelect }: {
           )
         })}
         {visible.length === 0 && (
-          <div className="col-span-5 text-center py-10 text-sm text-muted-foreground">No topics match "{search}"</div>
+          <div className="col-span-5 text-center py-10 text-sm text-muted-foreground">No topics match &quot;{search}&quot;</div>
         )}
       </div>
       {!search && filtered.length > COLS * 3 && (
@@ -1448,7 +1448,7 @@ export function FirstYearFullHub({ student }: { student: any }) {
           {/* Welcome */}
           <div>
             <h2 className="text-2xl font-black text-foreground">Welcome back, {student.name?.split(" ")[0] ?? "Student"}!</h2>
-            <p className="text-sm text-muted-foreground mt-0.5">You're on the right path. Keep going!</p>
+            <p className="text-sm text-muted-foreground mt-0.5">You&apos;re on the right path. Keep going!</p>
           </div>
 
           {/* -- Stats row ------------------------------------------- */}
@@ -1474,7 +1474,7 @@ export function FirstYearFullHub({ student }: { student: any }) {
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <Zap className="h-4 w-4 text-primary" />
-                    <p className="font-bold text-foreground">Today's Challenge</p>
+                    <p className="font-bold text-foreground">Today&apos;s Challenge</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] px-2 py-0.5 rounded-full font-bold border"
@@ -1494,7 +1494,7 @@ export function FirstYearFullHub({ student }: { student: any }) {
 
                 {dailyProblemLoading ? (
                   <div className="flex items-center gap-2 py-4 text-muted-foreground text-sm">
-                    <RefreshCw className="h-4 w-4 animate-spin" /> Loading today's problem...
+                    <RefreshCw className="h-4 w-4 animate-spin" /> Loading today&apos;s problem...
                   </div>
                 ) : (
                   <>

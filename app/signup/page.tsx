@@ -193,7 +193,7 @@ function CollegeAutocomplete({
                 </button>
               ))}
               {results.length === 0 && (
-                <p style={{ padding: "10px 16px", fontSize: 13, color: "rgba(255,255,255,0.3)", margin: 0 }}>No colleges found for "{q}"</p>
+                <p style={{ padding: "10px 16px", fontSize: 13, color: "rgba(255,255,255,0.3)", margin: 0 }}>No colleges found for &quot;{q}&quot;</p>
               )}
               {/* "Not listed" always shown at bottom */}
               <button type="button" onMouseDown={() => { setOpen(false); setNotListed(true); setManualCode(""); setManualName("") }}
@@ -219,7 +219,7 @@ function CollegeAutocomplete({
         /* Manual entry */
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ padding: "10px 14px", fontSize: 12, color: "#fbbf24", background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.2)", borderRadius: 10 }}>
-            Your college will be added as "pending" and verified by our team.
+            Your college will be added as &quot;pending&quot; and verified by our team.
           </div>
           <div>
             <label style={{ ...labelS, marginBottom: 4 }}>College Code (e.g. RVRJC, IITD)</label>

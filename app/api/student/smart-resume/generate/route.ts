@@ -5,15 +5,27 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
-import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { requireFeatureEnabled } from "@/backend/lib/feature-flags"
+import { enforceResourceBudget } from "@/backend/lib/api-security-policy"
 import { UserModel } from "@/backend/lib/models/user"
 import { groqChat, isGroqAvailable } from "@/backend/lib/groq"
 
 export async function POST(req: Request) {
-  const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
+  const flagRes = requireFeatureEnabled("resume_processing")
+  if (flagRes) return flagRes
+  const { user: _rlUser, userId, response: _rlRes } = await requireRole(["student"])
   if (_rlRes) return _rlRes
-  const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(req), "smart-resume-generate", 15, 60000)
-  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
+  const budget = await enforceResourceBudget({
+    action: "smart-resume-generate",
+    category: "ai_request",
+    userId,
+    userRole: String(_rlUser.role ?? "student"),
+    dailyUserLimit: 15,
+    maxUserConcurrent: 1,
+    maxGlobalConcurrent: 25,
+    leaseTtlMs: 60_000,
+  })
+  if (!budget.allowed && budget.response) return budget.response
   try {
     const user = _rlUser
 
@@ -133,7 +145,9 @@ Return ONLY valid JSON, no markdown fences, no explanation.`
 
     return NextResponse.json({ success: true, resume: generated, meta: { targetRole, generatedAt: smartResume.generatedAt } })
   } catch (err) {
-    console.error("Smart resume generate error:", err)
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Generation failed" }, { status: 500 })
+    console.error("Smart resume generate error:", err instanceof Error ? err.name : "Error")
+    return NextResponse.json({ error: "Generation failed" }, { status: 500 })
+  } finally {
+    await budget.release()
   }
 }

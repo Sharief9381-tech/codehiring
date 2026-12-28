@@ -64,7 +64,7 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-xl font-semibold text-foreground mb-3">4. Third-Party Platforms</h2>
             <p className="leading-relaxed text-sm">
-              When you connect a coding platform (e.g., LeetCode, GitHub), we fetch your public profile data using that platform's API. We store only the data necessary to display your stats. We are not responsible for the privacy practices of those third-party platforms.
+              When you connect a coding platform (e.g., LeetCode, GitHub), we fetch your public profile data using that platform&apos;s API. We store only the data necessary to display your stats. We are not responsible for the privacy practices of those third-party platforms.
             </p>
           </section>
 

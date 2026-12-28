@@ -127,7 +127,7 @@ export function FirstYearHub() {
             <div className="text-center">
               <div className="text-4xl mb-3">??</div>
               <h2 className="text-xl font-bold text-foreground">Welcome to your 1st Year Hub!</h2>
-              <p className="text-sm text-muted-foreground mt-1.5">Quick question - what's your coding experience right now?</p>
+              <p className="text-sm text-muted-foreground mt-1.5">Quick question - what&apos;s your coding experience right now?</p>
             </div>
             <div className="space-y-2">
               {SKILL_LEVELS.map(s => (
@@ -251,7 +251,7 @@ export function FirstYearHub() {
         <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-4 flex items-center gap-4">
           <Sparkles className="h-8 w-8 text-blue-400 shrink-0" />
           <div>
-            <p className="font-semibold text-foreground text-sm">This Month's Progress</p>
+            <p className="font-semibold text-foreground text-sm">This Month&apos;s Progress</p>
             <p className="text-xs text-muted-foreground mt-0.5">
               You solved <strong className="text-blue-400">{progress?.monthlyChallengesSolved}</strong> daily challenges this month. Keep going!
             </p>
@@ -264,7 +264,7 @@ export function FirstYearHub() {
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary text-sm">??</div>
         <div className="flex-1">
           <p className="text-sm font-semibold text-foreground">Looking Ahead</p>
-          <p className="text-xs text-muted-foreground mt-0.5">In 2nd year you'll unlock company assessments, internship tracking, hiring drives, and trending skill labs.</p>
+          <p className="text-xs text-muted-foreground mt-0.5">In 2nd year you&apos;ll unlock company assessments, internship tracking, hiring drives, and trending skill labs.</p>
         </div>
         <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
       </div>

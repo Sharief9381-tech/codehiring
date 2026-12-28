@@ -24,15 +24,17 @@ These steps **cannot** be completed automatically from code alone because they r
 - [ ] Set HTTPS `EXECUTOR_URL` and strong shared `EXECUTOR_SECRET` in Vercel.
 - [ ] Never expose the executor publicly without `EXECUTOR_SECRET` authentication.
 
-## 4. Transactional Email & Domain / DNS
-- [ ] Configure custom sending domain in Resend (or SMTP provider) with **SPF, DKIM, and DMARC** DNS records.
-- [ ] Verify OTP, password reset, and notification emails deliver cleanly and do not land in spam.
+## 4. Transactional Email (Gmail SMTP) & Domain / DNS
+- [ ] Configure `GMAIL_USER` and `GMAIL_APP_PASSWORD` (2-Step Verification App Password) in Vercel for OTP/reset/notification delivery (see `backend/lib/email.ts`).
+- [ ] For multi-college production scale, plan migrating to a dedicated provider with custom domain **SPF, DKIM, and DMARC** DNS records.
 - [ ] Confirm TLS certificate and HTTPS redirect are active on the custom production domain.
 
+> Full per-service guide (including free tiers, operational costs, and verification checks): see [OWNER-SETUP-GUIDE.md](./OWNER-SETUP-GUIDE.md).
+
 ## 5. GitHub & CI
-- [ ] Enable branch protection on `main` requiring the `CI` workflow (`Install, Typecheck, Test & Build` and `Build code-executor Dockerfile`) to pass before merge.
+- [ ] Enable branch protection on `main` requiring the `CI` workflow (`Lint, Typecheck, Test, Policy Coverage & Build` and `Build code-executor Dockerfile`) to pass before merge.
 - [ ] Enable GitHub Dependabot alerts and secret scanning.
-- [ ] Optionally add `eslint` + `eslint-config-next` to `devDependencies` so the CI lint step executes instead of emitting a warning.
+- [ ] Confirm the `ci-reports` artifact (`unit-tests.tap`, `api-policy-coverage.json`) uploads on every run.
 
 ## 6. AI Providers & File Storage
 - [ ] Configure provider billing hard caps / usage alerts in Groq, OpenAI, and Google AI Studio.

@@ -335,7 +335,7 @@ export function SmartResume() {
               {(a.bulletAnalysis ?? []).map((b, i) => (
                 <div key={i} className="rounded-xl border border-border bg-card/50 p-5 space-y-3">
                   <div className="flex items-start justify-between gap-3">
-                    <p className="text-sm text-foreground font-medium flex-1">"{b.original}"</p>
+                    <p className="text-sm text-foreground font-medium flex-1">&quot;{b.original}&quot;</p>
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black" style={{ background: b.score >= 7 ? "#10b98120" : b.score >= 5 ? "#f59e0b20" : "#ef444420", color: b.score >= 7 ? "#10b981" : b.score >= 5 ? "#f59e0b" : "#ef4444" }}>{b.score}/10</span>
                   </div>
                   {b.issues?.length > 0 && (

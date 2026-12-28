@@ -65,7 +65,7 @@ export default function ForgotPasswordPage() {
               <Mail className="h-6 w-6 text-primary" />
             </div>
             <h1 className="text-xl font-bold text-foreground tracking-tight mb-1">Forgot your password?</h1>
-            <p className="text-sm text-muted-foreground mb-6">Enter your email and we'll send you a reset link.</p>
+            <p className="text-sm text-muted-foreground mb-6">Enter your email and we&apos;ll send you a reset link.</p>
 
             <form onSubmit={handleSubmit} className="space-y-4">
               {error && (

@@ -150,7 +150,7 @@ export function FeedbackForm({ onSuccess }: FeedbackFormProps) {
       <div className="space-y-4">
         <div className="text-center mb-6">
           <h3 className="text-lg font-semibold text-foreground mb-1">Share Your Feedback</h3>
-          <p className="text-sm text-muted-foreground">Choose how you'd like to give feedback</p>
+          <p className="text-sm text-muted-foreground">Choose how you&apos;d like to give feedback</p>
         </div>
 
         <button

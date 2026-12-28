@@ -733,7 +733,7 @@ function StudentDrivesInline({ student }: { student?: any }) {
                   ? "border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/5"
                   : "border-border text-foreground hover:bg-muted"
               }`}>
-              Apply �'
+              Apply �&apos;
             </a>
           </div>
         ))}

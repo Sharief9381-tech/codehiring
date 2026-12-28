@@ -2,40 +2,19 @@
 
 **Final Release Decision:** **`READY FOR STAGING ONLY`**
 
-CodeHiring has completed comprehensive security, reliability, privacy, operational readiness, and documentation hardening across Phases 1–18 in code, verified cleanly offline (**137/137 tests passed, 0 failed, 0 skipped; `tsc --noEmit` EXIT 0; `next build` EXIT 0**). It is **not** marked for unrestricted production release yet because external infrastructure tasks (isolated staging DB, Atlas least-privilege runtime user, Atlas M10+ backups & restore drill, production `code-executor` host, Resend domain verification, uptime alerts, and legal review of draft retention/privacy docs) require owner configuration and live staging verification.
+This report replaces the previous `9d5e946` report and accurately separates local verified results, pending GitHub Actions remote execution, and external owner setup requirements.
 
-## Measured Repository Coverage
-- **API Route Files:** **147**
-- **Exported HTTP Methods Registered (`api-security-registry.json`):** **224**
-  - `student_only`: **70**
-  - `authenticated`: **41**
-  - `admin_only`: **35**
-  - `recruiter_only`: **27**
-  - `college_only`: **26**
-  - `public`: **21**
-  - `internal_service`: **4**
-- **Offline Security & Regression Tests:** **16** files, **45** suites, **137/137** passed (**0** failed, **0** skipped)
-- **Type Check:** `tsc --noEmit` **EXIT 0**
-- **Production Build:** `next build` **EXIT 0** (Next.js 16.5.3 Turbopack, 144 static pages)
+## Summary of Fixes Since `9d5e946`
+1. **CI Root Cause Fixed:** Included missing `tests/helpers/test-harness.mjs` (plus `tests/e2e/journeys.spec.mjs`, `playwright.config.mjs`, `tests/README.md`, `tests/.env.test.example`) which caused `tests/integration-flows.test.mjs` to fail with `ERR_MODULE_NOT_FOUND` on clean CI checkouts.
+2. **ESLint Installed & Configured:** Installed `eslint@9.39.5` and `eslint-config-next@16.5.3` with flat config [eslint.config.mjs](../eslint.config.mjs). Fixed all **64** real code errors (`49` `react/no-unescaped-entities`, `11` `prefer-const`, `3` `react/jsx-no-comment-textnodes`, `1` `@typescript-eslint/no-unsafe-function-type`). Set the 5 React 19 Compiler advisory rules to `"warn"` so modernization debt stays visible without risky rewrites. Removed the CI ESLint skip fallback.
+3. **CI/CD Quality Gates Hardened:** Updated [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) to run `npm ci`, `npm run lint`, `npm run typecheck`, unit/security tests (emitting `reports/unit-tests.tap`), `npm run test:integration`, `npm run test:coverage` (emitting `reports/api-policy-coverage.json`), `npm run build`, report artifact upload, and `docker build ./code-executor`. Added `test:integration`, `test:coverage`, and `validate` scripts to `package.json`.
+4. **Expanded Runtime Enforcement & Kill Switches:** Added `resume_processing` kill switch (`DISABLE_RESUME_PROCESSING`), wired `DISABLE_OUTBOUND_EMAIL` and corrected OTP expiry wording (`5 minutes`) in `backend/lib/email.ts`, wired `enforceResourceBudget()` + `requireFeatureEnabled()` into `platforms/sync`, `evaluate-code`, `smart-resume`, `smart-resume/generate`, `smart-resume/enhance`, `ai-insights`, and `resume-ai`, and removed raw `err.message`/`String(err)` leaks.
+5. **Measured API Policy Coverage:** Built [`scripts/verify-api-policy.mjs`](../scripts/verify-api-policy.mjs) producing separate counts for discovered (`224`), registered (`224`), runtime auth-enforced (`205`), `enforceResourceBudget()`-protected (`17`), rate-limited (`69`), kill-switch-guarded (`22`), and test-referenced (`110/224` methods across `77/147` files).
+6. **Expanded Four-Portal E2E Spec:** Expanded `tests/e2e/journeys.spec.mjs` to cover Student, College, Recruiter, and Admin portal journeys plus cross-portal authorization checks.
+7. **Owner Setup Guide:** Created [OWNER-SETUP-GUIDE.md](./OWNER-SETUP-GUIDE.md) covering all 10 external services (accurately reflecting Gmail SMTP `GMAIL_USER`/`GMAIL_APP_PASSWORD`).
 
-## Phase Completion Summary (4.2 → 18)
-| Phase | Status |
-| --- | --- |
-| Phase 4.2 — API Security Enforcement & Resource Protection | Implemented and verified |
-| Phase 5 — Infrastructure & Deployment Security | Partially implemented (Vercel/Atlas settings require external config) |
-| Phase 6 — Code Execution Sandbox Security | Requires external configuration (`code-executor` host deployment) |
-| Phase 7 — File Upload & Document Security | Implemented and verified (optional malware scanner external) |
-| Phase 8 — AI Security & Quotas | Implemented and verified (provider billing caps external) |
-| Phase 9 — Email & Notification Security | Requires external configuration (Resend SPF/DKIM/DMARC) |
-| Phase 10 — Database Migrations, Indexes & Backups | Partially implemented (migration script ready; Atlas backups external) |
-| Phase 11 — Monitoring, Structured Logging & Alerting | Partially implemented (`logger.ts` + `/api/health` done; external alerts pending) |
-| Phase 12 — CI/CD Quality Gates | Partially implemented (`ci.yml` ready; `eslint` not yet installed) |
-| Phase 13 — Privacy, Retention & Legal Readiness | Partially implemented (DSAR/deletion/privacy UI done; legal review pending) |
-| Phase 14 — Performance & Load Verification | Implemented but unverified (live load testing pending) |
-| Phase 15 — Backup & Disaster Recovery Drills | Requires external configuration (Atlas restore drill pending) |
-| Phase 16 — Incident Response & Runbooks | Implemented and verified (docs complete) |
-| Phase 17 — Operational Kill Switches / Feature Flags | Implemented and verified (8 flags wired & tested) |
-| Phase 18 — Final Release Validation | Implemented and verified (decision: `READY FOR STAGING ONLY`) |
-
-## Next Steps to Reach `READY FOR CONTROLLED PRODUCTION RELEASE`
-Complete every item in [MANUAL-CONFIGURATION.md](./MANUAL-CONFIGURATION.md), run live staging E2E tests + Atlas migration dry-run/apply + backup restore drill, and review/approve [DATA-RETENTION.md](./DATA-RETENTION.md).
+## Honest Release Decision Rationale
+- **Why not `READY FOR PUBLIC PRODUCTION` or `READY FOR CONTROLLED PILOT` yet:**
+  - Remote GitHub Actions has not yet executed on this new commit.
+  - External infrastructure (isolated Staging/Production MongoDB Atlas clusters, least-privilege DB user, M10+ backups & restore drill, isolated `code-executor` host, uptime/error alerts, live Playwright E2E against staging DB, campus NAT load tests, and legal review of draft retention/privacy docs) requires owner action.
+- **Why `READY FOR STAGING ONLY`:** All local required quality gates pass cleanly with zero lint errors, zero TypeScript errors, zero failing unit/integration/policy tests, and a clean production Next.js build.

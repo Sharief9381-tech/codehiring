@@ -267,7 +267,7 @@ export async function safeFetchExternal(
   const maxBytes = options.maxResponseBytes ?? 2 * 1024 * 1024
 
   let currentUrl = rawUrl
-  let currentHeaders = new Headers(init.headers)
+  const currentHeaders = new Headers(init.headers)
   for (let hop = 0; hop <= maxRedirects; hop++) {
     if (!isSafeOutboundUrl(currentUrl, { allowedHosts: options.allowedHosts, allowHttp: options.allowHttp })) {
       throw new Error(`SSRF_BLOCKED:${hop === 0 ? "initial" : "redirect"}`)

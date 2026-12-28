@@ -4,15 +4,26 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
-import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { requireFeatureEnabled } from "@/backend/lib/feature-flags"
+import { enforceResourceBudget } from "@/backend/lib/api-security-policy"
 
 export async function POST(req: Request) {
+  const flagRes = requireFeatureEnabled("ai_features")
+  if (flagRes) return flagRes
+  const { user, userId, response: _authRes } = await requireRole(["student"])
+  if (_authRes) return _authRes
+  const budget = await enforceResourceBudget({
+    action: "evaluate-code",
+    category: "ai_request",
+    userId,
+    userRole: String(user.role ?? "student"),
+    dailyUserLimit: 60,
+    maxUserConcurrent: 2,
+    maxGlobalConcurrent: 40,
+    leaseTtlMs: 45_000,
+  })
+  if (!budget.allowed && budget.response) return budget.response
   try {
-    const { user: user, response: _authRes } = await requireRole(["student"])
-    if (_authRes) return _authRes
-
-    const rl = await rateLimitDistributed(user._id?.toString() || getIP(req), "evaluate-code", 25, 60 * 1000)
-    if (!rl.allowed) return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } })
 
     const { code, language = "Python", problem } = await req.json()
     if (!code?.trim()) return NextResponse.json({ error: "No code provided" }, { status: 400 })
@@ -97,7 +108,9 @@ Evaluate the code and respond ONLY with a valid JSON object (no markdown, no exp
 
     return NextResponse.json({ success: true, result })
   } catch (err) {
-    console.error("evaluate-code error:", err)
-    return NextResponse.json({ error: "Evaluation failed", detail: String(err) }, { status: 500 })
+    console.error("evaluate-code error:", err instanceof Error ? err.name : "Error")
+    return NextResponse.json({ error: "Evaluation failed" }, { status: 500 })
+  } finally {
+    await budget.release()
   }
 }

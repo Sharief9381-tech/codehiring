@@ -21,7 +21,7 @@ function rankFromRating(r: number): string {
 }
 
 export async function scrapeTopCoder(username: string): Promise<NormalizedPlatformStats> {
-  let u = username.trim().replace(/^https?:\/\/(?:www\.)?topcoder\.com\/members\//i, "").replace(/\/$/, "")
+  const u = username.trim().replace(/^https?:\/\/(?:www\.)?topcoder\.com\/members\//i, "").replace(/\/$/, "")
   if (!u) return failResult(PLATFORM, username, "Invalid username")
 
   const profileUrl = `https://www.topcoder.com/members/${u}`

@@ -12,7 +12,7 @@ import { failResult, fetchHTML, extractInt, extractStr } from "../scraper-utils"
 const PLATFORM = "interviewbit"
 
 export async function scrapeInterviewBit(username: string): Promise<NormalizedPlatformStats> {
-  let u = username.trim().replace(/^https?:\/\/(?:www\.)?interviewbit\.com\/profile\//i, "").replace(/\/$/, "")
+  const u = username.trim().replace(/^https?:\/\/(?:www\.)?interviewbit\.com\/profile\//i, "").replace(/\/$/, "")
   if (!u) return failResult(PLATFORM, username, "Invalid username")
 
   const profileUrl = `https://www.interviewbit.com/profile/${u}`

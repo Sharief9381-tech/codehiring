@@ -562,7 +562,7 @@ export function AdminDashboard() {
                             <StatusBadge status={fb.status ?? "pending"} />
                             {fb.type === "general" && fb.rating && <span className="text-xs text-amber-500">{"?".repeat(fb.rating)}{"?".repeat(5 - fb.rating)}</span>}
                           </div>
-                          {fb.type === "general" && fb.text && <p className="text-sm text-muted-foreground mt-0.5 truncate">"{fb.text}"</p>}
+                          {fb.type === "general" && fb.text && <p className="text-sm text-muted-foreground mt-0.5 truncate">&quot;{fb.text}&quot;</p>}
                           {fb.type === "specific" && <p className="text-xs text-muted-foreground mt-0.5">Survey - {fb.answers?.length ?? 0} answers</p>}
                           <p className="text-xs text-muted-foreground/50 mt-0.5">{fb.createdAt ? new Date(fb.createdAt).toLocaleString() : ""}</p>
                         </div>
@@ -574,7 +574,7 @@ export function AdminDashboard() {
                       </div>
                       {isExpanded && (
                         <div className="border-t border-border/50 bg-muted/10 px-4 py-3">
-                          {fb.type === "general" && <p className="text-sm">"{fb.text}"</p>}
+                          {fb.type === "general" && <p className="text-sm">&quot;{fb.text}&quot;</p>}
                           {fb.type === "specific" && fb.answers?.map((a: any, i: number) => (
                             <div key={i} className="mb-2">
                               <p className="text-xs font-medium text-muted-foreground">Q: {a.question}</p>

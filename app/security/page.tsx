@@ -62,7 +62,7 @@ export default function SecurityPage() {
           <p className="text-sm text-primary font-semibold uppercase tracking-widest mb-3">Trust & Safety</p>
           <h1 className="text-4xl font-bold text-foreground mb-4">Security</h1>
           <p className="text-muted-foreground max-w-2xl leading-relaxed">
-            We take the security of your data seriously. Here's an overview of the technical and operational measures we have in place to keep your account and data safe.
+            We take the security of your data seriously. Here&apos;s an overview of the technical and operational measures we have in place to keep your account and data safe.
           </p>
         </div>
 

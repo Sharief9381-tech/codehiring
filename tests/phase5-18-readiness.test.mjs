@@ -96,17 +96,22 @@ test("startup env validation, poweredByHeader false, vercel maxDuration, and CI 
   assert.equal(vercel.functions["app/api/student/sync-stats/route.ts"].maxDuration, 60)
 
   assert.equal(exists(".github/workflows/ci.yml"), true)
-  assert.match(read(".github/workflows/ci.yml"), /npm run typecheck/)
-  assert.match(read(".github/workflows/ci.yml"), /npm test/)
-  assert.match(read(".github/workflows/ci.yml"), /npm run build/)
+  const ciSrc = read(".github/workflows/ci.yml")
+  assert.match(ciSrc, /npm run lint/)
+  assert.match(ciSrc, /npm run typecheck/)
+  assert.match(ciSrc, /npm test|tests\/\*\.test\.mjs/)
+  assert.match(ciSrc, /npm run test:integration/)
+  assert.match(ciSrc, /npm run test:coverage/)
+  assert.match(ciSrc, /npm run build/)
 })
 
-test("all 8 operational kill switches exist in feature-flags.ts and are wired into routes", () => {
+test("all 9 operational kill switches exist in feature-flags.ts and are wired into routes & email utility", () => {
   const flagsSrc = read("backend/lib/feature-flags.ts")
   const expectedEnv = [
     "DISABLE_AI_FEATURES",
     "DISABLE_CODE_EXECUTION",
     "DISABLE_FILE_UPLOADS",
+    "DISABLE_RESUME_PROCESSING",
     "DISABLE_BULK_EXPORTS",
     "DISABLE_EXTERNAL_SYNC",
     "DISABLE_OUTBOUND_EMAIL",
@@ -119,10 +124,17 @@ test("all 8 operational kill switches exist in feature-flags.ts and are wired in
 
   const wired = [
     ["app/api/student/ai-chat/route.ts", "ai_features"],
+    ["app/api/student/ai-insights/route.ts", "ai_features"],
+    ["app/api/student/evaluate-code/route.ts", "ai_features"],
     ["app/api/student/run-code/route.ts", "code_execution"],
     ["app/api/student/resume-upload/route.ts", "file_uploads"],
+    ["app/api/student/resume-ai/route.ts", "resume_processing"],
+    ["app/api/student/smart-resume/route.ts", "resume_processing"],
+    ["app/api/student/smart-resume/generate/route.ts", "resume_processing"],
+    ["app/api/student/smart-resume/enhance/route.ts", "resume_processing"],
     ["app/api/student/data-export/route.ts", "bulk_exports"],
     ["app/api/student/sync-stats/route.ts", "external_sync"],
+    ["app/api/platforms/sync/route.ts", "external_sync"],
     ["app/api/auth/signup/route.ts", "new_registrations"],
     ["app/api/recruiter/jobs/route.ts", "job_publishing"],
     ["app/api/drives/route.ts", "job_publishing"],
@@ -134,6 +146,7 @@ test("all 8 operational kill switches exist in feature-flags.ts and are wired in
       `${file} should call requireFeatureEnabled("${flag}")`,
     )
   }
+  assert.match(read("backend/lib/email.ts"), /DISABLE_OUTBOUND_EMAIL/)
 })
 
 test("resume-upload enforces magic bytes, sanitized names, server storage keys, and honest scanStatus", () => {

@@ -12,7 +12,7 @@ export function AdminNavBanner() {
         <div className="flex items-center gap-2">
           <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
           <span className="text-sm font-medium text-red-700">
-            🔴 ADMIN USER: You're viewing the College Portal
+            🔴 ADMIN USER: You&apos;re viewing the College Portal
           </span>
         </div>
         <Button 

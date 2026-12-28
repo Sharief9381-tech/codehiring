@@ -384,7 +384,7 @@ export function AddPlatformDialog({
                 </div>
                 <h3 className="text-lg font-semibold mb-2">All Platforms Connected!</h3>
                 <p className="text-muted-foreground">
-                  You've connected all available platforms. Great job!
+                  You&apos;ve connected all available platforms. Great job!
                 </p>
               </div>
             ) : (

@@ -45,7 +45,7 @@ export async function POST(request: Request) {
 
 
     // Define platform fetchers
-    const platformFetchers: Record<string, Function> = {
+    const platformFetchers: Record<string, (u: string) => Promise<object | null>> = {
       leetcode: fetchLeetCodeStats,
       github: fetchGitHubStats,
       codechef: fetchCodeChefStats,
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     }
 
     try {
-      const stats = await fetchFunction(username)
+      const stats = (await fetchFunction(username)) as { username?: unknown } | null
       
       if (stats) {
         return NextResponse.json({

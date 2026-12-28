@@ -238,7 +238,7 @@ function getMockPlatforms(query: string): NextResponse {
   }
 
   const queryLower = query.toLowerCase()
-  let platforms: Platform[] = []
+  const platforms: Platform[] = []
 
   // Find matching mock platforms
   for (const [key, platformList] of Object.entries(mockPlatforms)) {

@@ -351,7 +351,7 @@ export function LandingPage() {
                     {/* score */}
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-[var(--sci-fg)]/40 text-[9px] uppercase tracking-widest mb-0.5">// CODEHIRING SCORE</p>
+                        <p className="text-[var(--sci-fg)]/40 text-[9px] uppercase tracking-widest mb-0.5">{"// CODEHIRING SCORE"}</p>
                         <p className="text-3xl font-black text-white tabular-nums">742
                           <span className="text-sm text-muted-foreground/70">/1000</span>
                         </p>
@@ -639,10 +639,10 @@ export function LandingPage() {
                     {t.avatar}
                   </div>
                   <div className="flex-1">
-                    <p className="text-sm text-foreground/80 leading-relaxed mb-2">"{t.text}"</p>
+                    <p className="text-sm text-foreground/80 leading-relaxed mb-2">&quot;{t.text}&quot;</p>
                     <div className="flex items-center gap-3">
                       <span className="text-xs font-bold text-foreground">{t.name}</span>
-                      <span className="text-[10px] text-muted-foreground/70">// {t.role}</span>
+                      <span className="text-[10px] text-muted-foreground/70">{"//"} {t.role}</span>
                       <div className="flex gap-0.5 ml-auto">
                         {Array.from({ length: 5 }).map((_, j) => <Star key={j} className="h-2.5 w-2.5 fill-amber-400 text-amber-400" />)}
                       </div>
@@ -709,7 +709,7 @@ export function LandingPage() {
               {openCareers > 0 && (
                 <motion.div whileHover={{ x: 3 }} className="inline-block mt-4">
                   <Link href="/careers" className="text-violet-400 hover:text-violet-300 transition-colors text-sm flex items-center gap-1.5">
-                    We're hiring - {openCareers} open role{openCareers > 1 ? "s" : ""} <ArrowRight className="h-3.5 w-3.5" />
+                    We&apos;re hiring - {openCareers} open role{openCareers > 1 ? "s" : ""} <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </motion.div>
               )}

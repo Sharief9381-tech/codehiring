@@ -5,8 +5,9 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { requireFeatureEnabled } from "@/backend/lib/feature-flags"
+import { enforceResourceBudget } from "@/backend/lib/api-security-policy"
 import { UserModel } from "@/backend/lib/models/user"
-import { rateLimit, getIP } from "@/backend/lib/rate-limit"
 
 const GROQ_URL   = "https://api.groq.com/openai/v1/chat/completions"
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions"
@@ -120,19 +121,23 @@ async function callAI(messages: any[], maxTokens: number): Promise<string> {
 }
 
 export async function GET(req: Request) {
-  // Rate limit: 10 requests per hour per IP
-  const ip = getIP(req)
-  const rl = rateLimit(ip, "ai-insights", 10, 60 * 60 * 1000)
-  if (!rl.allowed) {
-    return NextResponse.json(
-      { available: false, message: "Too many requests. Please try again later." },
-      { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } },
-    )
-  }
+  const flagRes = requireFeatureEnabled("ai_features")
+  if (flagRes) return flagRes
+  const { user, userId, response: _authRes } = await requireRole(["student"])
+  if (_authRes) return _authRes
+  const budget = await enforceResourceBudget({
+    action: "ai-insights",
+    category: "ai_request",
+    userId,
+    userRole: String(user.role ?? "student"),
+    dailyUserLimit: 15,
+    maxUserConcurrent: 1,
+    maxGlobalConcurrent: 25,
+    leaseTtlMs: 45_000,
+  })
+  if (!budget.allowed && budget.response) return budget.response
 
   try {
-    const { user: user, response: _authRes } = await requireRole(["student"])
-    if (_authRes) return _authRes
 
     const hasAI = !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY ||
                      process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY)
@@ -206,10 +211,12 @@ Use exactly this structure:
 
     return NextResponse.json({ available: true, insights, fromCache: false })
   } catch (error) {
-    console.error("AI insights error:", error)
+    console.error("AI insights error:", error instanceof Error ? error.name : "Error")
     return NextResponse.json({
       available: false,
       message: "AI insights temporarily unavailable",
     })
+  } finally {
+    await budget.release()
   }
 }

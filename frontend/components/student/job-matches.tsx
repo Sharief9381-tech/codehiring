@@ -258,7 +258,7 @@ export function JobMatches() {
               : "bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400"
           }`}>
             <CheckCircle className="h-3.5 w-3.5 shrink-0" />
-            You're eligible for <strong className="mx-1">{jobsMeta.eligibleJobs}</strong> of <strong className="mx-1">{jobsMeta.totalJobs}</strong> active jobs.
+            You&apos;re eligible for <strong className="mx-1">{jobsMeta.eligibleJobs}</strong> of <strong className="mx-1">{jobsMeta.totalJobs}</strong> active jobs.
             {jobsMeta.eligibleJobs < jobsMeta.totalJobs && <> Solve more problems to unlock more.</>}
           </div>
         )}

@@ -69,7 +69,7 @@ export async function getProblemsForCompany(
   if (opts.pattern) filter.pattern = opts.pattern
 
   const count = opts.count ?? 3
-  let cursor = col.find(filter)
+  const cursor = col.find(filter)
 
   if (opts.shuffle) {
     // Random sample using aggregation
