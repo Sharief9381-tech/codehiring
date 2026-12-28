@@ -3,6 +3,9 @@
  */
 import { NextResponse } from "next/server"
 import { isDriveOwnerOrAdmin, requireAuth } from "@/backend/lib/auth-guards"
+import { getCanonicalRoleFamily } from "@/backend/lib/access-control"
+import { hasPermission, isValidDriveStatus } from "@/backend/lib/rbac"
+import { logAccessEvent } from "@/backend/lib/access-audit"
 import { DriveModel, DriveStatus } from "@/backend/lib/models/drive"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 
@@ -30,8 +33,38 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const drive = await DriveModel.findById(id)
     if (!drive) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
-    // Only drive owner or admin receives the embedded applicants list
-    if (!isDriveOwnerOrAdmin(user, drive as any)) {
+    const isOwner = isDriveOwnerOrAdmin(user, drive as any)
+    if (!isOwner) {
+      const family = getCanonicalRoleFamily(user.role)
+      const targetedCodes: string[] = Array.isArray((drive as any)?.eligibility?.collegeCodes)
+        ? (drive as any).eligibility.collegeCodes.map((c: any) => String(c).trim().toUpperCase()).filter(Boolean)
+        : []
+      const userCollegeCode = String((user as any).collegeCode ?? "").trim().toUpperCase()
+      const studentAllowed =
+        family === "student" &&
+        drive.status !== "draft" &&
+        drive.status !== "cancelled" &&
+        (targetedCodes.length === 0 || (Boolean(userCollegeCode) && targetedCodes.includes(userCollegeCode)))
+      const collegeAllowed =
+        family === "college" &&
+        drive.status !== "draft" &&
+        targetedCodes.length > 0 &&
+        Boolean(userCollegeCode) &&
+        targetedCodes.includes(userCollegeCode)
+
+      if (!studentAllowed && !collegeAllowed) {
+        void logAccessEvent({
+          actorId: String((user as any)._id ?? ""),
+          actorRole: String(user.role ?? "unknown"),
+          organizationId: (user as any).collegeId ?? (user as any).companyId ?? null,
+          action: "drive_read_denied",
+          entityType: "drive",
+          entityId: id,
+          outcome: "denied",
+          reason: "not_owner_or_eligible",
+        })
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+      }
       const { applicants, ...publicDrive } = drive as any
       return NextResponse.json({ drive: publicDrive })
     }
@@ -78,6 +111,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
 
     if (body.status) {
+      if (!isValidDriveStatus(String(body.status))) {
+        return NextResponse.json({ error: "Invalid drive status" }, { status: 400 })
+      }
       await DriveModel.advanceStatus(id, body.status as DriveStatus, body.note)
     } else {
       const safeUpdates: Record<string, any> = {}
@@ -98,15 +134,25 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { user, response } = await requireAuth()
+    const { user, userId, response } = await requireAuth()
     if (response) return response
-    if (user.role !== "recruiter" && user.role !== "admin" && user.role !== "college") {
+    if (!hasPermission(user.role, "drive:delete")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
     const { id } = await params
     const drive = await DriveModel.findById(id)
     if (!drive) return NextResponse.json({ error: "Not found" }, { status: 404 })
     if (!isDriveOwnerOrAdmin(user, drive as any)) {
+      void logAccessEvent({
+        actorId: userId,
+        actorRole: String(user.role ?? "unknown"),
+        organizationId: (user as any).collegeId ?? (user as any).companyId ?? null,
+        action: "drive_delete_denied",
+        entityType: "drive",
+        entityId: id,
+        outcome: "denied",
+        reason: "not_drive_owner",
+      })
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
     await DriveModel.delete(id)

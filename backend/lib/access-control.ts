@@ -119,10 +119,16 @@ export function isDriveOwnerOrAdmin(
   user: SessionUser | null | undefined,
   drive: Record<string, any> | null | undefined,
 ): boolean {
-  if (!drive) return false
+  if (!user || !drive) return false
+  if (isAdminRole(user.role)) return true
   if (isOwnerOrAdmin(user, drive.recruiterId) || isOwnerOrAdmin(user, drive.postedBy)) return true
-  if (drive.companyId && isSameOrgOrAdmin(user, "companyId", drive.companyId)) return true
-  if (drive.collegeId && isSameOrgOrAdmin(user, "collegeId", drive.collegeId)) return true
+  const family = getCanonicalRoleFamily(user.role)
+  if (family === "recruiter" && drive.companyId && isSameOrgOrAdmin(user, "companyId", drive.companyId)) {
+    return true
+  }
+  if (family === "college" && drive.collegeId && isSameOrgOrAdmin(user, "collegeId", drive.collegeId)) {
+    return true
+  }
   return false
 }
 
@@ -130,9 +136,16 @@ export function isJobOwnerOrAdmin(
   user: SessionUser | null | undefined,
   job: Record<string, any> | null | undefined,
 ): boolean {
-  if (!job) return false
+  if (!user || !job) return false
+  if (isAdminRole(user.role)) return true
   if (isOwnerOrAdmin(user, job.recruiterId)) return true
-  if (job.companyId && isSameOrgOrAdmin(user, "companyId", job.companyId)) return true
+  const family = getCanonicalRoleFamily(user.role)
+  if (family === "recruiter" && job.companyId && isSameOrgOrAdmin(user, "companyId", job.companyId)) {
+    return true
+  }
+  if (family === "college" && job.collegeId && isSameOrgOrAdmin(user, "collegeId", job.collegeId)) {
+    return true
+  }
   return false
 }
 
@@ -140,8 +153,17 @@ export function isShortlistOwnerOrAdmin(
   user: SessionUser | null | undefined,
   shortlist: Record<string, any> | null | undefined,
 ): boolean {
-  if (!shortlist) return false
-  return isOwnerOrAdmin(user, shortlist.recruiterId)
+  if (!user || !shortlist) return false
+  if (isAdminRole(user.role)) return true
+  if (isOwnerOrAdmin(user, shortlist.recruiterId)) return true
+  if (
+    getCanonicalRoleFamily(user.role) === "recruiter" &&
+    shortlist.companyId &&
+    isSameOrgOrAdmin(user, "companyId", shortlist.companyId)
+  ) {
+    return true
+  }
+  return false
 }
 
 export function isLegacySha256Hash(hash: string): boolean {

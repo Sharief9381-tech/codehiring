@@ -1,8 +1,29 @@
 import { NextResponse } from "next/server"
 import { JobModel } from "@/backend/lib/models/job"
 import { isDatabaseAvailable } from "@/backend/lib/database"
-import { isJobOwnerOrAdmin, requireRole } from "@/backend/lib/auth-guards"
+import { isJobOwnerOrAdmin, requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { sanitizeClientUpdate } from "@/backend/lib/rbac"
 import { ObjectId } from "mongodb"
+
+const ALLOWED_JOB_PATCH_FIELDS = [
+  "title",
+  "type",
+  "location",
+  "salary",
+  "description",
+  "skills",
+  "deadline",
+  "minProblems",
+  "minRating",
+  "minCGPA",
+  "status",
+  "allowedBranches",
+  "allowedGradYears",
+  "allowedDegrees",
+  "allowedCollegeCodes",
+  "companyName",
+  "applyUrl",
+]
 
 export async function PATCH(
   request: Request,
@@ -11,6 +32,8 @@ export async function PATCH(
   try {
     const { user, response } = await requireRole(["recruiter"])
     if (response) return response
+    const orgCheck = await requireVerifiedOrganization(user, "company", { allowLegacyUnset: true })
+    if (orgCheck) return orgCheck
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 
     const { id } = await params
@@ -20,8 +43,12 @@ export async function PATCH(
     if (!isJobOwnerOrAdmin(user, job as any)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
-    const body = await request.json()
-    await JobModel.update(id, body)
+    const body = await request.json().catch(() => ({}))
+    const { updates } = sanitizeClientUpdate(body, ALLOWED_JOB_PATCH_FIELDS)
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json({ error: "No valid fields to update" }, { status: 400 })
+    }
+    await JobModel.update(id, updates)
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error("PATCH /api/recruiter/jobs/[id] error:", error)

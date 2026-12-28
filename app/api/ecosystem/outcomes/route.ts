@@ -4,9 +4,11 @@
  */
 import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
-import { requireRole } from "@/backend/lib/auth-guards"
+import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { logAccessEvent } from "@/backend/lib/access-audit"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { ECOSYSTEM_COLLECTIONS, writeAuditLog } from "@/backend/lib/models/ecosystem"
+import { canCollegeAccessStudent } from "@/backend/lib/rbac"
 
 const VALID_OUTCOMES = new Set(["offered", "accepted", "declined", "confirmed", "revoked"])
 
@@ -53,18 +55,99 @@ export async function POST(request: Request) {
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 
     const body = await request.json().catch(() => ({}))
+    const actorRole = String((user as any).role)
+    const isCollege = ["college", "college_admin", "placement_officer"].includes(actorRole)
+    const orgCheck = await requireVerifiedOrganization(user, isCollege ? "college" : "company", {
+      allowLegacyUnset: false,
+    })
+    if (orgCheck) return orgCheck
+
     const studentId = String(body?.studentId ?? "").trim()
-    const collegeId = String(body?.collegeId ?? (user as any).collegeId ?? "").trim()
-    const companyId = String(body?.companyId ?? (user as any).companyId ?? "").trim()
+    const callerCollegeId = String((user as any).collegeId ?? "").trim()
+    const callerCompanyId = String((user as any).companyId ?? "").trim()
+    const collegeId = isCollege ? callerCollegeId : String(body?.collegeId ?? "").trim()
+    const companyId = isCollege ? String(body?.companyId ?? "").trim() : callerCompanyId
     const roleTitle = String(body?.roleTitle ?? "").trim()
     const packageLpa = body?.packageLpa !== undefined && body?.packageLpa !== "" ? Number(body.packageLpa) : null
     const status = VALID_OUTCOMES.has(String(body?.status)) ? String(body.status) : "offered"
 
-    if (!studentId || !collegeId || !companyId || !roleTitle) {
-      return NextResponse.json({ error: "studentId, collegeId, companyId, and roleTitle are required." }, { status: 400 })
+    if (!studentId || !ObjectId.isValid(studentId) || !collegeId || !companyId || !roleTitle) {
+      return NextResponse.json({ error: "Valid studentId, collegeId, companyId, and roleTitle are required." }, { status: 400 })
+    }
+
+    // Prevent client-supplied org ID override / cross-org outcome forgery
+    if (isCollege && body?.collegeId && String(body.collegeId).trim() !== callerCollegeId) {
+      void logAccessEvent({
+        actorId: userId,
+        actorRole,
+        organizationId: callerCollegeId || null,
+        action: "outcome_cross_college_denied",
+        entityType: "placement_outcome",
+        entityId: studentId,
+        outcome: "denied",
+        reason: "college_id_mismatch",
+      })
+      return NextResponse.json({ error: "Forbidden — cannot record outcomes for another college." }, { status: 403 })
+    }
+    if (!isCollege && body?.companyId && String(body.companyId).trim() !== callerCompanyId) {
+      void logAccessEvent({
+        actorId: userId,
+        actorRole,
+        organizationId: callerCompanyId || null,
+        action: "outcome_cross_company_denied",
+        entityType: "placement_outcome",
+        entityId: studentId,
+        outcome: "denied",
+        reason: "company_id_mismatch",
+      })
+      return NextResponse.json({ error: "Forbidden — cannot record outcomes for another company." }, { status: 403 })
     }
 
     const db = await getDatabase()
+    const student = await db.collection("users").findOne(
+      { _id: new ObjectId(studentId), role: "student" },
+      { projection: { _id: 1, collegeId: 1, collegeCode: 1 } },
+    )
+    if (!student) {
+      return NextResponse.json({ error: "Student not found." }, { status: 404 })
+    }
+    if (isCollege && !canCollegeAccessStudent(user as any, student as any)) {
+      void logAccessEvent({
+        actorId: userId,
+        actorRole,
+        organizationId: callerCollegeId || null,
+        action: "outcome_student_mismatch_denied",
+        entityType: "placement_outcome",
+        entityId: studentId,
+        outcome: "denied",
+        reason: "student_belongs_to_another_college",
+      })
+      return NextResponse.json({ error: "Forbidden — student belongs to another institution." }, { status: 403 })
+    }
+    if (!isCollege) {
+      // Recruiter must have an actual application from this student on a job/drive owned by their company
+      const ownerFilter = { $or: [{ recruiterId: userId }, { companyId: callerCompanyId }] }
+      const [jobApp, driveApp] = await Promise.all([
+        db.collection("jobs").findOne({ ...ownerFilter, "applicants.studentId": studentId }, { projection: { _id: 1 } }),
+        db.collection("drives").findOne({ ...ownerFilter, "applicants.studentId": studentId }, { projection: { _id: 1 } }),
+      ])
+      if (!jobApp && !driveApp) {
+        void logAccessEvent({
+          actorId: userId,
+          actorRole,
+          organizationId: callerCompanyId || null,
+          action: "outcome_unrelated_student_denied",
+          entityType: "placement_outcome",
+          entityId: studentId,
+          outcome: "denied",
+          reason: "no_application_for_company",
+        })
+        return NextResponse.json(
+          { error: "Forbidden — student has no application with your organization." },
+          { status: 403 },
+        )
+      }
+    }
     const now = new Date()
     const doc = {
       studentId,

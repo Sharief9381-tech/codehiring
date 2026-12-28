@@ -9,6 +9,8 @@ export interface JobDocument {
   _id?: string | ObjectId
   // Who posted it
   recruiterId: string        // recruiter or college user _id
+  companyId?: string | null
+  collegeId?: string | null
   recruiterName: string
   companyName: string
   companyWebsite?: string

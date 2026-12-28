@@ -14,6 +14,15 @@ import {
   isOwnerOrAdmin,
   isShortlistOwnerOrAdmin,
 } from "./access-control"
+import {
+  hasPermission,
+  isOrganizationStatusAllowed,
+  normalizeCanonicalRole,
+  type CanonicalRole,
+  type Permission,
+} from "./rbac"
+import { logAccessEvent } from "./access-audit"
+import { isOrganizationVerified } from "./models/ecosystem"
 
 export {
   evaluateSessionAndRole,
@@ -22,6 +31,8 @@ export {
   isJobOwnerOrAdmin,
   isOwnerOrAdmin,
   isShortlistOwnerOrAdmin,
+  hasPermission,
+  normalizeCanonicalRole,
 }
 
 export interface AuthGuardSuccess {
@@ -75,6 +86,187 @@ export async function requireAuth(): Promise<AuthGuardResult> {
 
 export async function requireRole(allowedRoles: UserRole[]): Promise<AuthGuardResult> {
   return requireSessionAndRole(allowedRoles)
+}
+
+export interface AuthenticatedGuardResult {
+  user: Record<string, any> | null
+  userId: string | null
+  canonicalRole: CanonicalRole | null
+  response: NextResponse | null
+}
+
+/**
+ * Centralized Phase 2 authentication check returning the canonical RBAC role.
+ */
+export async function requireAuthenticatedUser(): Promise<AuthenticatedGuardResult> {
+  const res = await requireSessionAndRole()
+  if (res.response || !res.user) {
+    return { user: null, userId: null, canonicalRole: null, response: res.response }
+  }
+  return {
+    user: res.user,
+    userId: res.userId,
+    canonicalRole: normalizeCanonicalRole(res.user.role),
+    response: null,
+  }
+}
+
+/**
+ * Centralized Phase 2 permission guard (deny by default).
+ * Logs denied attempts to `audit_logs` without exposing internal details.
+ */
+export async function requirePermission(permission: Permission): Promise<AuthGuardResult> {
+  const res = await requireSessionAndRole()
+  if (res.response || !res.user || !res.userId) return res
+  if (!hasPermission(res.user.role, permission)) {
+    void logAccessEvent({
+      actorId: res.userId,
+      actorRole: String(res.user.role ?? "unknown"),
+      organizationId: res.user.collegeId ?? res.user.companyId ?? null,
+      action: `permission_denied:${permission}`,
+      entityType: "route",
+      entityId: permission,
+      outcome: "denied",
+      reason: "insufficient_permission",
+    })
+    return {
+      user: null,
+      userId: null,
+      response: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+    }
+  }
+  return res
+}
+
+/**
+ * Checks organization verification status.
+ * - If `collegeId` / `companyId` is linked to an organization document, checks DB status.
+ * - Always blocks explicit pending/rejected/suspended user or org verificationStatus.
+ * - Set `allowLegacyUnset: false` for strictly verified-only ecosystem routes.
+ */
+export async function requireVerifiedOrganization(
+  user: Record<string, any>,
+  kind: "college" | "company",
+  options: { allowLegacyUnset?: boolean } = { allowLegacyUnset: true },
+): Promise<NextResponse | null> {
+  const role = normalizeCanonicalRole(user?.role)
+  if (role === "SUPER_ADMIN") return null
+
+  const statusCheck = isOrganizationStatusAllowed(user?.verificationStatus, options)
+  if (!statusCheck.allowed) {
+    void logAccessEvent({
+      actorId: getSessionUserId(user) ?? "unknown",
+      actorRole: String(user?.role ?? "unknown"),
+      organizationId: kind === "college" ? user?.collegeId : user?.companyId,
+      action: `org_verification_blocked:${kind}`,
+      entityType: kind,
+      entityId: String((kind === "college" ? user?.collegeId : user?.companyId) ?? user?.collegeCode ?? ""),
+      outcome: "denied",
+      reason: statusCheck.reason ?? "unverified",
+    })
+    return NextResponse.json({ error: statusCheck.reason ?? "Organization not verified." }, { status: 403 })
+  }
+
+  const orgId = kind === "college" ? user?.collegeId : user?.companyId
+  if (orgId) {
+    const ok = await isOrganizationVerified(kind, String(orgId))
+    if (!ok) {
+      void logAccessEvent({
+        actorId: getSessionUserId(user) ?? "unknown",
+        actorRole: String(user?.role ?? "unknown"),
+        organizationId: String(orgId),
+        action: `org_not_verified:${kind}`,
+        entityType: kind,
+        entityId: String(orgId),
+        outcome: "denied",
+        reason: "organization_record_not_verified",
+      })
+      return NextResponse.json(
+        { error: `Your ${kind} must be verified before performing this action.` },
+        { status: 403 },
+      )
+    }
+  }
+  return null
+}
+
+export function requireCollegeMembership(
+  user: Record<string, any>,
+  targetCollegeId: string | null | undefined,
+): NextResponse | null {
+  const role = normalizeCanonicalRole(user?.role)
+  if (role === "SUPER_ADMIN") return null
+  const callerCollegeId = String(user?.collegeId ?? "").trim()
+  const target = String(targetCollegeId ?? "").trim()
+  if (!callerCollegeId || !target || callerCollegeId !== target) {
+    void logAccessEvent({
+      actorId: getSessionUserId(user) ?? "unknown",
+      actorRole: String(user?.role ?? "unknown"),
+      organizationId: callerCollegeId || null,
+      action: "college_membership_denied",
+      entityType: "college",
+      entityId: target || "missing",
+      outcome: "denied",
+      reason: "cross_college_access",
+    })
+    return NextResponse.json({ error: "Forbidden — organization mismatch." }, { status: 403 })
+  }
+  return null
+}
+
+export function requireCompanyMembership(
+  user: Record<string, any>,
+  targetCompanyId: string | null | undefined,
+): NextResponse | null {
+  const role = normalizeCanonicalRole(user?.role)
+  if (role === "SUPER_ADMIN") return null
+  const callerCompanyId = String(user?.companyId ?? "").trim()
+  const target = String(targetCompanyId ?? "").trim()
+  if (!callerCompanyId || !target || callerCompanyId !== target) {
+    void logAccessEvent({
+      actorId: getSessionUserId(user) ?? "unknown",
+      actorRole: String(user?.role ?? "unknown"),
+      organizationId: callerCompanyId || null,
+      action: "company_membership_denied",
+      entityType: "company",
+      entityId: target || "missing",
+      outcome: "denied",
+      reason: "cross_company_access",
+    })
+    return NextResponse.json({ error: "Forbidden — organization mismatch." }, { status: 403 })
+  }
+  return null
+}
+
+export function requireResourceAccess(
+  allowed: boolean,
+  context: {
+    actorId: string
+    actorRole: string
+    organizationId?: string | null
+    entityType: "student" | "college" | "company" | "job" | "drive" | "resume" | "report" | "peer_comparison" | "placement_outcome" | "institutional_connection"
+    entityId: string
+    action: string
+    status?: 403 | 404
+    message?: string
+  },
+): NextResponse | null {
+  if (allowed) return null
+  void logAccessEvent({
+    actorId: context.actorId,
+    actorRole: context.actorRole,
+    organizationId: context.organizationId ?? null,
+    action: context.action,
+    entityType: context.entityType,
+    entityId: context.entityId,
+    outcome: "denied",
+    reason: context.message ?? "resource_access_denied",
+  })
+  const status = context.status ?? 403
+  return NextResponse.json(
+    { error: context.message ?? (status === 404 ? "Not found" : "Forbidden") },
+    { status },
+  )
 }
 
 /**

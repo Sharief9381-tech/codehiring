@@ -2,60 +2,100 @@ import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { sanitizeUser } from "@/backend/lib/auth"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { isSafeHttpUrl, sanitizeClientUpdate } from "@/backend/lib/rbac"
+import { logAccessEvent } from "@/backend/lib/access-audit"
 import { UserModel } from "@/backend/lib/models/user"
 import { safeLogError } from "@/backend/lib/token-security"
 
-// Allowed fields a student can update
+// Explicit allowlist of fields a student can update on their own profile.
+// Protected fields (role, collegeId, collegeCode, companyId, stats, readinessScore,
+// verificationStatus, accountStatus, sessionSeq, etc.) are strictly blocked.
 const ALLOWED_FIELDS = [
   "name", "phone", "location", "bio",
   "collegeName", "branch", "rollNumber", "degree",
-  "graduationYear",   // allowed only if not already set (enforced client-side)
+  "graduationYear",
   "skills", "linkedinUrl", "githubUrl", "portfolioUrl", "twitterUrl",
-  "isOpenToWork", "resumeUrl",
+  "isOpenToWork", "resumeUrl", "showInCompare", "privacySettings",
 ]
+
+const URL_FIELDS = ["linkedinUrl", "githubUrl", "portfolioUrl", "twitterUrl", "resumeUrl"]
 
 export async function PATCH(request: Request) {
   try {
-    const { user: user, response: _authRes } = await requireRole(["student"])
+    const { user, userId, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
 
-    const body = await request.json()
-
-    // Only pick allowed fields to prevent overwriting sensitive data
-    const updates: Record<string, any> = {}
-    for (const field of ALLOWED_FIELDS) {
-      if (body[field] !== undefined) {
-        updates[field] = body[field]
-      }
+    if (!ObjectId.isValid(userId)) {
+      return NextResponse.json({ error: "Invalid account session" }, { status: 400 })
     }
 
-    if (Object.keys(updates).length === 0) {
-      return NextResponse.json({ error: "No valid fields to update" }, { status: 400 })
-    }
+    const body = await request.json().catch(() => ({}))
+    const { updates, rejectedProtected } = sanitizeClientUpdate(body, ALLOWED_FIELDS)
 
-    // When login is bypassed (non-ObjectId demo user), validate & return updates for client localStorage persistence
-    if (!ObjectId.isValid(String(user._id))) {
-      return NextResponse.json({
-        success: true,
-        guestMode: true,
-        updates,
-        message: "Profile saved in browser storage",
+    if (rejectedProtected.length > 0) {
+      void logAccessEvent({
+        actorId: userId,
+        actorRole: String(user.role ?? "student"),
+        organizationId: (user as any).collegeId ?? null,
+        action: "mass_assignment_blocked",
+        entityType: "student",
+        entityId: userId,
+        outcome: "denied",
+        reason: `blocked_fields:${rejectedProtected.slice(0, 8).join(",")}`,
       })
     }
 
-    // Prevent overwriting graduationYear if already set
-    if (updates.graduationYear) {
-      const existing = await UserModel.findById(user._id as string)
-      if (existing && (existing as any).graduationYear) {
-        delete updates.graduationYear
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json({ error: "No valid fields to update" }, { status: 400 })
+    }
+
+    for (const urlField of URL_FIELDS) {
+      if (updates[urlField] !== undefined && !isSafeHttpUrl(updates[urlField])) {
+        return NextResponse.json(
+          { error: `Invalid URL for ${urlField}. Only http:// and https:// links are allowed.` },
+          { status: 400 },
+        )
       }
+    }
+
+    // Strictly sanitize privacySettings to explicit booleans only
+    if (updates.privacySettings !== undefined) {
+      if (!updates.privacySettings || typeof updates.privacySettings !== "object" || Array.isArray(updates.privacySettings)) {
+        delete updates.privacySettings
+      } else {
+        const cleanPrivacy: Record<string, boolean> = {}
+        for (const key of ["allowPeerComparison", "allowRecruiterDiscovery", "showContactToRecruiters"]) {
+          if (typeof updates.privacySettings[key] === "boolean") {
+            cleanPrivacy[key] = updates.privacySettings[key]
+          }
+        }
+        updates.privacySettings = cleanPrivacy
+      }
+    }
+    if (updates.showInCompare !== undefined) {
+      updates.showInCompare = Boolean(updates.showInCompare)
+    }
+
+    const existing = (await UserModel.findById(userId)) as any
+    if (!existing) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 })
+    }
+
+    // Prevent overwriting graduationYear if already set
+    if (updates.graduationYear && existing.graduationYear) {
+      delete updates.graduationYear
+    }
+
+    // Prevent tampering with assigned institution once verified or linked via collegeId
+    if (updates.collegeName !== undefined && (existing.collegeId || existing.collegeMembershipStatus === "verified")) {
+      delete updates.collegeName
     }
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json({ error: "No valid fields to update" }, { status: 400 })
     }
 
-    await UserModel.update(user._id as string, updates)
+    await UserModel.update(userId, updates)
 
     return NextResponse.json({ success: true, message: "Profile updated successfully" })
   } catch (error) {
@@ -69,15 +109,14 @@ export async function PATCH(request: Request) {
 
 export async function GET() {
   try {
-    const { user: user, response: _authRes } = await requireRole(["student"])
+    const { userId, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
 
-    // When login is bypassed (non-ObjectId demo user), return sanitized demo user without failing DB lookup
-    if (!ObjectId.isValid(String(user._id))) {
-      return NextResponse.json({ user: sanitizeUser(user as any), guestMode: true })
+    if (!ObjectId.isValid(userId)) {
+      return NextResponse.json({ error: "Invalid account session" }, { status: 400 })
     }
 
-    const student = await UserModel.findById(user._id as string)
+    const student = await UserModel.findById(userId)
     if (!student) return NextResponse.json({ error: "User not found" }, { status: 404 })
 
     const safe = sanitizeUser(student as any)
@@ -90,6 +129,7 @@ export async function GET() {
 
     return NextResponse.json({ user: safe })
   } catch (error) {
+    safeLogError("student-profile-get", error)
     return NextResponse.json({ error: "Failed to fetch profile" }, { status: 500 })
   }
 }

@@ -11,6 +11,8 @@
 import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed } from "@/backend/lib/rate-limit"
+import { logAccessEvent } from "@/backend/lib/access-audit"
 import { UserModel } from "@/backend/lib/models/user"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { ECOSYSTEM_COLLECTIONS } from "@/backend/lib/models/ecosystem"
@@ -446,6 +448,15 @@ export async function GET(request: Request) {
   try {
     const { user: currentUser, userId, response } = await requireRole(["student"])
     if (response) return response
+
+    // Prevent bulk profile extraction via peer comparison API
+    const rl = await rateLimitDistributed(`peer-compare:${userId}`, "peer-compare", 25, 60 * 1000)
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many comparison requests. Please wait a moment and try again." },
+        { status: 429 },
+      )
+    }
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ results: [], error: "Database unavailable" }, { status: 503 })
     }
@@ -540,6 +551,16 @@ export async function GET(request: Request) {
     }
 
     if (peerDoc._id?.toString() !== userId && !isDiscoverable(peerDoc)) {
+      void logAccessEvent({
+        actorId: userId,
+        actorRole: String((currentUser as any).role ?? "student"),
+        organizationId: (currentUser as any).collegeId ?? null,
+        action: "peer_compare_denied",
+        entityType: "peer_comparison",
+        entityId: studentId,
+        outcome: "denied",
+        reason: "visibility_restricted",
+      })
       return NextResponse.json(
         { error: "This student has restricted comparison visibility." },
         { status: 403 },

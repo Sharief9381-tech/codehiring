@@ -4,7 +4,7 @@
  * POST /api/college/jobs  - create a new on-campus job/drive
  */
 import { NextResponse } from "next/server"
-import { requireRole } from "@/backend/lib/auth-guards"
+import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
 import { JobModel } from "@/backend/lib/models/job"
 import { notifyCollegeStudents } from "@/backend/lib/college-notify"
 import { getMissingCollegeProfileFields } from "@/shared/college-profile-guard"
@@ -33,6 +33,8 @@ export async function POST(request: Request) {
     if (_authRes) return _authRes
 
     const college = user as any
+    const orgCheck = await requireVerifiedOrganization(college, "college", { allowLegacyUnset: true })
+    if (orgCheck) return orgCheck
     const missingProfile = getMissingCollegeProfileFields(college)
     if (missingProfile.length > 0) {
       return NextResponse.json(
@@ -64,6 +66,7 @@ export async function POST(request: Request) {
 
     const jobData = {
       recruiterId: college._id?.toString() ?? "",
+      collegeId: college.collegeId || null,
       recruiterName: college.name,
       companyName: college.collegeName ?? college.name,
       companyWebsite: college.website ?? "",

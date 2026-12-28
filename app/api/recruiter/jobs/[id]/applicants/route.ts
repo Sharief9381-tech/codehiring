@@ -5,6 +5,7 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { isValidJobApplicationStatus } from "@/backend/lib/rbac"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { NotificationModel } from "@/backend/lib/models/notification"
 import { notifyCollegesByCodes } from "@/backend/lib/college-notify"
@@ -64,6 +65,9 @@ export async function PATCH(
 
     if (!studentId || !status) {
       return NextResponse.json({ error: "studentId and status required" }, { status: 400 })
+    }
+    if (!isValidJobApplicationStatus(String(status))) {
+      return NextResponse.json({ error: "Invalid applicant status" }, { status: 400 })
     }
 
     const db = await getDatabase()

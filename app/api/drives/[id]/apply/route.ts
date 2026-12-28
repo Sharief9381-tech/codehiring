@@ -49,6 +49,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const student = (await UserModel.findById(userId)) as any
     if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 })
 
+    // Enforce college scoping for campus-restricted drives server-side
+    const allowedCollegeCodes: string[] = Array.isArray((drive as any)?.eligibility?.collegeCodes)
+      ? (drive as any).eligibility.collegeCodes.map((c: any) => String(c).trim().toUpperCase()).filter(Boolean)
+      : []
+    const studentCollegeCode = String(student.collegeCode || "").trim().toUpperCase()
+    if (allowedCollegeCodes.length > 0 && (!studentCollegeCode || !allowedCollegeCodes.includes(studentCollegeCode))) {
+      return NextResponse.json(
+        { error: "This campus drive is restricted to students of participating institutions." },
+        { status: 403 },
+      )
+    }
+
     const body = await req.json().catch(() => ({}))
     const phone = String(body?.phone ?? student.phone ?? "").trim()
     const rollNumber = String(body?.rollNumber ?? student.rollNumber ?? "").trim().toUpperCase()

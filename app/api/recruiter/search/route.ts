@@ -5,7 +5,9 @@
  * (never substituted with 0). Incompatible platform ratings are never combined.
  */
 import { NextResponse } from "next/server"
-import { requireRole } from "@/backend/lib/auth-guards"
+import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed } from "@/backend/lib/rate-limit"
+import { evaluateStudentDiscoveryAccess } from "@/backend/lib/rbac"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { UserModel } from "@/backend/lib/models/user"
 import { aggregateStudentStats } from "@/backend/lib/services/stats-aggregator"
@@ -17,8 +19,20 @@ function getArrayCount(val: unknown): number {
 
 export async function GET(request: Request) {
   try {
-    const { response: authRes } = await requireRole(["recruiter"])
+    const { user, userId, response: authRes } = await requireRole(["recruiter"])
     if (authRes) return authRes
+
+    const orgCheck = await requireVerifiedOrganization(user, "company", { allowLegacyUnset: true })
+    if (orgCheck) return orgCheck
+
+    // Prevent bulk candidate extraction
+    const rl = await rateLimitDistributed(`recruiter-search:${userId}`, "recruiter-search", 30, 60 * 1000)
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many search requests. Please wait a moment before searching again." },
+        { status: 429 },
+      )
+    }
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ candidates: [], total: 0 })
@@ -43,7 +57,11 @@ export async function GET(request: Request) {
       ? collegesParam.split(",").map((c) => c.trim().toLowerCase()).filter(Boolean)
       : []
 
-    const students = await UserModel.findByRole("student")
+    const rawStudents = await UserModel.findByRole("student")
+    // Enforce student privacy preferences & block suspended accounts before returning results
+    const students = rawStudents.filter(
+      (s) => evaluateStudentDiscoveryAccess(s as any, { isOwnApplicant: false }).allowed,
+    )
 
     const studentsWithStats = await Promise.all(
       students.map(async (s) => {

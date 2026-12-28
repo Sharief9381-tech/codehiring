@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
-import { requireRole } from "@/backend/lib/auth-guards"
+import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { canCollegeAccessStudent } from "@/backend/lib/rbac"
 import { UserModel } from "@/backend/lib/models/user"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import {
@@ -13,10 +14,13 @@ export async function GET(request: Request) {
   try {
     const { user, response: _authRes } = await requireRole(["college"])
     if (_authRes) return _authRes
+    const orgCheck = await requireVerifiedOrganization(user, "college", { allowLegacyUnset: true })
+    if (orgCheck) return orgCheck
 
     const college = user as any
     const collegeName = college.collegeName || college.name || "College"
-    const collegeCode = college.collegeCode || ""
+    const collegeCode = String(college.collegeCode || "").trim().toUpperCase()
+    const collegeId = String(college.collegeId || "").trim()
 
     const { searchParams } = new URL(request.url)
     const department = searchParams.get("department") || "all"
@@ -26,8 +30,13 @@ export async function GET(request: Request) {
     const search = (searchParams.get("search") || "").trim().toLowerCase()
 
     let allStudents: any[] = []
-    if (isDatabaseAvailable() && collegeCode) {
-      allStudents = await UserModel.findAll({ role: "student", collegeCode })
+    if (isDatabaseAvailable() && (collegeId || collegeCode)) {
+      const orClause: any[] = []
+      if (collegeId) orClause.push({ collegeId })
+      if (collegeCode) orClause.push({ collegeCode })
+      const raw = await UserModel.findAll({ role: "student", $or: orClause })
+      // Double-check authoritative org scope (prevents conflicting collegeId leakage)
+      allStudents = raw.filter((s: any) => canCollegeAccessStudent(college, s))
     }
 
     // Always expose unfiltered options so dropdowns stay complete after filtering

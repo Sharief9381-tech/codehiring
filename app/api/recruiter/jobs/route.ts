@@ -4,7 +4,7 @@
  * POST /api/recruiter/jobs  - create a new job posting
  */
 import { NextResponse } from "next/server"
-import { requireRole } from "@/backend/lib/auth-guards"
+import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
 import { JobModel } from "@/backend/lib/models/job"
 import { NotificationModel } from "@/backend/lib/models/notification"
 import { notifyCollegesByCodes } from "@/backend/lib/college-notify"
@@ -34,6 +34,8 @@ export async function POST(request: Request) {
     if (_authRes) return _authRes
 
     const recruiter = user as any
+    const orgCheck = await requireVerifiedOrganization(recruiter, "company", { allowLegacyUnset: true })
+    if (orgCheck) return orgCheck
     const missingProfile = getMissingRecruiterProfileFields(recruiter)
     if (missingProfile.length > 0) {
       return NextResponse.json(
@@ -71,6 +73,7 @@ export async function POST(request: Request) {
 
     const jobData = {
       recruiterId: recruiter._id?.toString() ?? "",
+      companyId: recruiter.companyId || null,
       recruiterName: recruiter.name,
       companyName: body.companyName || recruiter.companyName || "",
       companyWebsite: recruiter.companyWebsite ?? "",

@@ -4,7 +4,8 @@
  */
 import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
-import { requireRole } from "@/backend/lib/auth-guards"
+import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { logAccessEvent } from "@/backend/lib/access-audit"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { notifyOrgUsers } from "@/backend/lib/college-notify"
 import {
@@ -46,9 +47,29 @@ export async function GET() {
       return NextResponse.json({ connections: [], driveApprovals: [] })
     }
 
+    const driveApprovalFilter: Record<string, any> = isAdmin
+      ? {}
+      : isCollege
+        ? { collegeId: String((user as any).collegeId ?? "") }
+        : {
+            driveId: {
+              $in: (
+                await db
+                  .collection("drives")
+                  .find(
+                    (user as any).companyId
+                      ? { $or: [{ recruiterId: String((user as any)._id) }, { companyId: String((user as any).companyId) }] }
+                      : { recruiterId: String((user as any)._id) },
+                    { projection: { _id: 1 } },
+                  )
+                  .toArray()
+              ).map((d: any) => d._id?.toString()),
+            },
+          }
+
     const [connections, driveApprovals] = await Promise.all([
       db.collection(ECOSYSTEM_COLLECTIONS.institutionalConnections).find(filter).sort({ updatedAt: -1 }).limit(200).toArray(),
-      db.collection(ECOSYSTEM_COLLECTIONS.driveCollegeApprovals).find(isCollege ? filter : {}).sort({ updatedAt: -1 }).limit(200).toArray(),
+      db.collection(ECOSYSTEM_COLLECTIONS.driveCollegeApprovals).find(driveApprovalFilter).sort({ updatedAt: -1 }).limit(200).toArray(),
     ])
 
     return NextResponse.json({
@@ -162,25 +183,62 @@ export async function PATCH(request: Request) {
     const now = new Date()
 
     if (targetType === "drive_approval") {
+      const actorRole = String((user as any).role)
+      const isAdmin = actorRole === "admin" || actorRole === "super_admin"
+      const isCollege = ["college", "college_admin", "placement_officer"].includes(actorRole)
+      if (!isAdmin && !isCollege) {
+        void logAccessEvent({
+          actorId: userId,
+          actorRole,
+          organizationId: (user as any).companyId ?? null,
+          action: "drive_approval_denied",
+          entityType: "drive_college_approval",
+          entityId: String(body?.driveId ?? ""),
+          outcome: "denied",
+          reason: "only_target_college_can_approve_drive",
+        })
+        return NextResponse.json(
+          { error: "Only the targeted verified college may approve or modify drive approval." },
+          { status: 403 },
+        )
+      }
       const driveId = String(body?.driveId ?? "").trim()
-      const collegeId = String((user as any).collegeId ?? body?.collegeId ?? "").trim()
-      if (!driveId || !collegeId || !["approved", "rejected", "modification_requested"].includes(status)) {
+      const callerCollegeId = String((user as any).collegeId ?? "").trim()
+      const targetCollegeId = isAdmin ? String(body?.collegeId ?? "").trim() : callerCollegeId
+      if (!driveId || !targetCollegeId || !["approved", "rejected", "modification_requested"].includes(status)) {
         return NextResponse.json({ error: "Valid driveId, collegeId, and approval status required." }, { status: 400 })
       }
+      if (!isAdmin && body?.collegeId && String(body.collegeId).trim() !== callerCollegeId) {
+        void logAccessEvent({
+          actorId: userId,
+          actorRole,
+          organizationId: callerCollegeId || null,
+          action: "drive_approval_cross_college_denied",
+          entityType: "drive_college_approval",
+          entityId: `${driveId}:${String(body.collegeId)}`,
+          outcome: "denied",
+          reason: "college_id_mismatch",
+        })
+        return NextResponse.json({ error: "Forbidden — cannot approve drives for another college." }, { status: 403 })
+      }
+      if (!isAdmin) {
+        const orgCheck = await requireVerifiedOrganization(user, "college", { allowLegacyUnset: false })
+        if (orgCheck) return orgCheck
+      }
       await db.collection(ECOSYSTEM_COLLECTIONS.driveCollegeApprovals).updateOne(
-        { driveId, collegeId },
+        { driveId, collegeId: targetCollegeId },
         {
           $set: { status, note, reviewedBy: userId, updatedAt: now },
-          $setOnInsert: { driveId, collegeId, createdAt: now },
+          $setOnInsert: { driveId, collegeId: targetCollegeId, createdAt: now },
         },
         { upsert: true },
       )
       await writeAuditLog({
         actorId: userId,
-        actorRole: String((user as any).role),
+        actorRole,
         action: `drive_college_${status}`,
         entityType: "drive_college_approval",
-        entityId: `${driveId}:${collegeId}`,
+        entityId: `${driveId}:${targetCollegeId}`,
         reason: note,
       })
       return NextResponse.json({ success: true })
@@ -192,6 +250,27 @@ export async function PATCH(request: Request) {
     }
     const existing = await db.collection(ECOSYSTEM_COLLECTIONS.institutionalConnections).findOne({ _id: new ObjectId(id) })
     if (!existing) return NextResponse.json({ error: "Connection not found." }, { status: 404 })
+
+    const patchRole = String((user as any).role)
+    const patchIsAdmin = patchRole === "admin" || patchRole === "super_admin"
+    const patchIsCollege = ["college", "college_admin", "placement_officer"].includes(patchRole)
+    const belongsToConnection = patchIsAdmin
+      || (patchIsCollege && String((user as any).collegeId ?? "") === String(existing.collegeId))
+      || (!patchIsCollege && String((user as any).companyId ?? "") === String(existing.companyId))
+
+    if (!belongsToConnection) {
+      void logAccessEvent({
+        actorId: userId,
+        actorRole: patchRole,
+        organizationId: (user as any).collegeId ?? (user as any).companyId ?? null,
+        action: "connection_update_denied",
+        entityType: "institutional_connection",
+        entityId: id,
+        outcome: "denied",
+        reason: "caller_not_party_to_connection",
+      })
+      return NextResponse.json({ error: "Forbidden — you are not a party to this connection." }, { status: 403 })
+    }
 
     await db.collection(ECOSYSTEM_COLLECTIONS.institutionalConnections).updateOne(
       { _id: new ObjectId(id) },

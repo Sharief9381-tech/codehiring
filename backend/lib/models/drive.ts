@@ -37,6 +37,8 @@ export interface DriveDocument {
   _id?: string | ObjectId
   // Who created it
   recruiterId: string
+  companyId?: string | null
+  collegeId?: string | null
   recruiterName: string
   postedByRole?: "recruiter" | "college" | "admin"
   companyName: string

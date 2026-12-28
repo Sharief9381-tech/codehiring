@@ -79,10 +79,34 @@ export async function PATCH(request: Request) {
     }
 
     const body = await request.json().catch(() => ({}))
+    const existingCode = String((user as any).collegeCode ?? "").trim().toUpperCase()
+    const requestedCode = body?.collegeCode !== undefined ? String(body.collegeCode).trim().toUpperCase() : existingCode
+
+    // Prevent tenant takeover: once a college account is bound to a collegeCode,
+    // it MUST NOT be overwritten via profile update.
+    if (existingCode && requestedCode && requestedCode !== existingCode) {
+      const { logAccessEvent } = await import("@/backend/lib/access-audit")
+      void logAccessEvent({
+        actorId: userId,
+        actorRole: String((user as any).role ?? "college"),
+        organizationId: (user as any).collegeId ?? existingCode,
+        action: "college_code_change_blocked",
+        entityType: "college",
+        entityId: requestedCode,
+        outcome: "denied",
+        reason: "cannot_change_assigned_college_code",
+      })
+      return NextResponse.json(
+        { error: "College code cannot be changed after registration. Contact an administrator for transfers." },
+        { status: 403 },
+      )
+    }
+
     const collegeName = String(body?.collegeName ?? "").trim()
-    const collegeCode = String(body?.collegeCode ?? (user as any).collegeCode ?? "").trim().toUpperCase()
+    const collegeCode = existingCode || requestedCode
     const location = String(body?.location ?? "").trim()
-    const website = normalizeWebsite(body?.website)
+    const rawWebsite = normalizeWebsite(body?.website)
+    const website = rawWebsite && /^https?:\/\//i.test(rawWebsite) ? rawWebsite : ""
     const placementOfficerName = String(body?.placementOfficerName ?? "").trim()
     const placementOfficerEmail = String(body?.placementOfficerEmail ?? (user as any).email ?? "").trim().toLowerCase()
     const phone = String(body?.phone ?? "").trim()

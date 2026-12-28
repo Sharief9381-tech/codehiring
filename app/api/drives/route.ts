@@ -4,7 +4,8 @@
  * GET - list drives (admin: all, recruiter: own, student: eligible)
  */
 import { NextResponse } from "next/server"
-import { isDriveOwnerOrAdmin, requireAuth, requireRole } from "@/backend/lib/auth-guards"
+import { isDriveOwnerOrAdmin, requireAuth, requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { getCanonicalRoleFamily, isAdminRole } from "@/backend/lib/access-control"
 import { DriveModel } from "@/backend/lib/models/drive"
 import { notifyCollegeStudents, notifyCollegesByCodes } from "@/backend/lib/college-notify"
 import { getMissingCollegeProfileFields } from "@/shared/college-profile-guard"
@@ -18,11 +19,15 @@ export async function GET(req: Request) {
     if (!isDatabaseAvailable()) return NextResponse.json({ drives: [] })
 
     let drives: any[]
-    if (user.role === "admin") {
+    const family = getCanonicalRoleFamily(user.role)
+    if (isAdminRole(user.role)) {
       drives = await DriveModel.findAll()
-    } else if (user.role === "recruiter") {
-      drives = await DriveModel.findByRecruiter(userId)
-    } else if (user.role === "student") {
+    } else if (family === "recruiter") {
+      const companyId = (user as any).companyId
+      drives = await DriveModel.findAll(
+        companyId ? { $or: [{ recruiterId: userId }, { companyId }] } : { recruiterId: userId },
+      )
+    } else if (family === "student") {
       const u = user as any
       drives = await DriveModel.findEligibleFor({
         graduationYear: u.graduationYear,
@@ -31,14 +36,13 @@ export async function GET(req: Request) {
         skills: u.skills,
         collegeCode: u.collegeCode,
       })
-    } else if (user.role === "college") {
+    } else if (family === "college") {
       const u = user as any
+      const collegeOr: any[] = [{ recruiterId: userId }]
+      if (u.collegeId) collegeOr.push({ collegeId: u.collegeId })
+      if (u.collegeCode) collegeOr.push({ "eligibility.collegeCodes": u.collegeCode })
       drives = await DriveModel.findAll({
-        $or: [
-          { recruiterId: userId },
-          { "eligibility.collegeCodes": u.collegeCode },
-          { "eligibility.collegeCodes": { $size: 0 } },
-        ],
+        $or: collegeOr,
         status: { $ne: "cancelled" },
       })
     } else {
@@ -65,7 +69,9 @@ export async function POST(req: Request) {
     if (response) return response
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
-    if (user.role === "college") {
+    if (getCanonicalRoleFamily(user.role) === "college") {
+      const orgCheck = await requireVerifiedOrganization(user, "college", { allowLegacyUnset: true })
+      if (orgCheck) return orgCheck
       const missingProfile = getMissingCollegeProfileFields(user as any)
       if (missingProfile.length > 0) {
         return NextResponse.json(
@@ -77,7 +83,9 @@ export async function POST(req: Request) {
           { status: 403 },
         )
       }
-    } else if (user.role === "recruiter") {
+    } else if (getCanonicalRoleFamily(user.role) === "recruiter") {
+      const orgCheck = await requireVerifiedOrganization(user, "company", { allowLegacyUnset: true })
+      if (orgCheck) return orgCheck
       const missingProfile = getMissingRecruiterProfileFields(user as any)
       if (missingProfile.length > 0) {
         return NextResponse.json(
@@ -120,6 +128,8 @@ export async function POST(req: Request) {
 
     const drive = await DriveModel.create({
       recruiterId: userId,
+      companyId: getCanonicalRoleFamily(user.role) === "recruiter" ? (u.companyId || null) : null,
+      collegeId: getCanonicalRoleFamily(user.role) === "college" ? (u.collegeId || null) : null,
       recruiterName: u.name,
       companyName: body.companyName || u.companyName || u.name,
       companyWebsite: u.companyWebsite,
