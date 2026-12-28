@@ -11,12 +11,17 @@ import { requireRole } from "@/backend/lib/auth-guards"
 import { requireSecret } from "@/backend/lib/env"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
+import {
+  acquireConcurrencyLeases,
+  releaseConcurrencyLeases,
+  consumeDailyQuota,
+  getDailyQuotaLimit,
+} from "@/backend/lib/distributed-lease"
 
 const MAX_CODE_BYTES = 32 * 1024
 const MAX_STDIN_BYTES = 32 * 1024
 const MAX_CONCURRENT_PER_USER = 2
-
-const activeRunsByUser = new Map<string, number>()
+const MAX_CONCURRENT_GLOBAL = 40
 
 // ── Language allowlist & time limits (ms) ─────────────────────────────────────
 const LANG_TIMEOUT: Record<string, number> = {
@@ -175,15 +180,32 @@ export async function POST(req: Request) {
     )
   }
 
-  // Cap simultaneous runs per user
-  const currentActive = activeRunsByUser.get(userId) ?? 0
-  if (currentActive >= MAX_CONCURRENT_PER_USER) {
+  // Enforce daily code execution budget per user
+  const dailyQuota = await consumeDailyQuota(userId, "code_exec", getDailyQuotaLimit("code_exec", 200))
+  if (!dailyQuota.allowed) {
     return NextResponse.json(
-      { error: "Too many simultaneous code runs. Wait for your current run to finish." },
-      { status: 429, headers: { "Retry-After": "2" } },
+      { error: dailyQuota.unavailable ? "Service temporarily unavailable." : "Daily code execution limit reached. Please try again tomorrow." },
+      { status: dailyQuota.unavailable ? 503 : 429 },
     )
   }
-  activeRunsByUser.set(userId, currentActive + 1)
+
+  // Distributed expiring concurrency leases (user + global)
+  const lease = await acquireConcurrencyLeases(
+    [
+      { name: `run-code:user:${userId}`, maxConcurrent: MAX_CONCURRENT_PER_USER },
+      { name: "run-code:global", maxConcurrent: MAX_CONCURRENT_GLOBAL },
+    ],
+    60_000,
+  )
+  if (!lease.acquired) {
+    return NextResponse.json(
+      { error: lease.unavailable ? "Execution service temporarily unavailable." : "Too many simultaneous code runs. Wait for your current run to finish." },
+      {
+        status: lease.unavailable ? 503 : 429,
+        headers: lease.unavailable ? undefined : { "Retry-After": "2" },
+      },
+    )
+  }
 
   try {
     const body = await req.json().catch(() => null)
@@ -288,8 +310,6 @@ export async function POST(req: Request) {
     console.error("[run-code]", err instanceof Error ? err.name : "UnknownError")
     return NextResponse.json({ error: "Failed to run code" }, { status: 500 })
   } finally {
-    const next = (activeRunsByUser.get(userId) ?? 1) - 1
-    if (next <= 0) activeRunsByUser.delete(userId)
-    else activeRunsByUser.set(userId, next)
+    await releaseConcurrencyLeases(lease.leaseIds)
   }
 }

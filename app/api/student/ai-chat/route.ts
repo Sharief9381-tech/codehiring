@@ -8,6 +8,12 @@ import { requireRole } from "@/backend/lib/auth-guards"
 import { UserModel } from "@/backend/lib/models/user"
 import { rateLimitDistributed } from "@/backend/lib/rate-limit"
 import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
+import {
+  acquireConcurrencyLeases,
+  releaseConcurrencyLeases,
+  consumeDailyQuota,
+  getDailyQuotaLimit,
+} from "@/backend/lib/distributed-lease"
 import { safeLogError } from "@/backend/lib/token-security"
 
 function buildStudentContext(student: any): string {
@@ -119,7 +125,32 @@ export async function POST(request: Request) {
       )
     }
 
-    const groqKey = process.env.GROQ_API_KEY
+    // Daily AI usage quota per user
+    const aiQuota = await consumeDailyQuota(userId, "ai_chat", getDailyQuotaLimit("ai_chat", 100))
+    if (!aiQuota.allowed) {
+      return NextResponse.json(
+        { error: aiQuota.unavailable ? "AI service temporarily unavailable." : "Daily AI chat limit reached. Please try again tomorrow." },
+        { status: aiQuota.unavailable ? 503 : 429 },
+      )
+    }
+
+    // Distributed expiring concurrency lease (user + global)
+    const lease = await acquireConcurrencyLeases(
+      [
+        { name: `ai-chat:user:${userId}`, maxConcurrent: 2 },
+        { name: "ai-chat:global", maxConcurrent: 50 },
+      ],
+      45_000,
+    )
+    if (!lease.acquired) {
+      return NextResponse.json(
+        { error: lease.unavailable ? "AI service temporarily unavailable." : "Too many simultaneous AI requests. Please wait a moment." },
+        { status: lease.unavailable ? 503 : 429, headers: lease.unavailable ? undefined : { "Retry-After": "2" } },
+      )
+    }
+
+    try {
+      const groqKey = process.env.GROQ_API_KEY
     const openaiKey = process.env.OPENAI_API_KEY
     if (!groqKey && !openaiKey) {
       return NextResponse.json({ error: "AI not configured" }, { status: 503 })
@@ -202,6 +233,9 @@ ${studentContext}`
     }
 
     return NextResponse.json({ reply })
+    } finally {
+      await releaseConcurrencyLeases(lease.leaseIds)
+    }
   } catch (error) {
     console.error("AI chat error:", error)
     return NextResponse.json({ error: "AI temporarily unavailable" }, { status: 500 })

@@ -8,6 +8,9 @@
 import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed } from "@/backend/lib/rate-limit"
+import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
+import { sanitizeIdempotencyKey, beginIdempotentOperation, completeIdempotentOperation } from "@/backend/lib/idempotency"
 import { logAccessEvent } from "@/backend/lib/access-audit"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import {
@@ -56,9 +59,30 @@ export async function POST(request: Request) {
   try {
     const { user, userId, response } = await requireRole(["student"])
     if (response) return response
+    const rlPol = getRateLimitPolicy("job_or_drive_create")
+    const rl = await rateLimitDistributed(userId, "membership-request", rlPol.limit, rlPol.windowMs, { failClosed: rlPol.failClosed })
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: rl.unavailable ? "Service temporarily unavailable." : "Too many membership requests." },
+        { status: rl.unavailable ? 503 : 429, headers: rl.unavailable ? undefined : { "Retry-After": buildRetryAfterSeconds(rl.resetAt) } },
+      )
+    }
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 
     const body = await request.json().catch(() => ({}))
+    const idemKey = sanitizeIdempotencyKey(request.headers.get("idempotency-key"))
+    let idemRecordId: string | undefined
+    if (idemKey) {
+      const idem = await beginIdempotentOperation({
+        actorId: userId,
+        operation: "membership_request",
+        key: idemKey,
+        payload: { collegeId: body?.collegeId, enrollmentNumber: body?.enrollmentNumber },
+      })
+      if (idem.conflict) return NextResponse.json({ error: "Idempotency key conflict." }, { status: 409 })
+      if (!idem.proceed) return NextResponse.json(idem.cachedBody ?? { success: true }, { status: idem.cachedStatus ?? 200 })
+      idemRecordId = idem.recordId
+    }
     const collegeId = String(body?.collegeId ?? "").trim()
     const enrollmentNumber = String(body?.enrollmentNumber ?? "").trim().toUpperCase()
     const department = String(body?.department ?? "").trim()
@@ -146,7 +170,9 @@ export async function POST(request: Request) {
       metadata: { collegeId, enrollmentNumber, inviteMatches },
     })
 
-    return NextResponse.json({ success: true, membership: { ...doc, _id: res.insertedId.toString() } }, { status: 201 })
+    const memBody = { success: true, membership: { ...doc, _id: res.insertedId.toString() } }
+    await completeIdempotentOperation(idemRecordId, 201, memBody)
+    return NextResponse.json(memBody, { status: 201 })
   } catch (error) {
     console.error("POST /api/ecosystem/memberships error:", error)
     return NextResponse.json({ error: "Failed to submit membership request" }, { status: 500 })

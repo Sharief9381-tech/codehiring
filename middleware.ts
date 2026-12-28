@@ -64,23 +64,32 @@ function resolveRequestId(request: NextRequest): string {
 }
 
 function isSameOriginOrTrusted(request: NextRequest): boolean {
+  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase() ?? ""
+  if (secFetchSite === "cross-site") return false
+
   const origin = request.headers.get("origin")?.trim()
-  if (!origin) return true // Non-browser / server-to-server requests without Origin header
+  if (!origin) {
+    // Reject missing Origin when a browser session cookie is attached unless Fetch Metadata proves same-origin
+    if (hasSession(request)) {
+      return secFetchSite === "same-origin"
+    }
+    return true
+  }
   if (origin === "null") return false
-  let originHost = ""
+
   let parsedOrigin = ""
   try {
-    const u = new URL(origin)
-    originHost = u.host.toLowerCase()
-    parsedOrigin = u.origin.toLowerCase()
+    parsedOrigin = new URL(origin).origin.toLowerCase()
   } catch {
     return false
   }
-  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "")
-    .split(",")[0]
-    .trim()
-    .toLowerCase()
-  if (host && originHost === host) return true
+
+  // Exact full-origin match (scheme + hostname + port) against request URL
+  try {
+    if (request.nextUrl.origin.toLowerCase() === parsedOrigin) return true
+  } catch {
+    // Continue to explicit allowlist
+  }
 
   const allowedEnv = (process.env.ALLOWED_ORIGINS ?? "").split(",")
   for (const raw of allowedEnv) {

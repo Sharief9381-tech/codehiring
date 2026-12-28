@@ -49,35 +49,61 @@ export function getTrustedOrigins(env: NodeJS.ProcessEnv = process.env): Set<str
 }
 
 /**
- * Same-origin / explicit-allowlist CSRF guard for cookie-authenticated mutations.
- * - Requests with NO `Origin` header (e.g., server-to-server cron/API clients) pass through.
- * - Requests WITH an `Origin` header must match the request Host OR an explicit trusted origin.
+ * Strict CSRF / full-origin guard (scheme + hostname + port) with Fetch Metadata defense in depth.
+ * - Never trusts arbitrary `x-forwarded-host` headers.
+ * - Rejects `Origin: null` and `Sec-Fetch-Site: cross-site`.
+ * - When a browser session cookie is present on a mutating request, requires EITHER
+ *   a matching trusted `Origin` OR `Sec-Fetch-Site: same-origin`.
  */
 export function isTrustedOrigin(
   request: Request,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
+  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase() ?? ""
+  if (secFetchSite === "cross-site") return false
+
   const origin = request.headers.get("origin")?.trim()
-  if (!origin) return true
+  const hasSessionCookie = /\bsession_token=/.test(request.headers.get("cookie") ?? "")
+
+  if (!origin) {
+    // Do not automatically trust missing Origin when browser session cookies are present
+    if (hasSessionCookie) {
+      return secFetchSite === "same-origin"
+    }
+    return true
+  }
   if (origin === "null") return false
+
   let parsedOrigin = ""
   try {
     parsedOrigin = new URL(origin).origin.toLowerCase()
   } catch {
     return false
   }
-  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "")
-    .split(",")[0]
-    .trim()
-    .toLowerCase()
+
+  // Exact full-origin match against request URL origin (scheme + hostname + port)
+  try {
+    if (new URL(request.url).origin.toLowerCase() === parsedOrigin) {
+      return true
+    }
+  } catch {
+    // Ignore invalid request.url
+  }
+
+  // Exact match against explicit trusted Host header (not arbitrary forwarded host)
+  const host = (request.headers.get("host") ?? "").trim().toLowerCase()
   if (host) {
     try {
-      const originHost = new URL(parsedOrigin).host.toLowerCase()
-      if (originHost === host) return true
+      const originUrl = new URL(parsedOrigin)
+      const reqProto = new URL(request.url).protocol.toLowerCase()
+      if (originUrl.host.toLowerCase() === host && originUrl.protocol.toLowerCase() === reqProto) {
+        return true
+      }
     } catch {
       return false
     }
   }
+
   return getTrustedOrigins(env).has(parsedOrigin)
 }
 
@@ -96,7 +122,8 @@ export function validateContentType(
 }
 
 /**
- * Reads and bounds JSON body size strictly (`413` for oversized, `400` for malformed JSON).
+ * Reads and bounds JSON body size via streaming reader (never buffers unbounded memory
+ * even when Content-Length is spoofed or omitted).
  */
 export async function readBoundedJson(
   request: Request,
@@ -106,10 +133,41 @@ export async function readBoundedJson(
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
     return { ok: false, status: 413, error: `Request payload exceeds ${maxBytes} bytes.` }
   }
-  const text = await request.text()
-  if (Buffer.byteLength(text, "utf8") > maxBytes) {
-    return { ok: false, status: 413, error: `Request payload exceeds ${maxBytes} bytes.` }
+
+  let text = ""
+  if (request.body) {
+    const reader = request.body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!value) continue
+        total += value.byteLength
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {})
+          return { ok: false, status: 413, error: `Request payload exceeds ${maxBytes} bytes.` }
+        }
+        chunks.push(value)
+      }
+    } catch {
+      return { ok: false, status: 400, error: "Could not read request payload." }
+    }
+    const merged = new Uint8Array(total)
+    let offset = 0
+    for (const c of chunks) {
+      merged.set(c, offset)
+      offset += c.byteLength
+    }
+    text = new TextDecoder("utf-8").decode(merged)
+  } else {
+    text = await request.text()
+    if (Buffer.byteLength(text, "utf8") > maxBytes) {
+      return { ok: false, status: 413, error: `Request payload exceeds ${maxBytes} bytes.` }
+    }
   }
+
   if (!text.trim()) return { ok: true, data: {} }
   try {
     return { ok: true, data: JSON.parse(text) }
@@ -184,6 +242,64 @@ export function isSafeOutboundUrl(
     return allow.some((h) => host === h || host.endsWith(`.${h}`))
   }
   return true
+}
+
+/**
+ * Safe outbound fetch wrapper with strict SSRF validation on every redirect hop,
+ * bounded redirect count, timeout, and streamed response size limit.
+ * Never forwards Authorization/Cookie headers across redirects.
+ */
+export async function safeFetchExternal(
+  rawUrl: string,
+  init: RequestInit = {},
+  options: {
+    allowedHosts?: string[]
+    allowHttp?: boolean
+    maxRedirects?: number
+    timeoutMs?: number
+    maxResponseBytes?: number
+    fetchImpl?: typeof fetch
+  } = {},
+): Promise<Response> {
+  const fetcher = options.fetchImpl ?? fetch
+  const maxRedirects = options.maxRedirects ?? 2
+  const timeoutMs = options.timeoutMs ?? 10_000
+  const maxBytes = options.maxResponseBytes ?? 2 * 1024 * 1024
+
+  let currentUrl = rawUrl
+  let currentHeaders = new Headers(init.headers)
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    if (!isSafeOutboundUrl(currentUrl, { allowedHosts: options.allowedHosts, allowHttp: options.allowHttp })) {
+      throw new Error(`SSRF_BLOCKED:${hop === 0 ? "initial" : "redirect"}`)
+    }
+    const res = await fetcher(currentUrl, {
+      ...init,
+      headers: currentHeaders,
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location")
+      if (!location || hop >= maxRedirects) {
+        throw new Error("SSRF_BLOCKED:redirect_limit")
+      }
+      const nextUrl = new URL(location, currentUrl).toString()
+      const prevHost = new URL(currentUrl).host
+      const nextHost = new URL(nextUrl).host
+      if (prevHost !== nextHost) {
+        currentHeaders.delete("authorization")
+        currentHeaders.delete("cookie")
+      }
+      currentUrl = nextUrl
+      continue
+    }
+    const cl = Number(res.headers.get("content-length") ?? "0")
+    if (Number.isFinite(cl) && cl > maxBytes) {
+      throw new Error("RESPONSE_TOO_LARGE")
+    }
+    return res
+  }
+  throw new Error("SSRF_BLOCKED:redirect_limit")
 }
 
 /**

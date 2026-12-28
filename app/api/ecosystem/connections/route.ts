@@ -5,6 +5,9 @@
 import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed } from "@/backend/lib/rate-limit"
+import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
+import { sanitizeIdempotencyKey, beginIdempotentOperation, completeIdempotentOperation } from "@/backend/lib/idempotency"
 import { logAccessEvent } from "@/backend/lib/access-audit"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { notifyOrgUsers } from "@/backend/lib/college-notify"
@@ -89,9 +92,30 @@ export async function POST(request: Request) {
       "recruiter", "company_admin",
     ])
     if (response) return response
+    const rlPol = getRateLimitPolicy("job_or_drive_create")
+    const rl = await rateLimitDistributed(userId, "connection-request", rlPol.limit, rlPol.windowMs, { failClosed: rlPol.failClosed })
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: rl.unavailable ? "Service temporarily unavailable." : "Too many connection requests." },
+        { status: rl.unavailable ? 503 : 429, headers: rl.unavailable ? undefined : { "Retry-After": buildRetryAfterSeconds(rl.resetAt) } },
+      )
+    }
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 
     const body = await request.json().catch(() => ({}))
+    const idemKey = sanitizeIdempotencyKey(request.headers.get("idempotency-key"))
+    let idemRecordId: string | undefined
+    if (idemKey) {
+      const idem = await beginIdempotentOperation({
+        actorId: userId,
+        operation: "connection_request",
+        key: idemKey,
+        payload: { collegeId: body?.collegeId, companyId: body?.companyId },
+      })
+      if (idem.conflict) return NextResponse.json({ error: "Idempotency key conflict." }, { status: 409 })
+      if (!idem.proceed) return NextResponse.json(idem.cachedBody ?? { success: true }, { status: idem.cachedStatus ?? 200 })
+      idemRecordId = idem.recordId
+    }
     const role = String((user as any).role)
     const isCollege = ["college", "college_admin", "placement_officer"].includes(role)
     const collegeId = isCollege ? String((user as any).collegeId ?? "") : String(body?.collegeId ?? "").trim()
@@ -158,7 +182,9 @@ export async function POST(request: Request) {
     } catch (notifyErr) {
       console.error("Connection POST notification error:", notifyErr)
     }
-    return NextResponse.json({ success: true, connection: { ...doc, _id: res.insertedId.toString() } }, { status: 201 })
+    const connBody = { success: true, connection: { ...doc, _id: res.insertedId.toString() } }
+    await completeIdempotentOperation(idemRecordId, 201, connBody)
+    return NextResponse.json(connBody, { status: 201 })
   } catch (error) {
     console.error("POST /api/ecosystem/connections error:", error)
     return NextResponse.json({ error: "Failed to create connection request" }, { status: 500 })

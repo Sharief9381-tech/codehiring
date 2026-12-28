@@ -5,6 +5,11 @@ import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { rateLimitDistributed } from "@/backend/lib/rate-limit"
 import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
+import {
+  sanitizeIdempotencyKey,
+  beginIdempotentOperation,
+  completeIdempotentOperation,
+} from "@/backend/lib/idempotency"
 import { DriveModel } from "@/backend/lib/models/drive"
 import { UserModel } from "@/backend/lib/models/user"
 import { NotificationModel } from "@/backend/lib/models/notification"
@@ -79,6 +84,23 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
 
     const body = await req.json().catch(() => ({}))
+    const idemKey = sanitizeIdempotencyKey(req.headers.get("idempotency-key"))
+    let idemRecordId: string | undefined
+    if (idemKey) {
+      const idem = await beginIdempotentOperation({
+        actorId: userId,
+        operation: `drive_apply:${id}`,
+        key: idemKey,
+        payload: { driveId: id, phone: body?.phone ?? "", rollNumber: body?.rollNumber ?? "", resumeUrl: body?.resumeUrl ?? "" },
+      })
+      if (idem.conflict) {
+        return NextResponse.json({ error: "Idempotency key already used with a different request." }, { status: 409 })
+      }
+      if (!idem.proceed) {
+        return NextResponse.json(idem.cachedBody ?? { success: true }, { status: idem.cachedStatus ?? 200 })
+      }
+      idemRecordId = idem.recordId
+    }
     const phone = String(body?.phone ?? student.phone ?? "").trim()
     const rollNumber = String(body?.rollNumber ?? student.rollNumber ?? "").trim().toUpperCase()
     const branch = String(body?.branch ?? student.branch ?? "").trim()
@@ -179,7 +201,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       console.error("Drive apply notification error:", notifyErr)
     }
 
-    return NextResponse.json({ success: true, message: "Application submitted successfully" })
+    const okBody = { success: true, message: "Application submitted successfully" }
+    await completeIdempotentOperation(idemRecordId, 200, okBody)
+    return NextResponse.json(okBody)
   } catch (err) {
     console.error("Drive apply error:", err)
     return NextResponse.json({ error: "Failed to apply" }, { status: 500 })

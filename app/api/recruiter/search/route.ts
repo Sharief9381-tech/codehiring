@@ -7,6 +7,7 @@
 import { NextResponse } from "next/server"
 import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
 import { rateLimitDistributed } from "@/backend/lib/rate-limit"
+import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
 import { evaluateStudentDiscoveryAccess } from "@/backend/lib/rbac"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { UserModel } from "@/backend/lib/models/user"
@@ -25,12 +26,18 @@ export async function GET(request: Request) {
     const orgCheck = await requireVerifiedOrganization(user, "company")
     if (orgCheck) return orgCheck
 
-    // Prevent bulk candidate extraction
-    const rl = await rateLimitDistributed(`recruiter-search:${userId}`, "recruiter-search", 30, 60 * 1000)
+    // Prevent bulk candidate extraction (fail-closed policy)
+    const searchPolicy = getRateLimitPolicy("recruiter_search")
+    const rl = await rateLimitDistributed(`recruiter-search:${userId}`, "recruiter-search", searchPolicy.limit, searchPolicy.windowMs, {
+      failClosed: searchPolicy.failClosed,
+    })
     if (!rl.allowed) {
       return NextResponse.json(
-        { error: "Too many search requests. Please wait a moment before searching again." },
-        { status: 429 },
+        { error: rl.unavailable ? "Search service temporarily unavailable." : "Too many search requests. Please wait a moment before searching again." },
+        {
+          status: rl.unavailable ? 503 : 429,
+          headers: rl.unavailable ? undefined : { "Retry-After": buildRetryAfterSeconds(rl.resetAt) },
+        },
       )
     }
 
