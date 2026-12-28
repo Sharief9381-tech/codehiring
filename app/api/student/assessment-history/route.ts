@@ -4,6 +4,7 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { assertNoMongoOperators, UnsafeQueryError } from "@/backend/lib/db-security"
 import { getDatabase } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
 
@@ -30,7 +31,15 @@ export async function POST(req: Request) {
     const { user: user, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
 
-    const body = await req.json()
+    const body = await req.json().catch(() => ({}))
+    try {
+      assertNoMongoOperators(body)
+    } catch (err) {
+      if (err instanceof UnsafeQueryError) {
+        return NextResponse.json({ error: "Invalid request payload." }, { status: 400 })
+      }
+      throw err
+    }
     const {
       company, companyName, sections, overallScore,
       sectionScores, timeTaken, violations, readinessScore,

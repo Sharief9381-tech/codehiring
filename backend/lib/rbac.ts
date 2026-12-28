@@ -274,20 +274,18 @@ export function evaluateStudentDiscoveryAccess(
   if (options.isAdmin) {
     return { allowed: true, canViewPrivateContact: true, reason: null }
   }
-  if (student.accountStatus === "suspended" || student.verificationStatus === "suspended") {
+  if (student.accountStatus === "suspended" || student.accountStatus === "deleted" || student.verificationStatus === "suspended") {
     return { allowed: false, canViewPrivateContact: false, reason: "account_suspended" }
   }
   if (options.isOwnApplicant) {
     return { allowed: true, canViewPrivateContact: true, reason: null }
   }
+  // PRIVACY BY DEFAULT: missing, null, or non-boolean preferences deny discovery and contact sharing
   const privacy = (student.privacySettings && typeof student.privacySettings === "object")
     ? student.privacySettings
-    : {}
-  if (privacy.allowRecruiterDiscovery === false) {
-    return { allowed: false, canViewPrivateContact: false, reason: "discovery_disabled" }
-  }
-  if (student.isOpenToWork === false && privacy.allowRecruiterDiscovery !== true) {
-    return { allowed: false, canViewPrivateContact: false, reason: "not_open_to_work" }
+    : null
+  if (!privacy || privacy.allowRecruiterDiscovery !== true) {
+    return { allowed: false, canViewPrivateContact: false, reason: "discovery_not_enabled" }
   }
   return {
     allowed: true,

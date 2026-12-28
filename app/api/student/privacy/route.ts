@@ -13,6 +13,7 @@ import { safeLogError } from "@/backend/lib/token-security"
 const PRIVACY_BOOLEAN_KEYS = [
   "allowPublicProfile",
   "allowPeerComparison",
+  "allowCrossCollegeComparison",
   "allowRecruiterDiscovery",
   "showContactToRecruiters",
 ] as const
@@ -31,11 +32,13 @@ export async function GET() {
       ? student.privacySettings
       : {}
 
+    // PRIVACY BY DEFAULT: missing, null, or invalid values return false
     return NextResponse.json({
       privacySettings: {
-        allowPublicProfile: p.allowPublicProfile !== false,
-        allowPeerComparison: p.allowPeerComparison !== false && student.showInCompare !== false,
-        allowRecruiterDiscovery: p.allowRecruiterDiscovery !== false,
+        allowPublicProfile: p.allowPublicProfile === true,
+        allowPeerComparison: p.allowPeerComparison === true && student.showInCompare !== false,
+        allowCrossCollegeComparison: p.allowCrossCollegeComparison === true,
+        allowRecruiterDiscovery: p.allowRecruiterDiscovery === true,
         showContactToRecruiters: p.showContactToRecruiters === true,
       },
       isOpenToWork: Boolean(student.isOpenToWork),
@@ -70,6 +73,7 @@ export async function PATCH(request: Request) {
       updates.privacySettings = {
         allowPublicProfile: false,
         allowPeerComparison: false,
+        allowCrossCollegeComparison: false,
         allowRecruiterDiscovery: false,
         showContactToRecruiters: false,
       }

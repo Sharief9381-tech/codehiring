@@ -48,11 +48,10 @@ function toDateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
-function isDiscoverable(student: any): boolean {
-  if (student?.accountStatus === "suspended" || student?.verificationStatus === "suspended") return false
-  if (student?.showInCompare === false) return false
-  if (student?.privacySettings?.allowPeerComparison === false) return false
-  return true
+import { isPeerComparisonAllowed } from "@/backend/lib/data-privacy"
+
+function isDiscoverable(student: any, sameCollege: boolean): boolean {
+  return isPeerComparisonAllowed(student, sameCollege)
 }
 
 function extractActivityMap(linked: Record<string, any>): Map<string, number> {
@@ -462,10 +461,11 @@ export async function GET(request: Request) {
     }
 
     const { searchParams } = new URL(request.url)
-    const query = (searchParams.get("q") || "").trim().toLowerCase()
+    const query = (searchParams.get("q") || "").trim().toLowerCase().slice(0, 80)
     const scope = (searchParams.get("scope") || "all").toLowerCase()
     const studentId = searchParams.get("studentId") || ""
-    const rangeKey = searchParams.get("range") || "30d"
+    const rawRange = searchParams.get("range") || "30d"
+    const rangeKey = Object.prototype.hasOwnProperty.call(RANGE_DAYS, rawRange) ? rawRange : "30d"
     const rangeDays = RANGE_DAYS[rangeKey] ?? 30
 
     const db = await getDatabase()
@@ -487,7 +487,7 @@ export async function GET(request: Request) {
 
       const candidates = await Promise.all(
         students
-          .filter((s: any) => s._id?.toString() !== userId && isDiscoverable(s))
+          .filter((s: any) => s._id?.toString() !== userId)
           .map(async (s: any) => {
             const mem = await resolveVerifiedMembership(s, membershipsMap, collegesMap)
             return { student: s, mem }
@@ -495,8 +495,11 @@ export async function GET(request: Request) {
       )
 
       const filtered = candidates.filter(({ student, mem }) => {
+        const sameCol = isSameCollege(meMembership, mem)
+        // Strict privacy-by-default opt-in check (and cross-college opt-in when different colleges)
+        if (!isDiscoverable(student, sameCol)) return false
         if (scope === "same_college") {
-          if (!isSameCollege(meMembership, mem)) return false
+          if (!sameCol) return false
         } else if (scope === "same_department") {
           if (!meMembership.department || !mem.department) return false
           if (meMembership.department.toLowerCase() !== mem.department.toLowerCase()) return false
@@ -504,7 +507,7 @@ export async function GET(request: Request) {
           if (!meMembership.graduationYear || !mem.graduationYear) return false
           if (meMembership.graduationYear !== mem.graduationYear) return false
         } else if (scope === "cross_college") {
-          if (isSameCollege(meMembership, mem)) return false
+          if (sameCol) return false
         }
 
         if (query.length >= 2) {
@@ -550,7 +553,12 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Student profile not found." }, { status: 404 })
     }
 
-    if (peerDoc._id?.toString() !== userId && !isDiscoverable(peerDoc)) {
+    const [meMem, peerMem] = await Promise.all([
+      resolveVerifiedMembership(meDoc, membershipsMap, collegesMap),
+      resolveVerifiedMembership(peerDoc, membershipsMap, collegesMap),
+    ])
+
+    if (peerDoc._id?.toString() !== userId && !isDiscoverable(peerDoc, isSameCollege(meMem, peerMem))) {
       void logAccessEvent({
         actorId: userId,
         actorRole: String((currentUser as any).role ?? "student"),
@@ -559,18 +567,13 @@ export async function GET(request: Request) {
         entityType: "peer_comparison",
         entityId: studentId,
         outcome: "denied",
-        reason: "visibility_restricted",
+        reason: "consent_not_enabled",
       })
       return NextResponse.json(
-        { error: "This student has restricted comparison visibility." },
+        { error: "This student has not enabled comparison visibility for your request." },
         { status: 403 },
       )
     }
-
-    const [meMem, peerMem] = await Promise.all([
-      resolveVerifiedMembership(meDoc, membershipsMap, collegesMap),
-      resolveVerifiedMembership(peerDoc, membershipsMap, collegesMap),
-    ])
 
     const me = buildPublicComparisonProfile(meDoc, meMem, rangeDays)
     const peer = buildPublicComparisonProfile(peerDoc, peerMem, rangeDays)

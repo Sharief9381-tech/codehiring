@@ -22,9 +22,9 @@ export async function GET(request: Request) {
       .find(
         {
           role: "student",
-          accountStatus: { $ne: "suspended" },
+          accountStatus: { $nin: ["suspended", "deleted"] },
           verificationStatus: { $ne: "suspended" },
-          "privacySettings.allowPublicProfile": { $ne: false },
+          "privacySettings.allowPublicProfile": true,
         },
         {
           projection: {

@@ -42,6 +42,7 @@ import { ActivityHeatmap } from "@/frontend/components/student/activity-heatmap"
 import { StatusBadge } from "@/frontend/components/dashboard/ui/status-badge"
 import { PlatformLogo } from "@/frontend/components/student/platform-logo"
 import { GithubReposSection } from "@/frontend/components/student/github-repos-section"
+import { PrivacySecuritySection } from "@/frontend/components/student/privacy-security-section"
 import { extractDashboardMetrics, formatDateTime } from "@/frontend/components/student/dashboard/helpers"
 import { getCodeHiringScoreBreakdown } from "@/shared/score"
 
@@ -942,6 +943,8 @@ function ProfileView({
           })}
         </div>
       </section>
+
+      {MONGO_ID_RE.test(String(user?._id ?? "")) && <PrivacySecuritySection />}
     </div>
   )
 }

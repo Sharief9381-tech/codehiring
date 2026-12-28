@@ -83,7 +83,7 @@ export async function PATCH(request: Request) {
         delete updates.privacySettings
       } else {
         const cleanPrivacy: Record<string, boolean> = {}
-        for (const key of ["allowPublicProfile", "allowPeerComparison", "allowRecruiterDiscovery", "showContactToRecruiters"]) {
+        for (const key of ["allowPublicProfile", "allowPeerComparison", "allowCrossCollegeComparison", "allowRecruiterDiscovery", "showContactToRecruiters"]) {
           if (typeof updates.privacySettings[key] === "boolean") {
             cleanPrivacy[key] = updates.privacySettings[key]
           }

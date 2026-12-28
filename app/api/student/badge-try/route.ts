@@ -16,11 +16,17 @@ export async function POST(req: Request) {
     const { user: user, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
 
-    const { badgeId } = await req.json()
-    if (!badgeId) return NextResponse.json({ error: "badgeId required" }, { status: 400 })
+    const body = await req.json().catch(() => ({}))
+    const badgeId = typeof body?.badgeId === "string" ? body.badgeId.trim() : ""
+    if (!badgeId || !/^[a-zA-Z0-9_-]{1,64}$/.test(badgeId)) {
+      return NextResponse.json({ error: "Valid badgeId required" }, { status: 400 })
+    }
 
     const db  = await getDatabase()
     const uid = user._id?.toString() ?? ""
+    if (!ObjectId.isValid(uid)) {
+      return NextResponse.json({ error: "Invalid account session" }, { status: 400 })
+    }
 
     // Get current problem count
     const student = await db.collection("users").findOne(

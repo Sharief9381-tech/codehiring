@@ -60,8 +60,27 @@ export type ViewerRole = "public" | "peer" | "recruiter" | "college" | "self" | 
 
 export function isStudentPubliclyVisible(student: Record<string, any> | null | undefined): boolean {
   if (!student) return false
-  if (student.accountStatus === "suspended" || student.verificationStatus === "suspended") return false
-  if (student.privacySettings?.allowPublicProfile === false) return false
+  if (student.accountStatus === "suspended" || student.accountStatus === "deleted" || student.verificationStatus === "suspended") {
+    return false
+  }
+  // PRIVACY BY DEFAULT: missing, null, or non-boolean values evaluate to DENIED
+  return student.privacySettings?.allowPublicProfile === true
+}
+
+export function isPeerComparisonAllowed(
+  student: Record<string, any> | null | undefined,
+  sameCollege: boolean,
+): boolean {
+  if (!student) return false
+  if (student.accountStatus === "suspended" || student.accountStatus === "deleted" || student.verificationStatus === "suspended") {
+    return false
+  }
+  const p = student.privacySettings
+  if (!p || typeof p !== "object") return false
+  // Explicit opt-in required (missing/null/invalid -> denied)
+  if (p.allowPeerComparison !== true) return false
+  if (student.showInCompare === false) return false
+  if (!sameCollege && p.allowCrossCollegeComparison !== true) return false
   return true
 }
 
@@ -95,8 +114,7 @@ export function serializeStudentForRole(
   }
 
   if (viewerRole === "peer") {
-    if (student.accountStatus === "suspended" || student.verificationStatus === "suspended") return null
-    if (student.showInCompare === false || student.privacySettings?.allowPeerComparison === false) return null
+    if (!isPeerComparisonAllowed(student, options.verifiedCollege !== false)) return null
     return {
       id: student._id?.toString?.() ?? "",
       name: student.name || "Student",

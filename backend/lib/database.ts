@@ -59,6 +59,8 @@ function getClientPromise(): Promise<MongoClient> | null {
       maxIdleTimeMS: 270000,
       heartbeatFrequencyMS: 10000,
       tls: true,
+      tlsAllowInvalidCertificates: false,
+      tlsAllowInvalidHostnames: false,
     })
     clientPromise = client.connect().catch(err => {
       clientPromise = null
@@ -67,6 +69,15 @@ function getClientPromise(): Promise<MongoClient> | null {
     })
   }
   return clientPromise
+}
+
+export async function getMongoClient(): Promise<MongoClient> {
+  assertSafeUri()
+  const promise = getClientPromise()
+  if (!promise) {
+    throw new Error(sanitizeDatabaseErrorMessage('database'))
+  }
+  return promise
 }
 
 export async function getDatabase(): Promise<Db> {

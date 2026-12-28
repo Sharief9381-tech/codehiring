@@ -23,12 +23,16 @@ export function hasMongoOperators(value: unknown, depth = 0): boolean {
     return value.some((item) => hasMongoOperators(item, depth + 1))
   }
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (k.startsWith("$") || k.includes("\0") || FORBIDDEN_PROTO_KEYS.has(k)) {
+    if (k.startsWith("$") || k.includes(".") || k.includes("\0") || FORBIDDEN_PROTO_KEYS.has(k)) {
       return true
     }
     if (hasMongoOperators(v, depth + 1)) return true
   }
   return false
+}
+
+export function isValidObjectIdString(raw: unknown): raw is string {
+  return typeof raw === "string" && /^[a-f0-9]{24}$/i.test(raw.trim())
 }
 
 /**
@@ -52,7 +56,7 @@ export function stripMongoOperators<T>(value: T, depth = 0): T {
   }
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (k.startsWith("$") || k.includes("\0") || FORBIDDEN_PROTO_KEYS.has(k)) continue
+    if (k.startsWith("$") || k.includes(".") || k.includes("\0") || FORBIDDEN_PROTO_KEYS.has(k)) continue
     out[k] = stripMongoOperators(v, depth + 1)
   }
   return out as T
