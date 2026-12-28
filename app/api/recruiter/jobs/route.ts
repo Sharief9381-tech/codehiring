@@ -5,6 +5,7 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { requireFeatureEnabled } from "@/backend/lib/feature-flags"
 import { enforceResourceBudget } from "@/backend/lib/api-security-policy"
 import { sanitizeIdempotencyKey, beginIdempotentOperation, completeIdempotentOperation } from "@/backend/lib/idempotency"
 import { JobModel } from "@/backend/lib/models/job"
@@ -31,6 +32,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const flagRes = requireFeatureEnabled("job_publishing")
+  if (flagRes) return flagRes
   try {
     const { user: user, userId, response: _authRes } = await requireRole(["recruiter"])
     if (_authRes) return _authRes

@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { requireFeatureEnabled } from "@/backend/lib/feature-flags"
 import { rateLimitDistributed } from "@/backend/lib/rate-limit"
 import { serializeStudentForRole } from "@/backend/lib/data-privacy"
 import { PRIVATE_NO_STORE_HEADERS, DATA_RETENTION_POLICY } from "@/backend/lib/db-security"
@@ -16,6 +17,8 @@ import { UserModel } from "@/backend/lib/models/user"
 import { safeLogError } from "@/backend/lib/token-security"
 
 export async function GET() {
+  const flagRes = requireFeatureEnabled("bulk_exports")
+  if (flagRes) return flagRes
   try {
     const { user, userId, response } = await requireRole(["student"])
     if (response) return response
@@ -28,7 +31,10 @@ export async function GET() {
     if (!rl.allowed) {
       return NextResponse.json(
         { error: "Export limit reached. You can request up to 3 exports per hour." },
-        { status: 429 },
+        {
+          status: 429,
+          headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) },
+        },
       )
     }
 

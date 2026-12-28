@@ -5,6 +5,7 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { requireFeatureEnabled } from "@/backend/lib/feature-flags"
 import { UserModel } from "@/backend/lib/models/user"
 import { rateLimitDistributed } from "@/backend/lib/rate-limit"
 import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
@@ -107,6 +108,8 @@ Skills Found: ${(student.smartResume.analysis.skillsFound || []).slice(0, 8).joi
 }
 
 export async function POST(request: Request) {
+  const flagRes = requireFeatureEnabled("ai_features")
+  if (flagRes) return flagRes
   try {
     const { user, userId, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes

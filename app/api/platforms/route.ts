@@ -15,7 +15,13 @@ export async function GET(request: Request) {
   if (response) return response
   const rl = await rateLimitDistributed(`platforms-get:${userId}`, "platforms-get", 30, 60 * 1000)
   if (!rl.allowed) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429 })
+    return NextResponse.json(
+      { error: "Too many requests" },
+      {
+        status: 429,
+        headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) },
+      },
+    )
   }
   const { searchParams } = new URL(request.url)
   const platform = searchParams.get("platform")

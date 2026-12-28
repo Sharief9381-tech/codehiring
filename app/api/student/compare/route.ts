@@ -453,7 +453,10 @@ export async function GET(request: Request) {
     if (!rl.allowed) {
       return NextResponse.json(
         { error: "Too many comparison requests. Please wait a moment and try again." },
-        { status: 429 },
+        {
+          status: 429,
+          headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) },
+        },
       )
     }
     if (!isDatabaseAvailable()) {

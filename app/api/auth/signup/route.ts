@@ -3,6 +3,7 @@ import { isDatabaseAvailable } from "@/backend/lib/database"
 import { Analytics, getVisitorInfo } from "@/backend/lib/analytics"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { sanitizeUser } from "@/backend/lib/auth"
+import { requireFeatureEnabled } from "@/backend/lib/feature-flags"
 import { safeLogError } from "@/backend/lib/token-security"
 import {
   PASSWORD_MIN_LENGTH,
@@ -23,6 +24,8 @@ const BaseSchema = z.object({
 })
 
 export async function POST(request: Request) {
+  const flagRes = requireFeatureEnabled("new_registrations")
+  if (flagRes) return flagRes
   // Rate limit: 5 signups per 15 minutes per IP
   const ip = getIP(request)
   const rl = await rateLimitDistributed(ip, "signup", 5, 15 * 60 * 1000)

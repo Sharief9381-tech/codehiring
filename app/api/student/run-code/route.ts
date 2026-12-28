@@ -8,6 +8,7 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { requireFeatureEnabled } from "@/backend/lib/feature-flags"
 import { requireSecret } from "@/backend/lib/env"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
@@ -159,6 +160,8 @@ function mapSafeExecutorError(err: unknown): string {
 
 // ── POST handler ──────────────────────────────────────────────────────────────
 export async function POST(req: Request) {
+  const flagRes = requireFeatureEnabled("code_execution")
+  if (flagRes) return flagRes
   const { userId, response: authRes } = await requireRole(["student"])
   if (authRes) return authRes
 

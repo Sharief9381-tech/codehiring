@@ -20,7 +20,13 @@ export async function GET(
   const ip = getIP(req)
   const rl = await rateLimitDistributed(`public-profile:${ip}`, "public-profile", 30, 60 * 1000)
   if (!rl.allowed) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429 })
+    return NextResponse.json(
+      { error: "Too many requests" },
+      {
+        status: 429,
+        headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) },
+      },
+    )
   }
   if (!isDatabaseAvailable()) {
     return NextResponse.json({ error: "Service unavailable" }, { status: 503 })

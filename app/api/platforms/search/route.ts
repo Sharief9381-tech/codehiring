@@ -25,7 +25,13 @@ export async function POST(request: NextRequest) {
     if (response) return response
     const rl = await rateLimitDistributed(`platforms-search:${userId}`, "platforms-search", 20, 60 * 1000)
     if (!rl.allowed) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 })
+      return NextResponse.json(
+        { error: "Too many requests" },
+        {
+          status: 429,
+          headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) },
+        },
+      )
     }
     const { query } = await request.json()
 

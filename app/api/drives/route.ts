@@ -5,6 +5,7 @@
  */
 import { NextResponse } from "next/server"
 import { isDriveOwnerOrAdmin, requireAuth, requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { requireFeatureEnabled } from "@/backend/lib/feature-flags"
 import { enforceResourceBudget } from "@/backend/lib/api-security-policy"
 import { sanitizeIdempotencyKey, beginIdempotentOperation, completeIdempotentOperation } from "@/backend/lib/idempotency"
 import { getCanonicalRoleFamily, isAdminRole } from "@/backend/lib/access-control"
@@ -66,6 +67,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const flagRes = requireFeatureEnabled("job_publishing")
+  if (flagRes) return flagRes
   try {
     const { user, userId, response } = await requireRole(["recruiter", "college"])
     if (response) return response

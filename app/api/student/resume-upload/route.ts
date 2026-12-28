@@ -13,6 +13,14 @@
 import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { requireFeatureEnabled } from "@/backend/lib/feature-flags"
+import {
+  verifyFileMagicBytes,
+  sanitizeDisplayFilename,
+  generateServerStorageKey,
+  getMalwareScanStatus,
+} from "@/backend/lib/file-security"
+import { safeLogError } from "@/backend/lib/token-security"
 import { rateLimitDistributed } from "@/backend/lib/rate-limit"
 import { getRateLimitPolicy, buildRetryAfterSeconds } from "@/backend/lib/rate-limit-policy"
 import { UserModel } from "@/backend/lib/models/user"
@@ -30,6 +38,9 @@ const MAX_UPLOADS    = 2                // per user, all time
 
 export async function POST(request: Request) {
   try {
+    const flagRes = requireFeatureEnabled("file_uploads")
+    if (flagRes) return flagRes
+
     const { user, userId, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
 
@@ -90,16 +101,30 @@ export async function POST(request: Request) {
     }
 
     const arrayBuffer = await file.arrayBuffer()
-    const base64      = Buffer.from(arrayBuffer).toString("base64")
+    const fileBuf     = Buffer.from(arrayBuffer)
+    const sigCheck    = verifyFileMagicBytes(fileBuf, ext)
+    if (!sigCheck.valid) {
+      return NextResponse.json(
+        { error: sigCheck.reason ?? "Invalid file content." },
+        { status: 400 },
+      )
+    }
+
+    const base64      = fileBuf.toString("base64")
     const mimeType    = MIME[ext] ?? "application/octet-stream"
     const dataUri     = `data:${mimeType};base64,${base64}`
+    const safeName    = sanitizeDisplayFilename(file.name, `resume.${ext}`)
+    const storageKey  = generateServerStorageKey(ext)
+    const scanStatus  = getMalwareScanStatus()
 
     const fileRecord = {
       dataUri,
-      fileName:   file.name,
+      fileName:   safeName,
+      storageKey,
+      scanStatus,
       mimeType,
       uploadedAt: new Date().toISOString(),
-      sizeBytes:  file.size,
+      sizeBytes:  fileBuf.byteLength,
     }
 
     // Push to resumeFiles array and set as the active resumeFile
@@ -113,17 +138,19 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success:     true,
-      fileName:    file.name,
+      fileName:    safeName,
+      storageKey,
+      scanStatus,
       mimeType,
-      sizeBytes:   file.size,
+      sizeBytes:   fileBuf.byteLength,
       uploadCount: existing.length + 1,
       maxUploads:  MAX_UPLOADS,
       uploadsLeft: MAX_UPLOADS - (existing.length + 1),
     })
   } catch (err) {
-    console.error("Resume upload error:", err)
+    safeLogError("resume-upload", err)
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Upload failed" },
+      { error: "Upload failed. Please try again." },
       { status: 500 },
     )
   }
@@ -136,6 +163,9 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
+    const flagRes = requireFeatureEnabled("file_uploads")
+    if (flagRes) return flagRes
+
     const { user, userId, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
 

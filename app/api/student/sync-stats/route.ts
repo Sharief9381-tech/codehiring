@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { requireFeatureEnabled } from "@/backend/lib/feature-flags"
 import { enforceResourceBudget } from "@/backend/lib/api-security-policy"
 import { UserModel } from "@/backend/lib/models/user"
 import { PlatformAggregator } from "@/backend/lib/services/platform-aggregator"
 
 export async function POST() {
+  const flagRes = requireFeatureEnabled("external_sync")
+  if (flagRes) return flagRes
   const { user, userId, response: _authRes } = await requireRole(["student"])
   if (_authRes) return _authRes
 

@@ -40,7 +40,13 @@ export async function POST(request: Request) {
     const ip = getIP(request)
     const rl = await rateLimitDistributed(`analytics:${ip}`, "analytics-track", 60, 60 * 1000)
     if (!rl.allowed) {
-      return NextResponse.json({ error: "Too many events" }, { status: 429 })
+      return NextResponse.json(
+        { error: "Too many events" },
+        {
+          status: 429,
+          headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) },
+        },
+      )
     }
     const body = await request.json().catch(() => ({}))
     const rawType = String(body?.type ?? "page_view")
