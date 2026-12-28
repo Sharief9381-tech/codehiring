@@ -6,6 +6,7 @@ import { NextResponse } from "next/server"
 import { isDriveOwnerOrAdmin, requireAuth } from "@/backend/lib/auth-guards"
 import { DriveModel } from "@/backend/lib/models/drive"
 import { AssessmentModel } from "@/backend/lib/models/assessment"
+import { NotificationModel } from "@/backend/lib/models/notification"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -85,6 +86,32 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // Advance drive status
     await DriveModel.advanceStatus(id, "shortlisted", `Shortlisted ${toShortlist.length} candidates`)
     await DriveModel.update(id, { shortlistedCount: toShortlist.length })
+
+    // Notify shortlisted and non-shortlisted candidates
+    try {
+      const rejectedIds = allApplicants
+        .filter((a) => a.status === "applied" && !toShortlist.includes(a.studentId))
+        .map((a) => a.studentId)
+      const items = [
+        ...toShortlist.map((sid) => ({
+          userId: String(sid),
+          type: "shortlist" as const,
+          title: `Shortlisted: ${drive.title}`,
+          message: `You have been shortlisted for ${drive.title}${drive.companyName ? ` at ${drive.companyName}` : ""}.`,
+          href: "/student/jobs",
+        })),
+        ...rejectedIds.map((sid) => ({
+          userId: String(sid),
+          type: "application" as const,
+          title: `Status update: ${drive.title}`,
+          message: `Your application for ${drive.title} was not shortlisted for the next round.`,
+          href: "/student/jobs",
+        })),
+      ]
+      await NotificationModel.createMany(items)
+    } catch (notifyErr) {
+      console.error("Drive shortlist notification error:", notifyErr)
+    }
 
     return NextResponse.json({
       success: true,

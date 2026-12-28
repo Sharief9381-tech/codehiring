@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { JobModel } from "@/backend/lib/models/job"
+import { notifyCollegeStudents } from "@/backend/lib/college-notify"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET() {
@@ -86,6 +87,25 @@ export async function POST(request: Request) {
     }
 
     const job = await JobModel.create(jobData)
+
+    // Notify eligible college students when an on-campus job/drive is published
+    if (jobData.status === "active" && collegeCode) {
+      try {
+        await notifyCollegeStudents({
+          collegeCode,
+          type: "job_match",
+          title: `Campus Opportunity: ${jobData.title}`,
+          message: `${jobData.companyName} posted a ${jobData.type} role${jobData.location ? ` (${jobData.location})` : ""}${jobData.deadline ? ` · Apply before ${jobData.deadline}` : ""}.`,
+          href: "/student/jobs",
+          branches: jobData.allowedBranches,
+          years: jobData.allowedGradYears,
+          minCGPA: jobData.minCGPA,
+        })
+      } catch (notifyErr) {
+        console.error("College job notification error:", notifyErr)
+      }
+    }
+
     return NextResponse.json({ success: true, job }, { status: 201 })
   } catch (error) {
     console.error("POST /api/college/jobs error:", error)

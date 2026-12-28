@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { NotificationModel } from "@/backend/lib/models/notification"
+import { notifyCollegesByCodes } from "@/backend/lib/college-notify"
 import { ATS_STAGES, normalizeAtsStage } from "@/shared/recruiter-utils"
 
 const VALID_STAGES = new Set<string>(ATS_STAGES)
@@ -107,9 +108,12 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Application not found" }, { status: 404 })
     }
 
-    // Notify student about the updated application stage
+    // Notify student (and their college on shortlist/offer/hire milestones) about the updated stage
     try {
-      const jobDoc = await db.collection("jobs").findOne({ _id: new ObjectId(jobId) }, { projection: { title: 1, companyName: 1 } })
+      const jobDoc = await db.collection("jobs").findOne(
+        { _id: new ObjectId(jobId) },
+        { projection: { title: 1, companyName: 1, applicants: 1 } },
+      )
       const prettyStage = stage.replace(/_/g, " ")
       await NotificationModel.create({
         userId: studentId,
@@ -118,6 +122,16 @@ export async function PATCH(request: Request) {
         message: `${jobDoc?.companyName || "Recruiter"} moved your application to ${prettyStage}.`,
         href: "/student/jobs",
       })
+      const applicant = (jobDoc?.applicants ?? []).find((a: any) => a.studentId === studentId)
+      if (applicant?.college && ["shortlisted", "offer_issued", "offer_accepted", "hired"].includes(stage)) {
+        await notifyCollegesByCodes({
+          collegeCodes: [String(applicant.college)],
+          type: stage === "shortlisted" ? "shortlist" : "application",
+          title: `Student ${prettyStage}: ${jobDoc?.title || "Job"}`,
+          message: `${applicant.name || "A student"} from your college moved to ${prettyStage} at ${jobDoc?.companyName || "a recruiter"}.`,
+          href: "/college/students",
+        })
+      }
     } catch (notifyErr) {
       console.error("Pipeline notification error:", notifyErr)
     }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { notifyCollegeStudents } from "@/backend/lib/college-notify"
 
 const VALID_STATUSES = new Set(["upcoming", "active", "completed", "cancelled"])
 
@@ -78,6 +79,22 @@ export async function POST(req: Request) {
 
     const db = await getDatabase()
     const res = await db.collection("college_training_programs").insertOne(doc)
+
+    // Notify college students when an upcoming/active training program is published
+    if (doc.collegeCode && (doc.status === "upcoming" || doc.status === "active")) {
+      try {
+        await notifyCollegeStudents({
+          collegeCode: doc.collegeCode,
+          type: "announcement",
+          title: `Training Program: ${doc.title}`,
+          message: `${doc.category}${doc.provider ? ` by ${doc.provider}` : ""}${doc.startDate ? ` · Starts ${doc.startDate}` : ""} (${doc.eligibleGroups}).`,
+          href: "/student/prep",
+        })
+      } catch (notifyErr) {
+        console.error("Training notification error:", notifyErr)
+      }
+    }
+
     return NextResponse.json({ success: true, program: { ...doc, id: res.insertedId.toString() } }, { status: 201 })
   } catch (error) {
     console.error("POST /api/college/training error:", error)
@@ -111,11 +128,31 @@ export async function PATCH(req: Request) {
     if (VALID_STATUSES.has(body.status)) updates.status = body.status
 
     const db = await getDatabase()
-    const res = await db.collection("college_training_programs").updateOne(
+    const existing = await db.collection("college_training_programs").findOne({
+      _id: new ObjectId(id),
+      collegeCode: (user as any).collegeCode,
+    })
+    if (!existing) return NextResponse.json({ error: "Program not found" }, { status: 404 })
+
+    await db.collection("college_training_programs").updateOne(
       { _id: new ObjectId(id), collegeCode: (user as any).collegeCode },
       { $set: updates },
     )
-    if (res.matchedCount === 0) return NextResponse.json({ error: "Program not found" }, { status: 404 })
+
+    if (existing.collegeCode && (updates.status || updates.startDate || updates.title)) {
+      try {
+        const nextStatus = updates.status ?? existing.status
+        await notifyCollegeStudents({
+          collegeCode: existing.collegeCode,
+          type: "announcement",
+          title: `Training Update: ${updates.title ?? existing.title}`,
+          message: `Status: ${nextStatus}${updates.startDate || existing.startDate ? ` · Start: ${updates.startDate ?? existing.startDate}` : ""}.`,
+          href: "/student/prep",
+        })
+      } catch (notifyErr) {
+        console.error("Training PATCH notification error:", notifyErr)
+      }
+    }
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error("PATCH /api/college/training error:", error)

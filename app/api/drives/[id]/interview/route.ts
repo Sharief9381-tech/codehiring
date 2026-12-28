@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server"
 import { isDriveOwnerOrAdmin, requireAuth, requireRole } from "@/backend/lib/auth-guards"
 import { DriveModel } from "@/backend/lib/models/drive"
+import { NotificationModel } from "@/backend/lib/models/notification"
 import { isDatabaseAvailable, getDatabase } from "@/backend/lib/database"
 import { ObjectId } from "mongodb"
 
@@ -90,7 +91,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     })
 
     // Send notification (non-blocking)
-    if (studentEmail) {
+    if (studentId) {
+      try {
+        await NotificationModel.create({
+          userId: String(studentId),
+          type: "application",
+          title: `Interview scheduled: ${drive.title}`,
+          message: `${type || "Technical"} interview scheduled for ${new Date(scheduledAt).toLocaleString("en-US")}.`,
+          href: "/student/jobs",
+        })
+      } catch (notifyErr) {
+        console.error("Drive interview notification error:", notifyErr)
+      }
     }
 
     return NextResponse.json({ success: true, interviewId: res.insertedId.toString() }, { status: 201 })

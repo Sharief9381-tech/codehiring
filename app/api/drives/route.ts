@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server"
 import { isDriveOwnerOrAdmin, requireAuth, requireRole } from "@/backend/lib/auth-guards"
 import { DriveModel } from "@/backend/lib/models/drive"
+import { notifyCollegeStudents, notifyCollegesByCodes } from "@/backend/lib/college-notify"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET(req: Request) {
@@ -119,6 +120,40 @@ export async function POST(req: Request) {
         },
       ],
     })
+
+    // Notify targeted colleges & eligible students when a drive is published (active or scheduled)
+    if (normalizedStatus === "active" || normalizedStatus === "scheduled") {
+      try {
+        const targetCodes: string[] = Array.isArray(normalizedEligibility.collegeCodes)
+          ? normalizedEligibility.collegeCodes.map((c: any) => String(c).trim().toUpperCase()).filter(Boolean)
+          : []
+        if (targetCodes.length > 0) {
+          if (user.role === "recruiter") {
+            await notifyCollegesByCodes({
+              collegeCodes: targetCodes,
+              type: "job_match",
+              title: `New Campus Drive: ${title}`,
+              message: `${drive.companyName} created a ${type} drive targeting your college (${openPositions || 1} opening${Number(openPositions) === 1 ? "" : "s"}).`,
+              href: "/college/drives",
+            })
+          }
+          for (const cc of targetCodes) {
+            await notifyCollegeStudents({
+              collegeCode: cc,
+              type: "job_match",
+              title: `Hiring Drive: ${title}`,
+              message: `${drive.companyName} posted a ${type} drive (${location})${applicationDeadline ? ` · Apply before ${applicationDeadline}` : ""}.`,
+              href: "/student/jobs",
+              branches: Array.isArray(normalizedEligibility.branches) ? normalizedEligibility.branches : [],
+              years: Array.isArray(normalizedEligibility.graduationYears) ? normalizedEligibility.graduationYears : [],
+              minCGPA: Number(normalizedEligibility.minCGPA ?? 0),
+            })
+          }
+        }
+      } catch (notifyErr) {
+        console.error("Drive POST notification error:", notifyErr)
+      }
+    }
 
     return NextResponse.json({ drive }, { status: 201 })
   } catch (error) {

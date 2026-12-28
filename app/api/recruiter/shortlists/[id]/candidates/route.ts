@@ -3,6 +3,8 @@ import { isShortlistOwnerOrAdmin, requireRole } from "@/backend/lib/auth-guards"
 import { ObjectId } from "mongodb"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { ShortlistModel } from "@/backend/lib/models/shortlist"
+import { NotificationModel } from "@/backend/lib/models/notification"
+import { notifyCollegesByCodes } from "@/backend/lib/college-notify"
 
 export async function POST(
   request: Request,
@@ -38,6 +40,30 @@ export async function POST(
       stage: "Screening",
       addedAt: new Date(),
     })
+
+    // Notify student & their college when shortlisted by a recruiter
+    try {
+      const company = (user as any).companyName || (user as any).name || "A recruiter"
+      await NotificationModel.create({
+        userId: String(studentId),
+        type: "shortlist",
+        title: `Shortlisted by ${company}`,
+        message: `${company} added you to "${shortlist.name}".`,
+        href: "/student/jobs",
+      })
+      if (college) {
+        await notifyCollegesByCodes({
+          collegeCodes: [String(college)],
+          type: "shortlist",
+          title: `Student shortlisted by ${company}`,
+          message: `${name} was added to "${shortlist.name}" by ${company}.`,
+          href: "/college/students",
+        })
+      }
+    } catch (notifyErr) {
+      console.error("Shortlist notification error:", notifyErr)
+    }
+
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error("POST /api/recruiter/shortlists/[id]/candidates error:", error)

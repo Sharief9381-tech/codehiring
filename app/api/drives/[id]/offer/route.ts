@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server"
 import { isDriveOwnerOrAdmin, requireAuth } from "@/backend/lib/auth-guards"
 import { DriveModel } from "@/backend/lib/models/drive"
+import { NotificationModel } from "@/backend/lib/models/notification"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -38,6 +39,23 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // Advance to completed if all positions filled
     if (hiredCount >= drive.openPositions) {
       await DriveModel.advanceStatus(driveId, "completed", `${hiredCount} offers sent`)
+    }
+
+    // Notify candidates who received an offer
+    if (Array.isArray(studentIds) && studentIds.length > 0) {
+      try {
+        await NotificationModel.createMany(
+          studentIds.map((sid: string) => ({
+            userId: String(sid),
+            type: "application" as const,
+            title: `Offer received: ${drive.title}`,
+            message: `${drive.companyName || "Recruiter"} sent you an offer for ${drive.title}.`,
+            href: "/student/jobs",
+          })),
+        )
+      } catch (notifyErr) {
+        console.error("Drive offer notification error:", notifyErr)
+      }
     }
 
     return NextResponse.json({

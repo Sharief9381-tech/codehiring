@@ -363,6 +363,21 @@ export async function PATCH(request: Request) {
       )
     }
 
+    // Notify student when an interview is rescheduled, cancelled, completed, or updated
+    if (existing.candidateId) {
+      try {
+        await NotificationModel.create({
+          userId: String(existing.candidateId),
+          type: "application",
+          title: `Interview ${newStatus}: ${existing.jobTitle || "Interview"}`,
+          message: `${existing.roundType || "Interview"} — ${historyNote}.`,
+          href: "/student/jobs",
+        })
+      } catch (notifyErr) {
+        console.error("Interview PATCH notification error:", notifyErr)
+      }
+    }
+
     return NextResponse.json({ success: true, historyEntry })
   } catch (error) {
     console.error("PATCH /api/recruiter/interviews error:", error)

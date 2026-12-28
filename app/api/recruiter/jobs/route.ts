@@ -7,6 +7,7 @@ import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { JobModel } from "@/backend/lib/models/job"
 import { NotificationModel } from "@/backend/lib/models/notification"
+import { notifyCollegesByCodes } from "@/backend/lib/college-notify"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET() {
@@ -126,6 +127,17 @@ export async function POST(request: Request) {
               href: "/student/jobs",
             })),
           )
+        }
+
+        // Notify targeted colleges (when partner college codes are specified)
+        if (jobData.allowedCollegeCodes.length > 0) {
+          await notifyCollegesByCodes({
+            collegeCodes: jobData.allowedCollegeCodes,
+            type: "job_match",
+            title: `Recruiter Job Posted: ${jobData.title}`,
+            message: `${jobData.companyName || "A recruiter"} opened a ${jobData.type} role targeting your college.`,
+            href: "/college/drives",
+          })
         }
       } catch (notifyErr) {
         console.error("Job notification fan-out error:", notifyErr)

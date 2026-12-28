@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
-import { NotificationModel } from "@/backend/lib/models/notification"
+import { notifyCollegeStudents, resolveAnnouncementHref } from "@/backend/lib/college-notify"
 
 const VALID_TYPES = new Set(["general", "drive", "training", "alert"])
 const VALID_AUDIENCES = new Set(["all", "branch", "branches", "year"])
@@ -160,42 +160,15 @@ export async function POST(req: Request) {
     // Notify targeted students in this college when an announcement is published
     if (status === "published" && doc.collegeCode) {
       try {
-        const studentFilter: Record<string, any> = {
-          role: "student",
+        await notifyCollegeStudents({
           collegeCode: doc.collegeCode,
-        }
-        const students = await db
-          .collection("users")
-          .find(studentFilter, { projection: { _id: 1, branch: 1, graduationYear: 1 } })
-          .toArray()
-        const targetBranches = new Set(branches.map((b) => b.toLowerCase()))
-        const targetYears = new Set(years.map((y) => y.toLowerCase()))
-
-        const recipients = students.filter((s: any) => {
-          const sb = String(s?.branch ?? "").trim().toLowerCase()
-          const sy = String(s?.graduationYear ?? "").trim().toLowerCase()
-          if (audience === "branch" || audience === "branches") {
-            if (targetBranches.size > 0 && !targetBranches.has(sb)) return false
-            if (targetYears.size > 0 && !targetYears.has(sy)) return false
-            return true
-          }
-          if (audience === "year") {
-            return targetYears.size === 0 || targetYears.has(sy)
-          }
-          return true
+          type: type === "drive" ? "job_match" : "announcement",
+          title: `${doc.collegeName}: ${title}`,
+          message,
+          href: resolveAnnouncementHref(type),
+          branches: audience === "branch" || audience === "branches" ? branches : [],
+          years: audience === "year" || ((audience === "branch" || audience === "branches") && years.length > 0) ? years : [],
         })
-
-        if (recipients.length > 0) {
-          await NotificationModel.createMany(
-            recipients.map((s: any) => ({
-              userId: String(s._id),
-              type: "announcement" as const,
-              title: `${doc.collegeName}: ${title}`,
-              message: message.length > 140 ? `${message.slice(0, 137)}...` : message,
-              href: "/student/dashboard",
-            })),
-          )
-        }
       } catch (notifyErr) {
         console.error("Announcement notification fan-out error:", notifyErr)
       }
@@ -239,12 +212,47 @@ export async function PATCH(req: Request) {
     if (typeof body.scheduledFor === "string") updates.scheduledFor = body.scheduledFor.trim() || null
 
     const db = await getDatabase()
-    const res = await db.collection("announcements").updateOne(
+    const existing = await db.collection("announcements").findOne({
+      _id: new ObjectId(id),
+      collegeCode: (user as any).collegeCode,
+    })
+    if (!existing) {
+      return NextResponse.json({ error: "Announcement not found" }, { status: 404 })
+    }
+
+    await db.collection("announcements").updateOne(
       { _id: new ObjectId(id), collegeCode: (user as any).collegeCode },
       { $set: updates },
     )
-    if (res.matchedCount === 0) {
-      return NextResponse.json({ error: "Announcement not found" }, { status: 404 })
+
+    // Notify targeted students when a draft announcement transitions to published or content is updated while published
+    const mergedStatus = updates.status ?? existing.status
+    const transitionedToPublished = existing.status !== "published" && mergedStatus === "published"
+    const contentEditedWhilePublished =
+      mergedStatus === "published" &&
+      (updates.title !== undefined || updates.message !== undefined)
+    if ((transitionedToPublished || contentEditedWhilePublished) && existing.collegeCode) {
+      try {
+        const mergedType = updates.type ?? existing.type ?? "general"
+        const mergedAudience = updates.audience ?? existing.audience ?? "all"
+        const mergedBranches =
+          updates.branches ?? (Array.isArray(existing.branches) ? existing.branches : existing.branch ? [existing.branch] : [])
+        const mergedYears =
+          updates.years ?? (Array.isArray(existing.years) ? existing.years : existing.year ? [existing.year] : [])
+        const mergedTitle = updates.title ?? existing.title ?? "Announcement"
+        const mergedMsg = updates.message ?? existing.message ?? ""
+        await notifyCollegeStudents({
+          collegeCode: existing.collegeCode,
+          type: mergedType === "drive" ? "job_match" : "announcement",
+          title: `${existing.collegeName || (user as any).collegeName || "College"}: ${transitionedToPublished ? mergedTitle : `Updated — ${mergedTitle}`}`,
+          message: mergedMsg,
+          href: resolveAnnouncementHref(mergedType),
+          branches: mergedAudience === "branch" || mergedAudience === "branches" ? mergedBranches : [],
+          years: mergedAudience === "year" || ((mergedAudience === "branch" || mergedAudience === "branches") && mergedYears.length > 0) ? mergedYears : [],
+        })
+      } catch (notifyErr) {
+        console.error("Announcement PATCH notification error:", notifyErr)
+      }
     }
     return NextResponse.json({ success: true })
   } catch (error) {

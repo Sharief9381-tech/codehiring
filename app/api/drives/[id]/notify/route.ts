@@ -37,14 +37,14 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       projection: { _id: 1, name: 1, email: 1, collegeCode: 1 }
     }).toArray()
 
-    // Create notifications for each eligible student
+    // Create notifications for each eligible student (use `href` so NotificationBell links properly)
     const now = new Date()
     const notifications = eligibleStudents.map(s => ({
       userId: s._id.toString(),
-      type: "hiring_drive",
+      type: "job_match",
       title: `New Hiring Drive: ${drive.title}`,
       message: `${drive.companyName} is hiring for ${drive.title}. Apply before ${drive.applicationDeadline ? new Date(drive.applicationDeadline).toLocaleDateString() : "the deadline"}.`,
-      link: `/student/drives`,
+      href: `/student/jobs`,
       driveId: id,
       read: false,
       createdAt: now,

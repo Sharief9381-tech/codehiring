@@ -6,6 +6,8 @@
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { NotificationModel } from "@/backend/lib/models/notification"
+import { notifyCollegesByCodes } from "@/backend/lib/college-notify"
 import { ObjectId } from "mongodb"
 
 export async function GET(
@@ -71,6 +73,34 @@ export async function PATCH(
     )
     if (updateRes.matchedCount === 0) {
       return NextResponse.json({ error: "Job or applicant not found" }, { status: 404 })
+    }
+
+    // Notify student AND student's college on meaningful status updates
+    try {
+      const jobDoc = await db.collection("jobs").findOne(
+        { _id: new ObjectId(id) },
+        { projection: { title: 1, companyName: 1, applicants: 1 } },
+      )
+      const applicant = (jobDoc?.applicants ?? []).find((a: any) => a.studentId === studentId)
+      const prettyStatus = String(status).replace(/_/g, " ")
+      await NotificationModel.create({
+        userId: String(studentId),
+        type: status === "shortlisted" ? "shortlist" : "application",
+        title: `Application update: ${jobDoc?.title || "Job"}`,
+        message: `${jobDoc?.companyName || "Recruiter"} updated your status to ${prettyStatus}.`,
+        href: "/student/jobs",
+      })
+      if (applicant?.college && ["shortlisted", "offer_sent", "offer_issued", "hired"].includes(String(status))) {
+        await notifyCollegesByCodes({
+          collegeCodes: [String(applicant.college)],
+          type: "application",
+          title: `Student update (${prettyStatus}): ${jobDoc?.title || "Job"}`,
+          message: `${applicant.name || "A student"} from your college was marked ${prettyStatus} by ${jobDoc?.companyName || "a recruiter"}.`,
+          href: "/college/students",
+        })
+      }
+    } catch (notifyErr) {
+      console.error("Applicants PATCH notification error:", notifyErr)
     }
 
     return NextResponse.json({ success: true })

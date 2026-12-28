@@ -6,6 +6,7 @@ import { NextResponse } from "next/server"
 import { isDriveOwnerOrAdmin, requireAuth, requireRole } from "@/backend/lib/auth-guards"
 import { DriveModel } from "@/backend/lib/models/drive"
 import { AssessmentModel } from "@/backend/lib/models/assessment"
+import { NotificationModel } from "@/backend/lib/models/notification"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -81,6 +82,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     // Link to drive
     await DriveModel.update(id, { assessmentId: assessment._id as string })
+
+    // Notify drive applicants with direct assessment link
+    try {
+      const applicants = Array.isArray(drive.applicants) ? drive.applicants : []
+      if (applicants.length > 0) {
+        await NotificationModel.createMany(
+          applicants.map((a) => ({
+            userId: String(a.studentId),
+            type: "application" as const,
+            title: `Assessment ready: ${drive.title}`,
+            message: `${assessment.title} (${assessment.totalTime} min) is now attached to ${drive.title}.`,
+            href: `/student/assessment/${id}`,
+          })),
+        )
+      }
+    } catch (notifyErr) {
+      console.error("Drive assessment notification error:", notifyErr)
+    }
 
     return NextResponse.json({ assessment }, { status: 201 })
   } catch (err) {

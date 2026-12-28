@@ -6,6 +6,7 @@ import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { notifyOrgUsers } from "@/backend/lib/college-notify"
 import {
   ECOSYSTEM_COLLECTIONS,
   isOrganizationVerified,
@@ -124,6 +125,18 @@ export async function POST(request: Request) {
       entityId: res.insertedId.toString(),
       metadata: { collegeId, companyId },
     })
+    try {
+      await notifyOrgUsers({
+        orgType: isCollege ? "company" : "college",
+        orgId: isCollege ? companyId : collegeId,
+        type: "announcement",
+        title: isCollege ? "New campus invitation from a college" : "New recruiter campus request",
+        message: doc.proposal.message || "Review and respond to the institutional partnership request.",
+        href: isCollege ? "/recruiter/drives" : "/college/companies",
+      })
+    } catch (notifyErr) {
+      console.error("Connection POST notification error:", notifyErr)
+    }
     return NextResponse.json({ success: true, connection: { ...doc, _id: res.insertedId.toString() } }, { status: 201 })
   } catch (error) {
     console.error("POST /api/ecosystem/connections error:", error)
@@ -195,6 +208,20 @@ export async function PATCH(request: Request) {
       entityId: id,
       reason: note,
     })
+    try {
+      const actorRole = String((user as any).role)
+      const fromCollege = ["college", "college_admin", "placement_officer"].includes(actorRole)
+      await notifyOrgUsers({
+        orgType: fromCollege ? "company" : "college",
+        orgId: fromCollege ? String(existing.companyId) : String(existing.collegeId),
+        type: "announcement",
+        title: `Partnership request ${status.replace(/_/g, " ")}`,
+        message: note || `Status updated to ${status.replace(/_/g, " ")}.`,
+        href: fromCollege ? "/recruiter/drives" : "/college/companies",
+      })
+    } catch (notifyErr) {
+      console.error("Connection PATCH notification error:", notifyErr)
+    }
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error("PATCH /api/ecosystem/connections error:", error)
