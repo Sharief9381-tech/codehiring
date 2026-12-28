@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     if (_authRes) return _authRes
 
     const college = user as any
-    const orgCheck = await requireVerifiedOrganization(college, "college", { allowLegacyUnset: true })
+    const orgCheck = await requireVerifiedOrganization(college, "college")
     if (orgCheck) return orgCheck
     const missingProfile = getMissingCollegeProfileFields(college)
     if (missingProfile.length > 0) {

@@ -14,15 +14,10 @@ import {
   isOwnerOrAdmin,
   isShortlistOwnerOrAdmin,
 } from "./access-control"
-import {
-  hasPermission,
-  isOrganizationStatusAllowed,
-  normalizeCanonicalRole,
-  type CanonicalRole,
-  type Permission,
-} from "./rbac"
+import { hasPermission, isOrganizationStatusAllowed, isVerifiedCollegeStaffMembership, isVerifiedRecruiterMembership, normalizeCanonicalRole, type CanonicalRole, type Permission } from "./rbac"
 import { logAccessEvent } from "./access-audit"
-import { isOrganizationVerified } from "./models/ecosystem"
+import { ECOSYSTEM_COLLECTIONS, isOrganizationVerified } from "./models/ecosystem"
+import { getDatabase, isDatabaseAvailable } from "./database"
 
 export {
   evaluateSessionAndRole,
@@ -139,55 +134,136 @@ export async function requirePermission(permission: Permission): Promise<AuthGua
 }
 
 /**
- * Checks organization verification status.
- * - If `collegeId` / `companyId` is linked to an organization document, checks DB status.
- * - Always blocks explicit pending/rejected/suspended user or org verificationStatus.
- * - Set `allowLegacyUnset: false` for strictly verified-only ecosystem routes.
+ * STRICT organization verification & authoritative membership guard.
+ * - Denies missing, pending, pending_verification, under_review, additional_info_required,
+ *   rejected, suspended, and revoked statuses by default (no legacy bypass).
+ * - Requires an authoritative collegeId / companyId bound to a VERIFIED org record.
+ * - Requires an active verified/approved membership document in MongoDB.
  */
 export async function requireVerifiedOrganization(
   user: Record<string, any>,
   kind: "college" | "company",
-  options: { allowLegacyUnset?: boolean } = { allowLegacyUnset: true },
+  options: { allowLegacyUnset?: boolean } = {},
 ): Promise<NextResponse | null> {
   const role = normalizeCanonicalRole(user?.role)
   if (role === "SUPER_ADMIN") return null
 
-  const statusCheck = isOrganizationStatusAllowed(user?.verificationStatus, options)
+  const actorId = getSessionUserId(user) ?? "unknown"
+  const statusCheck = isOrganizationStatusAllowed(user?.verificationStatus, {
+    allowLegacyUnset: options.allowLegacyUnset === true,
+  })
   if (!statusCheck.allowed) {
     void logAccessEvent({
-      actorId: getSessionUserId(user) ?? "unknown",
+      actorId,
       actorRole: String(user?.role ?? "unknown"),
       organizationId: kind === "college" ? user?.collegeId : user?.companyId,
       action: `org_verification_blocked:${kind}`,
       entityType: kind,
-      entityId: String((kind === "college" ? user?.collegeId : user?.companyId) ?? user?.collegeCode ?? ""),
+      entityId: String((kind === "college" ? user?.collegeId : user?.companyId) ?? ""),
       outcome: "denied",
       reason: statusCheck.reason ?? "unverified",
     })
     return NextResponse.json({ error: statusCheck.reason ?? "Organization not verified." }, { status: 403 })
   }
 
-  const orgId = kind === "college" ? user?.collegeId : user?.companyId
-  if (orgId) {
-    const ok = await isOrganizationVerified(kind, String(orgId))
-    if (!ok) {
+  const orgId = String((kind === "college" ? user?.collegeId : user?.companyId) ?? "").trim()
+  if (!orgId) {
+    void logAccessEvent({
+      actorId,
+      actorRole: String(user?.role ?? "unknown"),
+      organizationId: null,
+      action: `org_id_missing:${kind}`,
+      entityType: kind,
+      entityId: "missing",
+      outcome: "denied",
+      reason: "authoritative_org_id_required",
+    })
+    return NextResponse.json(
+      { error: `A verified ${kind} organization link is required before performing this action.` },
+      { status: 403 },
+    )
+  }
+
+  if (!isDatabaseAvailable()) {
+    return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
+  }
+
+  const ok = await isOrganizationVerified(kind, orgId)
+  if (!ok) {
+    void logAccessEvent({
+      actorId,
+      actorRole: String(user?.role ?? "unknown"),
+      organizationId: orgId,
+      action: `org_not_verified:${kind}`,
+      entityType: kind,
+      entityId: orgId,
+      outcome: "denied",
+      reason: "organization_record_not_verified",
+    })
+    return NextResponse.json(
+      { error: `Your ${kind} must be verified before performing this action.` },
+      { status: 403 },
+    )
+  }
+
+  // Enforce authoritative organization membership document in MongoDB
+  const db = await getDatabase()
+  if (kind === "company") {
+    const membership = await db
+      .collection(ECOSYSTEM_COLLECTIONS.recruiterMemberships)
+      .findOne({ userId: actorId, companyId: orgId })
+    if (!isVerifiedRecruiterMembership(membership as any, orgId)) {
       void logAccessEvent({
-        actorId: getSessionUserId(user) ?? "unknown",
+        actorId,
         actorRole: String(user?.role ?? "unknown"),
-        organizationId: String(orgId),
-        action: `org_not_verified:${kind}`,
-        entityType: kind,
-        entityId: String(orgId),
+        organizationId: orgId,
+        action: "recruiter_membership_required",
+        entityType: "recruiter_membership",
+        entityId: orgId,
         outcome: "denied",
-        reason: "organization_record_not_verified",
+        reason: "missing_or_unverified_company_membership",
       })
       return NextResponse.json(
-        { error: `Your ${kind} must be verified before performing this action.` },
+        { error: "A verified company membership is required for this operation." },
+        { status: 403 },
+      )
+    }
+  } else {
+    const membership = await db
+      .collection(ECOSYSTEM_COLLECTIONS.collegeStaffMemberships)
+      .findOne({ userId: actorId, collegeId: orgId })
+    if (!isVerifiedCollegeStaffMembership(membership as any, orgId)) {
+      void logAccessEvent({
+        actorId,
+        actorRole: String(user?.role ?? "unknown"),
+        organizationId: orgId,
+        action: "college_staff_membership_required",
+        entityType: "college",
+        entityId: orgId,
+        outcome: "denied",
+        reason: "missing_or_unverified_college_membership",
+      })
+      return NextResponse.json(
+        { error: "A verified college staff membership is required for this operation." },
         { status: 403 },
       )
     }
   }
+
   return null
+}
+
+/**
+ * Returns authoritative student IDs holding a verified membership for the given collegeId.
+ */
+export async function getVerifiedCollegeStudentIds(collegeId: string): Promise<string[]> {
+  if (!collegeId || !isDatabaseAvailable()) return []
+  const db = await getDatabase()
+  const rows = await db
+    .collection(ECOSYSTEM_COLLECTIONS.studentCollegeMemberships)
+    .find({ collegeId: String(collegeId).trim(), status: "verified" }, { projection: { studentId: 1 } })
+    .toArray()
+  return rows.map((r: any) => String(r.studentId)).filter(Boolean)
 }
 
 export function requireCollegeMembership(

@@ -22,7 +22,7 @@ export async function GET(request: Request) {
     const { user, userId, response: authRes } = await requireRole(["recruiter"])
     if (authRes) return authRes
 
-    const orgCheck = await requireVerifiedOrganization(user, "company", { allowLegacyUnset: true })
+    const orgCheck = await requireVerifiedOrganization(user, "company")
     if (orgCheck) return orgCheck
 
     // Prevent bulk candidate extraction

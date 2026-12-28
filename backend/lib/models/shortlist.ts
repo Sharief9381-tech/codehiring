@@ -20,6 +20,7 @@ export interface ShortlistCandidate {
 export interface ShortlistDocument {
   _id?: string | ObjectId
   recruiterId: string
+  companyId?: string | null
   name: string
   description?: string
   status: "active" | "reviewing" | "closed"

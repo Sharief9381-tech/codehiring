@@ -1,8 +1,21 @@
 import { NextResponse } from "next/server"
 import { Analytics } from "@/backend/lib/analytics"
+import { requireAdmin } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+
+const ALLOWED_EVENT_TYPES = new Set([
+  "page_view",
+  "user_action",
+  "feature_use",
+  "button_click",
+  "search",
+  "signup_funnel",
+])
 
 export async function GET(request: Request) {
   try {
+    const { response } = await requireAdmin()
+    if (response) return response
     const { searchParams } = new URL(request.url)
     const timeRange = searchParams.get('timeRange') as 'today' | 'week' | 'month' | 'all' || 'week'
 
@@ -24,21 +37,26 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json()
-    const { type, page, action, metadata } = body
-
-    const ip = request.headers.get('x-forwarded-for') ||
-               request.headers.get('x-real-ip') ||
-               'unknown'
+    const ip = getIP(request)
+    const rl = await rateLimitDistributed(`analytics:${ip}`, "analytics-track", 60, 60 * 1000)
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Too many events" }, { status: 429 })
+    }
+    const body = await request.json().catch(() => ({}))
+    const rawType = String(body?.type ?? "page_view")
+    const type = ALLOWED_EVENT_TYPES.has(rawType) ? rawType : "user_action"
+    const page = typeof body?.page === "string" ? body.page.slice(0, 200) : undefined
+    const action = typeof body?.action === "string" ? body.action.slice(0, 120) : undefined
+    const metadata = body?.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata) ? body.metadata : {}
     const userAgent = request.headers.get('user-agent') || 'unknown'
 
     await Analytics.track({
-      type,
+      type: type as any,
       page,
       action,
-      metadata: metadata || {},
+      metadata,
     }, {
-      ip: Array.isArray(ip) ? ip[0] : ip,
+      ip,
       userAgent,
     })
 

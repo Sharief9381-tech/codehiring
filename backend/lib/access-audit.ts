@@ -1,13 +1,19 @@
 /**
- * Centralized Phase 2 Authorization & Access Audit Logger.
+ * Centralized Phase 2 Authorization & Access Audit Logger with failure monitoring.
  *
  * Writes append-only, sanitized security/access records into `audit_logs`.
  * NEVER stores passwords, tokens, OTPs, or unnecessary personal information.
- * Non-blocking: logging failures must not break user requests.
+ * Failures are counted and logged safely (never silently swallowed).
  */
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { ECOSYSTEM_COLLECTIONS } from "@/backend/lib/models/ecosystem"
-import { redactPII } from "@/backend/lib/token-security"
+import { redactPII, safeLogError } from "@/backend/lib/token-security"
+
+let auditFailureCount = 0
+
+export function getAccessAuditFailureCount(): number {
+  return auditFailureCount
+}
 
 export interface AccessAuditEntry {
   actorId: string
@@ -37,8 +43,12 @@ export interface AccessAuditEntry {
   metadata?: Record<string, unknown>
 }
 
-export async function logAccessEvent(entry: AccessAuditEntry): Promise<void> {
-  if (!isDatabaseAvailable()) return
+export async function logAccessEvent(entry: AccessAuditEntry): Promise<boolean> {
+  if (!isDatabaseAvailable()) {
+    auditFailureCount += 1
+    safeLogError("access-audit:db-unavailable", new Error("DatabaseUnavailable"))
+    return false
+  }
   try {
     const db = await getDatabase()
     await db.collection(ECOSYSTEM_COLLECTIONS.auditLogs).insertOne({
@@ -53,7 +63,10 @@ export async function logAccessEvent(entry: AccessAuditEntry): Promise<void> {
       metadata: redactPII((entry.metadata ?? {}) as Record<string, any>),
       createdAt: new Date(),
     })
-  } catch {
-    // Non-blocking audit log write
+    return true
+  } catch (err) {
+    auditFailureCount += 1
+    safeLogError("access-audit:write-failed", err)
+    return false
   }
 }

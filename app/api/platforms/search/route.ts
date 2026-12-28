@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
+import { requireAuth } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed } from "@/backend/lib/rate-limit"
 
 interface SearchResult {
   title: string
@@ -19,6 +21,12 @@ interface Platform {
 
 export async function POST(request: NextRequest) {
   try {
+    const { userId, response } = await requireAuth()
+    if (response) return response
+    const rl = await rateLimitDistributed(`platforms-search:${userId}`, "platforms-search", 20, 60 * 1000)
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 })
+    }
     const { query } = await request.json()
 
     if (!query || typeof query !== 'string') {

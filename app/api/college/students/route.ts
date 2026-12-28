@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
-import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { getVerifiedCollegeStudentIds, requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
 import { canCollegeAccessStudent } from "@/backend/lib/rbac"
+import { ObjectId } from "mongodb"
 import { UserModel } from "@/backend/lib/models/user"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import {
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
   try {
     const { user, response: _authRes } = await requireRole(["college"])
     if (_authRes) return _authRes
-    const orgCheck = await requireVerifiedOrganization(user, "college", { allowLegacyUnset: true })
+    const orgCheck = await requireVerifiedOrganization(user, "college")
     if (orgCheck) return orgCheck
 
     const college = user as any
@@ -30,13 +31,14 @@ export async function GET(request: Request) {
     const search = (searchParams.get("search") || "").trim().toLowerCase()
 
     let allStudents: any[] = []
-    if (isDatabaseAvailable() && (collegeId || collegeCode)) {
-      const orClause: any[] = []
-      if (collegeId) orClause.push({ collegeId })
-      if (collegeCode) orClause.push({ collegeCode })
-      const raw = await UserModel.findAll({ role: "student", $or: orClause })
-      // Double-check authoritative org scope (prevents conflicting collegeId leakage)
-      allStudents = raw.filter((s: any) => canCollegeAccessStudent(college, s))
+    if (isDatabaseAvailable() && collegeId) {
+      // Authoritative source: ONLY students with a verified membership in student_college_memberships
+      const verifiedIds = await getVerifiedCollegeStudentIds(collegeId)
+      const validObjectIds = verifiedIds.filter((sid) => ObjectId.isValid(sid)).map((sid) => new ObjectId(sid))
+      if (validObjectIds.length > 0) {
+        const raw = await UserModel.findAll({ role: "student", _id: { $in: validObjectIds } })
+        allStudents = raw.filter((s: any) => canCollegeAccessStudent(college, s, collegeId))
+      }
     }
 
     // Always expose unfiltered options so dropdowns stay complete after filtering

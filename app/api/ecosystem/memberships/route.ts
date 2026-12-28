@@ -7,7 +7,8 @@
  */
 import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
-import { requireRole } from "@/backend/lib/auth-guards"
+import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { logAccessEvent } from "@/backend/lib/access-audit"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import {
   ECOSYSTEM_COLLECTIONS,
@@ -179,12 +180,21 @@ export async function PATCH(request: Request) {
     const role = String((user as any).role)
     const isAdmin = role === "admin" || role === "super_admin"
     if (!isAdmin) {
+      const orgCheck = await requireVerifiedOrganization(user, "college")
+      if (orgCheck) return orgCheck
       const callerCollegeId = String((user as any).collegeId ?? "")
       if (!callerCollegeId || callerCollegeId !== existing.collegeId) {
+        void logAccessEvent({
+          actorId: userId,
+          actorRole: role,
+          organizationId: callerCollegeId || null,
+          action: "membership_cross_college_denied",
+          entityType: "student_membership",
+          entityId: membershipId,
+          outcome: "denied",
+          reason: "cross_college_membership_review",
+        })
         return NextResponse.json({ error: "Forbidden — membership belongs to another institution." }, { status: 403 })
-      }
-      if (!(await isOrganizationVerified("college", callerCollegeId))) {
-        return NextResponse.json({ error: "Only verified colleges may approve or manage student memberships." }, { status: 403 })
       }
     }
 

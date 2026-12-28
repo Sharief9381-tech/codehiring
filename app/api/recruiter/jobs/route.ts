@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     if (_authRes) return _authRes
 
     const recruiter = user as any
-    const orgCheck = await requireVerifiedOrganization(recruiter, "company", { allowLegacyUnset: true })
+    const orgCheck = await requireVerifiedOrganization(recruiter, "company")
     if (orgCheck) return orgCheck
     const missingProfile = getMissingRecruiterProfileFields(recruiter)
     if (missingProfile.length > 0) {

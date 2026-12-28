@@ -21,7 +21,7 @@ export async function GET(
 
     const adminCaller = isAdminRole(user.role)
     if (!adminCaller) {
-      const orgCheck = await requireVerifiedOrganization(user, "company", { allowLegacyUnset: true })
+      const orgCheck = await requireVerifiedOrganization(user, "company")
       if (orgCheck) return orgCheck
     }
 

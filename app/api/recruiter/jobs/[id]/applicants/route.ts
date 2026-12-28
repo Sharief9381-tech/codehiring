@@ -4,7 +4,7 @@
  * PATCH - update applicant status (shortlist/reject/hire)
  */
 import { NextResponse } from "next/server"
-import { requireRole } from "@/backend/lib/auth-guards"
+import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
 import { isValidJobApplicationStatus } from "@/backend/lib/rbac"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { NotificationModel } from "@/backend/lib/models/notification"
@@ -16,8 +16,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { userId, response } = await requireRole(["recruiter"])
+    const { user, userId, response } = await requireRole(["recruiter"])
     if (response) return response
+    const orgCheck = await requireVerifiedOrganization(user, "company")
+    if (orgCheck) return orgCheck
 
     if (!isDatabaseAvailable()) return NextResponse.json({ applicants: [] })
 
@@ -50,8 +52,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { userId, response } = await requireRole(["recruiter"])
+    const { user, userId, response } = await requireRole(["recruiter"])
     if (response) return response
+    const orgCheck = await requireVerifiedOrganization(user, "company")
+    if (orgCheck) return orgCheck
 
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 })

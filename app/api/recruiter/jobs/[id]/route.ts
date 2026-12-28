@@ -32,7 +32,7 @@ export async function PATCH(
   try {
     const { user, response } = await requireRole(["recruiter"])
     if (response) return response
-    const orgCheck = await requireVerifiedOrganization(user, "company", { allowLegacyUnset: true })
+    const orgCheck = await requireVerifiedOrganization(user, "company")
     if (orgCheck) return orgCheck
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 

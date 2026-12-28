@@ -111,18 +111,23 @@ export async function POST(request: Request) {
     if (!student) {
       return NextResponse.json({ error: "Student not found." }, { status: 404 })
     }
-    if (isCollege && !canCollegeAccessStudent(user as any, student as any)) {
-      void logAccessEvent({
-        actorId: userId,
-        actorRole,
-        organizationId: callerCollegeId || null,
-        action: "outcome_student_mismatch_denied",
-        entityType: "placement_outcome",
-        entityId: studentId,
-        outcome: "denied",
-        reason: "student_belongs_to_another_college",
-      })
-      return NextResponse.json({ error: "Forbidden — student belongs to another institution." }, { status: 403 })
+    if (isCollege) {
+      const membership = await db
+        .collection(ECOSYSTEM_COLLECTIONS.studentCollegeMemberships)
+        .findOne({ studentId, status: "verified" }, { projection: { collegeId: 1 } })
+      if (!canCollegeAccessStudent(user as any, student as any, membership?.collegeId ?? null)) {
+        void logAccessEvent({
+          actorId: userId,
+          actorRole,
+          organizationId: callerCollegeId || null,
+          action: "outcome_student_mismatch_denied",
+          entityType: "placement_outcome",
+          entityId: studentId,
+          outcome: "denied",
+          reason: "student_lacks_verified_membership_for_college",
+        })
+        return NextResponse.json({ error: "Forbidden — student does not have a verified membership with your institution." }, { status: 403 })
+      }
     }
     if (!isCollege) {
       // Recruiter must have an actual application from this student on a job/drive owned by their company

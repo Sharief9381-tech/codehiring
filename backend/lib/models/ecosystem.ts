@@ -6,7 +6,13 @@
  */
 import { ObjectId } from "mongodb"
 import { getDatabase } from "@/backend/lib/database"
+import { redactPII, safeLogError } from "@/backend/lib/token-security"
 import type { VerificationStatus } from "@/shared/types"
+
+let ecosystemAuditFailureCount = 0
+export function getEcosystemAuditFailureCount(): number {
+  return ecosystemAuditFailureCount
+}
 
 export const ECOSYSTEM_COLLECTIONS = {
   colleges: "colleges",
@@ -121,17 +127,22 @@ export interface AuditLogInput {
 }
 
 export async function writeAuditLog(input: AuditLogInput): Promise<void> {
-  const db = await getDatabase()
-  await db.collection(ECOSYSTEM_COLLECTIONS.auditLogs).insertOne({
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    action: input.action,
-    entityType: input.entityType,
-    entityId: input.entityId,
-    reason: (input.reason ?? "").trim(),
-    metadata: input.metadata ?? {},
-    createdAt: new Date(),
-  })
+  try {
+    const db = await getDatabase()
+    await db.collection(ECOSYSTEM_COLLECTIONS.auditLogs).insertOne({
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      action: input.action,
+      entityType: input.entityType,
+      entityId: input.entityId,
+      reason: (input.reason ?? "").trim(),
+      metadata: redactPII((input.metadata ?? {}) as Record<string, any>),
+      createdAt: new Date(),
+    })
+  } catch (err) {
+    ecosystemAuditFailureCount += 1
+    safeLogError("ecosystem-audit:write-failed", err)
+  }
 }
 
 export interface DuplicateGroup {

@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server"
-import { isShortlistOwnerOrAdmin, requireRole } from "@/backend/lib/auth-guards"
+import { isShortlistOwnerOrAdmin, requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { sanitizeClientUpdate } from "@/backend/lib/rbac"
 import { ObjectId } from "mongodb"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { ShortlistModel } from "@/backend/lib/models/shortlist"
+
+const ALLOWED_SHORTLIST_FIELDS = ["name", "description", "status"]
 
 export async function PATCH(
   request: Request,
@@ -11,6 +14,8 @@ export async function PATCH(
   try {
     const { user, response } = await requireRole(["recruiter"])
     if (response) return response
+    const orgCheck = await requireVerifiedOrganization(user, "company")
+    if (orgCheck) return orgCheck
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 
     const { id } = await params
@@ -20,8 +25,12 @@ export async function PATCH(
     if (!isShortlistOwnerOrAdmin(user, shortlist as any)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
-    const body = await request.json()
-    await ShortlistModel.update(id, body)
+    const body = await request.json().catch(() => ({}))
+    const { updates } = sanitizeClientUpdate(body, ALLOWED_SHORTLIST_FIELDS)
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json({ error: "No valid fields to update" }, { status: 400 })
+    }
+    await ShortlistModel.update(id, updates)
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error("PATCH /api/recruiter/shortlists/[id] error:", error)
@@ -36,6 +45,8 @@ export async function DELETE(
   try {
     const { user, response } = await requireRole(["recruiter"])
     if (response) return response
+    const orgCheck = await requireVerifiedOrganization(user, "company")
+    if (orgCheck) return orgCheck
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 
     const { id } = await params

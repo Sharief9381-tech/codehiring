@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { isShortlistOwnerOrAdmin, requireRole } from "@/backend/lib/auth-guards"
+import { isShortlistOwnerOrAdmin, requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
 import { ObjectId } from "mongodb"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { ShortlistModel } from "@/backend/lib/models/shortlist"
@@ -13,6 +13,8 @@ export async function POST(
   try {
     const { user, response } = await requireRole(["recruiter"])
     if (response) return response
+    const orgCheck = await requireVerifiedOrganization(user, "company")
+    if (orgCheck) return orgCheck
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
     }
@@ -78,6 +80,8 @@ export async function DELETE(
   try {
     const { user, response } = await requireRole(["recruiter"])
     if (response) return response
+    const orgCheck = await requireVerifiedOrganization(user, "company")
+    if (orgCheck) return orgCheck
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 
     const { id } = await params
@@ -107,6 +111,8 @@ export async function PATCH(
   try {
     const { user, response } = await requireRole(["recruiter"])
     if (response) return response
+    const orgCheck = await requireVerifiedOrganization(user, "company")
+    if (orgCheck) return orgCheck
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
 
     const { id } = await params

@@ -19,7 +19,7 @@ export async function GET(
   try {
     const { user, userId, response } = await requireRole(["college"])
     if (response) return response
-    const orgCheck = await requireVerifiedOrganization(user, "college", { allowLegacyUnset: true })
+    const orgCheck = await requireVerifiedOrganization(user, "college")
     if (orgCheck) return orgCheck
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 })

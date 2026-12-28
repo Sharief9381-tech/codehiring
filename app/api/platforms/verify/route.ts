@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server"
+import { requireAuth } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed } from "@/backend/lib/rate-limit"
 import { fetchLeetCodeStats } from '@/backend/lib/platforms/leetcode'
 import { fetchGitHubStats } from '@/backend/lib/platforms/github'
 import { fetchCodeChefStats } from '@/backend/lib/platforms/codechef'
@@ -19,7 +21,12 @@ import { fetchUVaStats } from '@/backend/lib/platforms/uva'
 
 export async function POST(request: Request) {
   try {
-    
+    const { userId, response } = await requireAuth()
+    if (response) return response
+    const rl = await rateLimitDistributed(`platforms-verify:${userId}`, "platforms-verify", 20, 60 * 1000)
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Too many verification requests" }, { status: 429 })
+    }
     const body = await request.json()
     const { platform, username, includeStats } = body
 

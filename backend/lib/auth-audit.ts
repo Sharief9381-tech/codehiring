@@ -7,6 +7,13 @@
  */
 import crypto from "crypto"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { safeLogError } from "@/backend/lib/token-security"
+
+let authAuditFailureCount = 0
+
+export function getAuthAuditFailureCount(): number {
+  return authAuditFailureCount
+}
 
 export type AuthAuditEvent =
   | "login_success"
@@ -43,7 +50,11 @@ export async function logAuthEvent(params: {
   ip?: string | null
   reason?: string | null
 }): Promise<void> {
-  if (!isDatabaseAvailable()) return
+  if (!isDatabaseAvailable()) {
+    authAuditFailureCount += 1
+    safeLogError("auth-audit:db-unavailable", new Error("DatabaseUnavailable"))
+    return
+  }
   try {
     const db = await getDatabase()
     await db.collection("auth_audit_logs").insertOne({
@@ -56,7 +67,8 @@ export async function logAuthEvent(params: {
       reason: params.reason ? String(params.reason).slice(0, 120) : null,
       createdAt: new Date(),
     })
-  } catch {
-    // Non-blocking: audit logging must not crash auth flows or leak secrets
+  } catch (err) {
+    authAuditFailureCount += 1
+    safeLogError("auth-audit:write-failed", err)
   }
 }

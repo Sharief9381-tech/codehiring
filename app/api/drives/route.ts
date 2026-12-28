@@ -70,7 +70,7 @@ export async function POST(req: Request) {
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
     if (getCanonicalRoleFamily(user.role) === "college") {
-      const orgCheck = await requireVerifiedOrganization(user, "college", { allowLegacyUnset: true })
+      const orgCheck = await requireVerifiedOrganization(user, "college")
       if (orgCheck) return orgCheck
       const missingProfile = getMissingCollegeProfileFields(user as any)
       if (missingProfile.length > 0) {
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
         )
       }
     } else if (getCanonicalRoleFamily(user.role) === "recruiter") {
-      const orgCheck = await requireVerifiedOrganization(user, "company", { allowLegacyUnset: true })
+      const orgCheck = await requireVerifiedOrganization(user, "company")
       if (orgCheck) return orgCheck
       const missingProfile = getMissingRecruiterProfileFields(user as any)
       if (missingProfile.length > 0) {

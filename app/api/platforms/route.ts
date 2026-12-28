@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server"
+import { requireAuth } from "@/backend/lib/auth-guards"
+import { rateLimitDistributed } from "@/backend/lib/rate-limit"
 import {
   fetchLeetCodeStats,
   fetchGitHubStats,
@@ -9,6 +11,12 @@ import {
 } from "@/backend/lib/platforms"
 
 export async function GET(request: Request) {
+  const { userId, response } = await requireAuth()
+  if (response) return response
+  const rl = await rateLimitDistributed(`platforms-get:${userId}`, "platforms-get", 30, 60 * 1000)
+  if (!rl.allowed) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 })
+  }
   const { searchParams } = new URL(request.url)
   const platform = searchParams.get("platform")
   const username = searchParams.get("username")

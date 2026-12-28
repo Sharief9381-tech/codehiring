@@ -168,12 +168,14 @@ export const BLOCKED_ORG_STATUSES = new Set([
   "additional_info_required",
   "rejected",
   "suspended",
+  "revoked",
 ])
 
 /**
- * Checks whether an organization/account verificationStatus allows restricted actions.
- * When `allowLegacyUnset` is true, pre-ecosystem accounts with an undefined status are
- * tolerated while ANY explicit unverified, rejected, or suspended status is strictly blocked.
+ * Checks whether an organization verificationStatus allows privileged actions.
+ * STRICT BY DEFAULT: missing, empty, pending, under_review, additional_info_required,
+ * rejected, suspended, and revoked statuses are ALL denied.
+ * Only explicit `verified` status is allowed.
  */
 export function isOrganizationStatusAllowed(
   status: string | null | undefined,
@@ -181,12 +183,15 @@ export function isOrganizationStatusAllowed(
 ): { allowed: boolean; reason: string | null } {
   const norm = String(status ?? "").trim().toLowerCase()
   if (!norm) {
-    return options.allowLegacyUnset
+    return options.allowLegacyUnset === true
       ? { allowed: true, reason: null }
-      : { allowed: false, reason: "Organization verification is required before performing this action." }
+      : { allowed: false, reason: "Organization verification status is missing. Verified status is required." }
   }
-  if (norm === "verified" || norm === "approved") {
+  if (norm === "verified") {
     return { allowed: true, reason: null }
+  }
+  if (norm === "revoked") {
+    return { allowed: false, reason: "Organization verification has been revoked." }
   }
   if (norm === "suspended") {
     return { allowed: false, reason: "This organization is suspended." }
@@ -204,9 +209,38 @@ export function isOrganizationStatusAllowed(
 }
 
 /**
+ * Validates an authoritative recruiter_memberships database record.
+ * Requires matching companyId, status === "approved", and verificationStatus === "verified".
+ */
+export function isVerifiedRecruiterMembership(
+  membership: { companyId?: string | null; status?: string | null; verificationStatus?: string | null } | null | undefined,
+  expectedCompanyId: string | null | undefined,
+): boolean {
+  if (!membership || !expectedCompanyId) return false
+  if (String(membership.companyId ?? "").trim() !== String(expectedCompanyId).trim()) return false
+  const status = String(membership.status ?? "").trim().toLowerCase()
+  const verStatus = String(membership.verificationStatus ?? "").trim().toLowerCase()
+  return status === "approved" && verStatus === "verified"
+}
+
+/**
+ * Validates an authoritative college_staff_memberships database record.
+ * Requires matching collegeId and active approved/verified status.
+ */
+export function isVerifiedCollegeStaffMembership(
+  membership: { collegeId?: string | null; status?: string | null } | null | undefined,
+  expectedCollegeId: string | null | undefined,
+): boolean {
+  if (!membership || !expectedCollegeId) return false
+  if (String(membership.collegeId ?? "").trim() !== String(expectedCollegeId).trim()) return false
+  const status = String(membership.status ?? "").trim().toLowerCase()
+  return status === "approved" || status === "verified"
+}
+
+/**
  * Authoritative college-to-student scope check.
- * Prefers database-backed `collegeId`; falls back to normalized `collegeCode`
- * ONLY when neither record carries a conflicting `collegeId`.
+ * STRICT: requires matching database-backed `collegeId` and verified membership `collegeId`.
+ * NEVER authorizes solely by college name, college code, or email domain.
  */
 export function canCollegeAccessStudent(
   caller: { role?: string; collegeId?: string | null; collegeCode?: string | null } | null | undefined,
@@ -219,24 +253,13 @@ export function canCollegeAccessStudent(
   if (role !== "COLLEGE_ADMIN" && role !== "PLACEMENT_OFFICER") return false
 
   const callerCollegeId = String(caller.collegeId ?? "").trim()
-  const targetCollegeId = String(verifiedMembershipCollegeId || student.collegeId || "").trim()
+  const membershipCollegeId = String(verifiedMembershipCollegeId ?? "").trim()
+  if (!callerCollegeId || !membershipCollegeId) return false
+  // If student record also carries a collegeId, it must not conflict with verified membership
+  const studentCollegeId = String(student.collegeId ?? "").trim()
+  if (studentCollegeId && studentCollegeId !== membershipCollegeId) return false
 
-  if (callerCollegeId && targetCollegeId) {
-    return callerCollegeId === targetCollegeId
-  }
-  // If one has an authoritative collegeId and the other doesn't, do not silently trust name/code alone
-  // unless neither has a collegeId (legacy unmigrated accounts).
-  if (targetCollegeId && !callerCollegeId) return false
-  if (callerCollegeId && !targetCollegeId) {
-    // Allow legacy unmigrated student fallback ONLY on matching non-empty collegeCode
-    const cCode = String(caller.collegeCode ?? "").trim().toUpperCase()
-    const sCode = String(student.collegeCode ?? "").trim().toUpperCase()
-    return Boolean(cCode && sCode && cCode === sCode)
-  }
-
-  const callerCode = String(caller.collegeCode ?? "").trim().toUpperCase()
-  const studentCode = String(student.collegeCode ?? "").trim().toUpperCase()
-  return Boolean(callerCode && studentCode && callerCode === studentCode)
+  return callerCollegeId === membershipCollegeId
 }
 
 /**

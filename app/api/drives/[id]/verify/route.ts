@@ -1,18 +1,17 @@
 /**
  * PATCH /api/drives/[id]/verify - Step 2: CodeHiring admin verifies a hiring request
- * Advances status from pending_review -> verified or cancelled
+ * Advances status from pending_review -> active or cancelled
  */
 import { NextResponse } from "next/server"
-import { getCurrentUser } from "@/backend/lib/auth"
+import { requireAdmin } from "@/backend/lib/auth-guards"
+import { logAccessEvent } from "@/backend/lib/access-audit"
 import { DriveModel } from "@/backend/lib/models/drive"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await getCurrentUser()
-    if (!user || user.role !== "admin") {
-      return NextResponse.json({ error: "Admin only" }, { status: 401 })
-    }
+    const { user, userId, response } = await requireAdmin()
+    if (response) return response
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
     const { id } = await params
@@ -26,13 +25,23 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     if (approved) {
       await DriveModel.update(id, {
-        verifiedBy: (user as any)._id?.toString() as string,
+        verifiedBy: userId,
         verifiedAt: new Date(),
       })
       await DriveModel.advanceStatus(id, "active", note || "Verified and activated by CodeHiring")
     } else {
       await DriveModel.advanceStatus(id, "cancelled", note || "Rejected during verification")
     }
+
+    void logAccessEvent({
+      actorId: userId,
+      actorRole: String((user as any).role ?? "admin"),
+      action: approved ? "drive_verified" : "drive_verification_rejected",
+      entityType: "drive",
+      entityId: id,
+      outcome: "allowed",
+      reason: String(note ?? ""),
+    })
 
     return NextResponse.json({
       success: true,
