@@ -2,17 +2,15 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { isDatabaseAvailable, getDatabase } from "@/backend/lib/database"
 import { hashPassword } from "@/backend/lib/auth"
+import { sendEmail } from "@/backend/lib/email"
 import { hashSecretToken, safeLogError } from "@/backend/lib/token-security"
+import { validateStrongPassword } from "@/backend/lib/auth-security"
+import { logAuthEvent } from "@/backend/lib/auth-audit"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 
 const ResetSchema = z.object({
-  token:    z.string().min(1, "Token is required"),
-  password: z.string()
-    .min(8,  "Password must be at least 8 characters")
-    .regex(/[A-Z]/,        "Password must contain at least one uppercase letter")
-    .regex(/[a-z]/,        "Password must contain at least one lowercase letter")
-    .regex(/[0-9]/,        "Password must contain at least one number")
-    .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character"),
+  token:    z.string().min(1, "Token is required").max(256),
+  password: z.string().min(1, "Password is required"),
 })
 
 export async function POST(request: Request) {
@@ -35,6 +33,11 @@ export async function POST(request: Request) {
     }
     const { token, password } = parsed.data
 
+    const pwError = validateStrongPassword(password)
+    if (pwError) {
+      return NextResponse.json({ error: pwError }, { status: 400 })
+    }
+
     if (!isDatabaseAvailable()) {
       return NextResponse.json(
         { error: "Password reset service temporarily unavailable." },
@@ -46,8 +49,7 @@ export async function POST(request: Request) {
     const tokenHash = hashSecretToken(token)
     const hashedPassword = await hashPassword(password)
 
-    // Atomic single-use consumption: matches valid unexpired hash, updates password,
-    // removes resetTokenHash/resetTokenExpires, and bumps sessionSeq to revoke all sessions.
+    // Atomic single-use consumption + sessionSeq bump revoking all active sessions
     const updatedUser = await db.collection("users").findOneAndUpdate(
       {
         resetTokenHash: tokenHash,
@@ -58,7 +60,7 @@ export async function POST(request: Request) {
         $unset: { resetToken: "", resetTokenHash: "", resetTokenExpires: "" },
         $inc: { sessionSeq: 1 },
       },
-      { returnDocument: "after", projection: { _id: 1 } },
+      { returnDocument: "after", projection: { _id: 1, email: 1, role: 1 } },
     )
 
     if (!updatedUser) {
@@ -68,7 +70,25 @@ export async function POST(request: Request) {
       )
     }
 
-    await db.collection("sessions").deleteMany({ userId: updatedUser._id.toString() })
+    const userId = updatedUser._id.toString()
+    await db.collection("sessions").deleteMany({ userId })
+    await logAuthEvent({
+      event: "password_reset_completed",
+      outcome: "success",
+      userId,
+      role: (updatedUser as any).role,
+      email: (updatedUser as any).email,
+      ip,
+    })
+
+    // Notify user of successful password change (never include the password)
+    if ((updatedUser as any).email) {
+      sendEmail({
+        to: String((updatedUser as any).email),
+        subject: "Your CodeHiring password was changed",
+        html: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px"><h2 style="color:#6d28d9">Password Changed</h2><p>Your CodeHiring password was just reset and all existing sessions have been signed out.</p><p style="color:#6b7280;font-size:13px">If you did not make this change, contact support immediately.</p></div>`,
+      }).catch(() => {})
+    }
 
     return NextResponse.json({ success: true })
   } catch (error) {

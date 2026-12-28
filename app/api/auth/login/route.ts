@@ -10,24 +10,28 @@ import {
   sanitizeUser,
 } from "@/backend/lib/auth"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { buildCookieOptions, getRoleSessionPolicy } from "@/backend/lib/auth-security"
+import { logAuthEvent } from "@/backend/lib/auth-audit"
 import type { UserRole } from "@/shared/types"
 
 const LoginSchema = z.object({
-  email:    z.string().email("Invalid email address"),
-  password: z.string().min(1, "Password is required"),
+  email:    z.string().email("Invalid email address").max(254),
+  password: z.string().min(1, "Password is required").max(128),
 })
 
+const GENERIC_AUTH_ERROR = "Invalid email or password."
+
 export async function POST(request: Request) {
-  // Rate limit: strict 10 attempts / 15 min in production; relaxed in local dev to avoid loopback lockouts
   const ip = getIP(request)
-  const loginLimit = process.env.NODE_ENV === "production" ? 10 : 100
-  const rl = await rateLimitDistributed(ip, "login", loginLimit, 15 * 60 * 1000)
-  if (!rl.allowed) {
+  const ipLimit = process.env.NODE_ENV === "production" ? 10 : 100
+  const ipRl = await rateLimitDistributed(ip, "login-ip", ipLimit, 15 * 60 * 1000)
+  if (!ipRl.allowed) {
+    await logAuthEvent({ event: "login_throttled", outcome: "blocked", ip, reason: "ip_rate_limit" })
     return NextResponse.json(
       { error: "Too many login attempts. Please try again later." },
       {
         status: 429,
-        headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) },
+        headers: { "Retry-After": String(Math.max(1, Math.ceil((ipRl.resetAt - Date.now()) / 1000))) },
       },
     )
   }
@@ -43,6 +47,20 @@ export async function POST(request: Request) {
     const email = parsed.data.email.trim().toLowerCase()
     const { password } = parsed.data
 
+    // Account-based progressive throttling (mitigates distributed credential stuffing without permanent lockout)
+    const acctLimit = process.env.NODE_ENV === "production" ? 5 : 50
+    const acctRl = await rateLimitDistributed(email, "login-acct", acctLimit, 15 * 60 * 1000)
+    if (!acctRl.allowed) {
+      await logAuthEvent({ event: "login_throttled", outcome: "blocked", email, ip, reason: "account_rate_limit" })
+      return NextResponse.json(
+        { error: "Too many login attempts. Please wait a few minutes and try again." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(Math.max(1, Math.ceil((acctRl.resetAt - Date.now()) / 1000))) },
+        },
+      )
+    }
+
     if (!isDatabaseAvailable()) {
       return NextResponse.json(
         { error: "Authentication service temporarily unavailable." },
@@ -52,47 +70,51 @@ export async function POST(request: Request) {
 
     const user = await findUserByEmail(email)
     if (!user) {
-      return NextResponse.json({ error: "No account exists with this email." }, { status: 404 })
+      await logAuthEvent({ event: "login_failed", outcome: "failure", email, ip, reason: "account_not_found" })
+      return NextResponse.json({ error: GENERIC_AUTH_ERROR }, { status: 401 })
     }
 
     const userId = user._id?.toString()
     if (!userId) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
+      await logAuthEvent({ event: "login_failed", outcome: "failure", email, ip, reason: "missing_user_id" })
+      return NextResponse.json({ error: GENERIC_AUTH_ERROR }, { status: 401 })
     }
 
-    // Verifies bcrypt or legacy SHA-256 hash; upgrades legacy hashes to bcrypt on success
+    // Block suspended / disabled accounts before issuing any session
+    if ((user as any).accountStatus === "suspended" || (user as any).verificationStatus === "suspended") {
+      await logAuthEvent({
+        event: "login_suspended",
+        outcome: "blocked",
+        userId,
+        role: user.role,
+        email,
+        ip,
+        reason: "account_suspended",
+      })
+      return NextResponse.json(
+        { error: "This account has been suspended. Please contact support." },
+        { status: 403 },
+      )
+    }
+
     const { valid } = await verifyPasswordAndUpgrade(userId, password, user.password as string)
     if (!valid) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 })
+      await logAuthEvent({ event: "login_failed", outcome: "failure", userId, role: user.role, email, ip, reason: "invalid_password" })
+      return NextResponse.json({ error: GENERIC_AUTH_ERROR }, { status: 401 })
     }
 
     const role = user.role as UserRole
     const token = await createSession(userId, role)
+    const { maxAgeMs } = getRoleSessionPolicy(role)
+    const maxAgeSec = Math.floor(maxAgeMs / 1000)
     const redirectTo = role === "admin" ? "/admin" : `/${role}/dashboard`
 
-    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim()
-    const isSecureCookie = forwardedProto
-      ? forwardedProto === "https"
-      : request.url.startsWith("https://")
-
     const cookieStore = await cookies()
-    cookieStore.set("session_token", token, {
-      httpOnly: true,
-      secure:   isSecureCookie,
-      sameSite: "lax",
-      maxAge:   7 * 24 * 60 * 60,
-      path:     "/",
-    })
-    // Non-httpOnly role cookie — used only for Edge redirect hints; all APIs verify DB session
-    cookieStore.set("session_role", role, {
-      httpOnly: false,
-      secure:   isSecureCookie,
-      sameSite: "lax",
-      maxAge:   7 * 24 * 60 * 60,
-      path:     "/",
-    })
+    cookieStore.set("session_token", token, buildCookieOptions(request, maxAgeSec, true))
+    cookieStore.set("session_role", role, buildCookieOptions(request, maxAgeSec, false))
 
     const safeUser = sanitizeUser(user)
+    await logAuthEvent({ event: "login_success", outcome: "success", userId, role, email, ip })
 
     const visitorInfo = getVisitorInfo(request)
     Analytics.track({

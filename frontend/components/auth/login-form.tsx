@@ -30,9 +30,11 @@ const labelStyle: React.CSSProperties = {
 
 function getSafeRedirect(raw: string | null, fallback: string): string {
   if (!raw) return fallback
-  // Allow only same-origin relative paths (blocks open redirects like //evil.com)
-  if (!raw.startsWith("/") || raw.startsWith("//")) return fallback
-  return raw
+  const trimmed = raw.trim()
+  // Allow only same-origin relative paths (blocks open redirects like //evil.com, /\evil.com, CRLF)
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) return fallback
+  if (/[\r\n]/.test(trimmed)) return fallback
+  return trimmed
 }
 
 export function LoginForm() {

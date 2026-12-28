@@ -4,7 +4,8 @@ import crypto from "crypto"
 import bcrypt from "bcryptjs"
 import { UserModel } from "./models/user"
 import { SessionModel } from "./models/session"
-import { hashSecretToken } from "./token-security"
+import { hashSecretToken, safeLogError } from "./token-security"
+import { logAuthEvent } from "./auth-audit"
 import type {
   UserRole,
   StudentProfile,
@@ -234,12 +235,19 @@ export async function getCurrentUserWithReason(): Promise<CurrentUserResult> {
     const currentSeq: number = user.sessionSeq ?? 0
     if (session.seq !== undefined && session.seq < currentSeq) {
       await deleteSession(token)
+      void logAuthEvent({
+        event: "session_superseded",
+        outcome: "blocked",
+        userId: String(user._id ?? session.userId),
+        role: user.role ?? null,
+        reason: "newer_session_seq",
+      })
       return { user: null, reason: "logged_out_elsewhere" }
     }
 
     return { user: sanitizeUser(user) }
   } catch (error) {
-    console.error("getCurrentUser error:", error)
+    safeLogError("getCurrentUser", error)
     return { user: null, reason: "not_authenticated" }
   }
 }

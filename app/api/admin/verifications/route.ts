@@ -133,13 +133,18 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Entity not found." }, { status: 404 })
     }
 
-    // Propagate suspension immediately to associated users
+    // Propagate suspension immediately to associated users and revoke active sessions
     if (status === "suspended" && (entityType === "college" || entityType === "company")) {
       const fk = entityType === "college" ? "collegeId" : "companyId"
+      const affected = await db.collection("users").find({ [fk]: entityId }, { projection: { _id: 1 } }).toArray()
       await db.collection("users").updateMany(
         { [fk]: entityId },
-        { $set: { verificationStatus: "suspended", accountStatus: "suspended", updatedAt: now } },
+        { $set: { verificationStatus: "suspended", accountStatus: "suspended", updatedAt: now }, $inc: { sessionSeq: 1 } },
       )
+      const affectedIds = affected.map((u: any) => String(u._id))
+      if (affectedIds.length > 0) {
+        await db.collection("sessions").deleteMany({ userId: { $in: affectedIds } })
+      }
     }
 
     await writeAuditLog({

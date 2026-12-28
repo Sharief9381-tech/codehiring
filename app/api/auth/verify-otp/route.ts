@@ -1,28 +1,31 @@
 /**
  * POST /api/auth/verify-otp
- * Verifies a 6-digit OTP against its stored SHA-256 hash (bound to email),
- * enforces expiry and max attempts, and clears the OTP hash on success (single-use).
+ * Verifies a 6-digit OTP against its stored email-bound SHA-256 hash.
+ * Uses atomic attempt reservation BEFORE comparison to prevent concurrent
+ * brute-force races, enforces 5-minute expiry and 5 max attempts, and
+ * clears the OTP hash immediately on success (single-use).
  */
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { verifyHashedOtp, safeLogError } from "@/backend/lib/token-security"
-
-const MAX_ATTEMPTS = 5
+import { OTP_MAX_ATTEMPTS } from "@/backend/lib/auth-security"
+import { logAuthEvent } from "@/backend/lib/auth-audit"
 
 const VerifyOtpSchema = z.object({
-  email: z.string().email("Valid email is required"),
+  email: z.string().email("Valid email is required").max(254),
   otp:   z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
 })
 
 export async function POST(request: Request) {
   const ip = getIP(request)
-  const rl = await rateLimitDistributed(ip, "verify-otp", 10, 10 * 60 * 1000)
-  if (!rl.allowed) {
+  const ipRl = await rateLimitDistributed(ip, "verify-otp-ip", 10, 10 * 60 * 1000)
+  if (!ipRl.allowed) {
+    await logAuthEvent({ event: "otp_throttled", outcome: "blocked", ip, reason: "ip_rate_limit" })
     return NextResponse.json(
       { error: "Too many verification attempts. Please wait before trying again." },
-      { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } },
+      { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((ipRl.resetAt - Date.now()) / 1000))) } },
     )
   }
 
@@ -37,78 +40,86 @@ export async function POST(request: Request) {
     const email = parsed.data.email.trim().toLowerCase()
     const { otp } = parsed.data
 
+    const emailRl = await rateLimitDistributed(email, "verify-otp-email", 10, 10 * 60 * 1000)
+    if (!emailRl.allowed) {
+      await logAuthEvent({ event: "otp_throttled", outcome: "blocked", email, ip, reason: "email_rate_limit" })
+      return NextResponse.json(
+        { error: "Too many verification attempts for this email. Please wait." },
+        { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((emailRl.resetAt - Date.now()) / 1000))) } },
+      )
+    }
+
     if (!isDatabaseAvailable()) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 })
     }
 
     const db = await getDatabase()
     const otps = db.collection("email_otps")
-    const record = await otps.findOne(
-      { email },
-      { projection: { otpHash: 1, otpExpires: 1, attempts: 1, verified: 1 } },
+    const now = new Date()
+
+    // Atomically reserve one attempt before comparing (prevents parallel brute-force race)
+    const reserved = await otps.findOneAndUpdate(
+      {
+        email,
+        verified: { $ne: true },
+        otpHash: { $exists: true, $type: "string" },
+        otpExpires: { $gt: now },
+        attempts: { $lt: OTP_MAX_ATTEMPTS },
+      },
+      { $inc: { attempts: 1 } },
+      { returnDocument: "after", projection: { otpHash: 1, otpExpires: 1, attempts: 1, challengeId: 1 } },
     )
 
-    if (!record || !record.otpHash || record.verified) {
+    if (!reserved) {
+      await logAuthEvent({ event: "otp_failed", outcome: "failure", email, ip, reason: "missing_expired_or_exhausted" })
       return NextResponse.json(
-        { error: "No code found for this email. Please request a new one." },
+        { error: "Code is invalid, expired, or maximum attempts reached. Please request a new one." },
         { status: 400 },
       )
     }
 
-    if (new Date(record.otpExpires) <= new Date()) {
-      await otps.deleteOne({ email })
-      return NextResponse.json(
-        { error: "Code has expired. Please request a new one." },
-        { status: 400 },
-      )
-    }
+    const attemptsUsed = Number((reserved as any).attempts ?? 1)
+    const remaining = Math.max(0, OTP_MAX_ATTEMPTS - attemptsUsed)
 
-    if ((record.attempts ?? 0) >= MAX_ATTEMPTS) {
-      await otps.deleteOne({ email })
-      return NextResponse.json(
-        { error: "Too many incorrect attempts. Please request a new code." },
-        { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) } },
-      )
-    }
-
-    // Constant-time hash comparison with expiry check
-    if (!verifyHashedOtp(email, otp, record.otpHash, record.otpExpires)) {
-      const newAttempts = (record.attempts || 0) + 1
-      const remaining = Math.max(0, MAX_ATTEMPTS - newAttempts)
+    if (!verifyHashedOtp(email, otp, (reserved as any).otpHash, (reserved as any).otpExpires)) {
       if (remaining === 0) {
-        await otps.deleteOne({ email })
-      } else {
-        await otps.updateOne({ email }, { $inc: { attempts: 1 } })
+        await otps.deleteOne({ email, challengeId: (reserved as any).challengeId }).catch(() => {})
       }
+      await logAuthEvent({ event: "otp_failed", outcome: "failure", email, ip, reason: "wrong_code" })
       return NextResponse.json(
         {
-          error: `Incorrect code. ${remaining} attempt${remaining !== 1 ? "s" : ""} remaining.`,
+          error:
+            remaining === 0
+              ? "Too many incorrect attempts. Please request a new code."
+              : `Incorrect code. ${remaining} attempt${remaining !== 1 ? "s" : ""} remaining.`,
           attemptsLeft: remaining,
         },
-        { status: 400 },
+        { status: remaining === 0 ? 429 : 400 },
       )
     }
 
-    // Mark verified with short consumption expiry and immediately delete otpHash (single-use)
+    // Consume challenge atomically and clear otpHash immediately (single-use)
     const consumeRes = await otps.updateOne(
-      { email, otpHash: record.otpHash, verified: { $ne: true } },
+      { email, otpHash: (reserved as any).otpHash, verified: { $ne: true } },
       {
         $set: {
           verified: true,
-          verifiedAt: new Date(),
-          verifiedExpires: new Date(Date.now() + 30 * 60 * 1000), // must finish signup within 30 min
+          verifiedAt: now,
+          verifiedExpires: new Date(now.getTime() + 30 * 60 * 1000),
         },
         $unset: { otp: "", otpHash: "", otpExpires: "" },
       },
     )
 
     if (consumeRes.modifiedCount === 0) {
+      await logAuthEvent({ event: "otp_failed", outcome: "blocked", email, ip, reason: "replay_attempt" })
       return NextResponse.json(
         { error: "Code has already been used. Please request a new one." },
         { status: 400 },
       )
     }
 
+    await logAuthEvent({ event: "otp_verified", outcome: "success", email, ip })
     return NextResponse.json({ success: true })
   } catch (err) {
     safeLogError("verify-otp", err)

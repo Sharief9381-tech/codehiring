@@ -3,15 +3,22 @@ import { isDatabaseAvailable } from "@/backend/lib/database"
 import { Analytics, getVisitorInfo } from "@/backend/lib/analytics"
 import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
 import { sanitizeUser } from "@/backend/lib/auth"
-import { getAppUrl } from "@/backend/lib/env"
-import { hashSecretToken, safeLogError } from "@/backend/lib/token-security"
+import { safeLogError } from "@/backend/lib/token-security"
+import {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MAX_LENGTH,
+  validateStrongPassword,
+  getRoleSessionPolicy,
+  buildCookieOptions,
+} from "@/backend/lib/auth-security"
+import { logAuthEvent } from "@/backend/lib/auth-audit"
 import { z } from "zod"
 import type { UserRole } from "@/shared/types"
 
 const BaseSchema = z.object({
-  email:    z.string().email("Invalid email address"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
-  name:     z.string().min(1, "Name is required"),
+  email:    z.string().email("Invalid email address").max(254),
+  password: z.string().min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters long.`).max(PASSWORD_MAX_LENGTH, `Password must be at most ${PASSWORD_MAX_LENGTH} characters long.`),
+  name:     z.string().trim().min(1, "Name is required").max(120),
   role:     z.enum(["student", "college", "recruiter"]),
 })
 
@@ -60,30 +67,21 @@ export async function POST(request: Request) {
     const otpRecord = await db.collection("email_otps").findOneAndDelete({
       email,
       verified: true,
-      $or: [
-        { verifiedExpires: { $gt: new Date() } },
-        { verifiedExpires: { $exists: false } },
-      ],
+      verifiedExpires: { $gt: new Date() },
     })
     if (!otpRecord) {
+      await logAuthEvent({ event: "signup_failed", outcome: "blocked", email, ip, role, reason: "otp_not_verified" })
       return NextResponse.json(
         { error: "Email not verified. Please complete the email verification step first." },
         { status: 400 },
       )
     }
 
-    // ── Server-side password validation ────────────────────────────────────────
-    const pwRules = [
-      { test: (p: string) => p.length >= 8,          msg: "at least 8 characters" },
-      { test: (p: string) => /[A-Z]/.test(p),         msg: "at least one uppercase letter" },
-      { test: (p: string) => /[a-z]/.test(p),         msg: "at least one lowercase letter" },
-      { test: (p: string) => /[0-9]/.test(p),         msg: "at least one number" },
-      { test: (p: string) => /[^A-Za-z0-9]/.test(p), msg: "at least one special character (!@#$…)" },
-    ]
-    for (const r of pwRules) {
-      if (!r.test(password)) {
-        return NextResponse.json({ error: `Password must contain ${r.msg}.` }, { status: 400 })
-      }
+    // ── Server-side password validation (NIST SP 800-63B / OWASP) ─────────────
+    const pwError = validateStrongPassword(password)
+    if (pwError) {
+      await logAuthEvent({ event: "signup_failed", outcome: "failure", email, ip, role, reason: "weak_password" })
+      return NextResponse.json({ error: pwError }, { status: 400 })
     }
 
     const validRoles: UserRole[] = ["student", "college", "recruiter"]
@@ -98,24 +96,29 @@ export async function POST(request: Request) {
     try {
       const existingUser = await findUserByEmail(email)
       if (existingUser) {
+        await logAuthEvent({ event: "signup_failed", outcome: "blocked", email, ip, role, reason: "duplicate_email" })
         return NextResponse.json(
           { error: "User with this email already exists" },
-          { status: 400 }
+          { status: 409 }
         )
       }
     } catch (dbError) {
-      console.error("Database error checking user:", dbError)
+      safeLogError("signup:check-existing", dbError)
       return NextResponse.json(
         { error: "Database connection failed" },
         { status: 500 }
       )
     }
 
-    // Build user data based on role
+    // Build user data based on role.
+    // Email ownership is verified by the consumed OTP above; institutional/company
+    // identity verification remains strictly "pending" for college/recruiter roles.
     let userData: Record<string, unknown> = {
       email,
       password,
-      name,
+      name: baseCheck.data.name,
+      emailVerified: true,
+      ...(role === "college" || role === "recruiter" ? { verificationStatus: "pending" } : {}),
     }
 
     let user: any
@@ -297,39 +300,42 @@ export async function POST(request: Request) {
         }
         user = await createRecruiter(userData as any)
       }
-    } catch (createError) {
-      console.error("Error creating user:", createError)
+    } catch (createError: any) {
+      if (createError?.code === 11000) {
+        await logAuthEvent({ event: "signup_failed", outcome: "blocked", email, ip, role, reason: "duplicate_email_race" })
+        return NextResponse.json({ error: "User with this email already exists" }, { status: 409 })
+      }
+      safeLogError("signup:create-user", createError)
+      await logAuthEvent({ event: "signup_failed", outcome: "failure", email, ip, role, reason: "create_user_error" })
       return NextResponse.json(
-        { error: `Failed to create user: ${createError instanceof Error ? createError.message : 'Unknown error'}` },
+        { error: "Failed to create account. Please try again." },
         { status: 500 }
       )
     }
 
     try {
       const token = await createSession(user._id as string, role)
+      const sessionMaxAgeSec = Math.floor(getRoleSessionPolicy(role).maxAgeMs / 1000)
 
-      cookieStore.set("session_token", token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        maxAge: 7 * 24 * 60 * 60,
-        path: "/",
-      })
+      cookieStore.set("session_token", token, buildCookieOptions(request, sessionMaxAgeSec, true))
       // Non-httpOnly role cookie — readable by Edge middleware for route protection
-      cookieStore.set("session_role", role, {
-        httpOnly: false,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        maxAge: 7 * 24 * 60 * 60,
-        path: "/",
-      })
+      cookieStore.set("session_role", role, buildCookieOptions(request, sessionMaxAgeSec, false))
     } catch (sessionError) {
-      console.error("Error creating session:", sessionError)
+      safeLogError("signup:create-session", sessionError)
       return NextResponse.json(
-        { error: `Failed to create session: ${sessionError instanceof Error ? sessionError.message : 'Unknown error'}` },
+        { error: "Account created, but failed to start session. Please sign in." },
         { status: 500 }
       )
     }
+
+    await logAuthEvent({
+      event: "signup_success",
+      outcome: "success",
+      userId: user._id?.toString() ?? null,
+      role,
+      email,
+      ip,
+    })
 
     // Strip sensitive fields from response
     const userWithoutPassword = sanitizeUser(user)
@@ -340,30 +346,6 @@ export async function POST(request: Request) {
     import("@/backend/lib/models/notification").then(({ NotificationModel }) => {
       NotificationModel.seedWelcome(user._id?.toString() ?? "", user.name, role).catch(() => {})
     }).catch(() => {})
-
-    // Send email verification with hashed single-use token (non-blocking)
-    if (process.env.RESEND_API_KEY) {
-      import("@/backend/lib/auth").then(({ generateToken }) => generateToken()).then(async (token) => {
-        const { UserModel } = await import("@/backend/lib/models/user")
-        const expires = new Date(Date.now() + 24 * 60 * 60 * 1000)
-        await UserModel.update(user._id as string, {
-          emailVerificationToken: null,
-          emailVerificationTokenHash: hashSecretToken(token),
-          emailVerificationExpires: expires,
-        })
-        const verifyUrl = `${getAppUrl()}/verify-email?token=${token}`
-        fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            from: "CodeHiring <onboarding@resend.dev>",
-            to: [user.email],
-            subject: "Verify your CodeHiring email",
-            html: `<h2>Welcome to CodeHiring!</h2><p>Hi ${user.name}, verify your email: <a href="${verifyUrl}">Click here</a></p>`,
-          }),
-        }).catch(() => {})
-      }).catch(() => {})
-    }
 
     // Track signup event (without PII in analytics metadata)
     const visitorInfo = getVisitorInfo(request)

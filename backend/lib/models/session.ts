@@ -1,5 +1,6 @@
 import { getDatabase } from '@/backend/lib/database'
 import { ObjectId } from 'mongodb'
+import { getRoleSessionPolicy, isSessionIdleExpired } from '@/backend/lib/auth-security'
 import type { UserRole } from '@/shared/types'
 
 export interface SessionDocument {
@@ -8,6 +9,7 @@ export interface SessionDocument {
   userId: string
   role: UserRole
   seq:   number      // matches users.sessionSeq — invalidated when a new login happens
+  lastActivityAt?: Date
   expiresAt: Date
   createdAt: Date
 }
@@ -17,14 +19,17 @@ export class SessionModel {
 
   static async create(token: string, userId: string, role: UserRole, seq: number): Promise<SessionDocument> {
     const db = await getDatabase()
+    const now = new Date()
+    const { maxAgeMs } = getRoleSessionPolicy(role)
     const session = {
       _id: new ObjectId(),
       token,
       userId,
       role,
       seq,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
-      createdAt: new Date(),
+      lastActivityAt: now,
+      expiresAt: new Date(now.getTime() + maxAgeMs),
+      createdAt: now,
     } as SessionDocument
 
     await db.collection(this.collection).insertOne(session)
@@ -34,12 +39,22 @@ export class SessionModel {
   static async findByToken(token: string): Promise<SessionDocument | null> {
     const db = await getDatabase()
     const session = await db.collection(this.collection).findOne({ token }) as SessionDocument | null
-    
-    if (session && session.expiresAt < new Date()) {
+    if (!session) return null
+
+    const now = Date.now()
+    if (session.expiresAt < new Date(now) || isSessionIdleExpired(session.lastActivityAt, session.role, now)) {
       await this.delete(token)
       return null
     }
-    
+
+    // Slide idle timer forward when activity is older than 60s (avoids write on every request)
+    const lastMs = session.lastActivityAt instanceof Date ? session.lastActivityAt.getTime() : 0
+    if (now - lastMs > 60_000) {
+      db.collection(this.collection)
+        .updateOne({ token }, { $set: { lastActivityAt: new Date(now) } })
+        .catch(() => {})
+    }
+
     return session
   }
 

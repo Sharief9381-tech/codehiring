@@ -249,62 +249,38 @@ function CollegeAutocomplete({
   )
 }
 
-// ── Password validation ───────────────────────────────────────────────────────
+// ── Password validation (NIST SP 800-63B / OWASP) ────────────────────────────
 
-interface PasswordRule { label: string; pass: (pw: string) => boolean }
-
-const PW_RULES: PasswordRule[] = [
-  { label: "At least 8 characters",          pass: pw => pw.length >= 8 },
-  { label: "One uppercase letter (A-Z)",     pass: pw => /[A-Z]/.test(pw) },
-  { label: "One lowercase letter (a-z)",     pass: pw => /[a-z]/.test(pw) },
-  { label: "One number (0-9)",               pass: pw => /[0-9]/.test(pw) },
-  { label: "One special character (!@#$…)",  pass: pw => /[^A-Za-z0-9]/.test(pw) },
-]
+const PW_MIN = 15
+const PW_MAX = 128
 
 /** Returns an error message if invalid, null if valid */
 export function validatePassword(pw: string): string | null {
-  for (const r of PW_RULES) {
-    if (!r.pass(pw)) return `Password must contain: ${r.label.toLowerCase()}`
-  }
+  if (pw.length < PW_MIN) return `Password must be at least ${PW_MIN} characters long.`
+  if (pw.length > PW_MAX) return `Password must be at most ${PW_MAX} characters long.`
+  if (/^(.)\1+$/.test(pw)) return "Password cannot consist of a single repeated character."
   return null
 }
 
 function PasswordStrength({ password }: { password: string }) {
   if (!password) return null
-  const passed = PW_RULES.filter(r => r.pass(password)).length
-  const strength = passed <= 2 ? "Weak" : passed <= 3 ? "Fair" : passed <= 4 ? "Good" : "Strong"
-  const colors = ["", "#ef4444", "#ef4444", "#f59e0b", "#22c55e", "#22c55e"]
-  const color = colors[passed] ?? "#ef4444"
+  const len = password.length
+  const pct = Math.min(100, Math.round((len / 20) * 100))
+  const label =
+    len < PW_MIN ? `${len}/${PW_MIN} characters (too short)` :
+    len < 20 ? "Good passphrase" :
+    len <= PW_MAX ? "Strong passphrase" :
+    `Too long (max ${PW_MAX})`
+  const color = len < PW_MIN || len > PW_MAX ? "#ef4444" : len < 20 ? "#f59e0b" : "#22c55e"
 
   return (
     <div style={{ marginTop: 8 }}>
-      {/* Strength bar */}
-      <div style={{ display: "flex", gap: 4, marginBottom: 6 }}>
-        {[1, 2, 3, 4, 5].map(i => (
-          <div key={i} style={{
-            flex: 1, height: 3, borderRadius: 99,
-            background: passed >= i ? color : "rgba(255,255,255,0.1)",
-            transition: "background 0.2s",
-          }} />
-        ))}
+      <div style={{ width: "100%", height: 3, borderRadius: 99, background: "rgba(255,255,255,0.1)", overflow: "hidden", marginBottom: 6 }}>
+        <div style={{ width: `${pct}%`, height: "100%", borderRadius: 99, background: color, transition: "width 0.2s, background 0.2s" }} />
       </div>
-      {/* Label */}
-      <p style={{ fontSize: 11, color, fontWeight: 600, marginBottom: 6 }}>{strength}</p>
-      {/* Individual rules */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-        {PW_RULES.map(r => {
-          const ok = r.pass(password)
-          return (
-            <div key={r.label} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ fontSize: 10, color: ok ? "#22c55e" : "rgba(255,255,255,0.3)", lineHeight: 1 }}>
-                {ok ? "✓" : "○"}
-              </span>
-              <span style={{ fontSize: 11, color: ok ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.3)" }}>
-                {r.label}
-              </span>
-            </div>
-          )
-        })}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <p style={{ fontSize: 11, color, fontWeight: 600, margin: 0 }}>{label}</p>
+        <span style={{ fontSize: 11, color: "rgba(255,255,255,0.45)" }}>Passphrases &amp; managers welcome</span>
       </div>
     </div>
   )
@@ -330,7 +306,6 @@ function SignupForm() {
   const [otpSending, setOtpSending]   = useState(false)
   const [otpVerifying, setOtpVerifying] = useState(false)
   const [resendCooldown, setResendCooldown] = useState(0)
-  const [devOtp, setDevOtp]           = useState<string | null>(null)
   const otpRefs                       = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)]
 
   const [formData, setFormData] = useState({
@@ -346,7 +321,9 @@ function SignupForm() {
 
   useEffect(() => {
     const rp = searchParams.get("role") as Role | null
-    if (rp && roles.some(r => r.id === rp)) { setSelectedRole(rp); setStep("details") }
+    if (rp && roles.some(r => r.id === rp)) {
+      setSelectedRole(rp)
+    }
   }, [searchParams])
 
   // Resend cooldown timer
@@ -371,12 +348,9 @@ function SignupForm() {
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error || "Failed to send code"); return }
-      if (data.dev && data.otp) {
-        // Dev OTP received but never show on screen in any env
-      }
       setFormData(p => ({ ...p, email: verifyEmail }))
       setStep("otp")
-      setResendCooldown(30)
+      setResendCooldown(typeof data.resendCooldownSeconds === "number" ? data.resendCooldownSeconds : 60)
       setTimeout(() => otpRefs[0].current?.focus(), 100)    } catch { setError("Network error. Please try again.") }
     finally { setOtpSending(false) }
   }
@@ -416,11 +390,10 @@ function SignupForm() {
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error || "Invalid code"); return }
-      setDevOtp(null)
       setEmailVerified(true)
       setFormData(p => ({ ...p, email: verifyEmail.trim().toLowerCase() }))
       setStep("verified")
-      setTimeout(() => setStep("role"), 1800)
+      setTimeout(() => setStep(selectedRole ? "details" : "role"), 1400)
     } catch { setError("Network error. Please try again.") }
     finally { setOtpVerifying(false) }
   }
@@ -525,11 +498,6 @@ function SignupForm() {
               {error && (
                 <div style={{ padding: "10px 14px", fontSize: 13, color: "#f87171", background: "rgba(239,68,68,0.10)", border: "1px solid rgba(239,68,68,0.20)", borderRadius: 12 }}>{error}</div>
               )}
-              {devOtp && (
-                <div style={{ padding: "10px 14px", fontSize: 13, color: "#34d399", background: "rgba(52,211,153,0.08)", border: "1px solid rgba(52,211,153,0.20)", borderRadius: 12, textAlign: "center" }}>
-                  Dev mode - OTP: <strong style={{ letterSpacing: 6 }}>{devOtp}</strong>
-                </div>
-              )}
               {/* 6-digit OTP boxes */}
               <div style={{ display: "flex", gap: 8, justifyContent: "center" }} onPaste={handleOtpPaste}>
                 {otp.map((digit, idx) => (
@@ -549,13 +517,13 @@ function SignupForm() {
                   />
                 ))}
               </div>
-              <p style={{ textAlign: "center", fontSize: 12, color: "rgba(167,139,250,0.5)", margin: 0 }}>Code expires in 10 minutes · Max 5 attempts</p>
+              <p style={{ textAlign: "center", fontSize: 12, color: "rgba(167,139,250,0.5)", margin: 0 }}>Code expires in 5 minutes · Max 5 attempts</p>
               <button type="button" onClick={verifyOtp} disabled={otpVerifying || otp.join("").length < 6}
-                style={{ height: 46, borderRadius: 12, fontWeight: 600, fontSize: 14, color: "#ffffff", background: "linear-gradient(135deg,#7c3aed,#8b5cf6)", border: "none", cursor: (otpVerifying || otp.join("").length < 4) ? "not-allowed" : "pointer", opacity: (otpVerifying || otp.join("").length < 4) ? 0.6 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                style={{ height: 46, borderRadius: 12, fontWeight: 600, fontSize: 14, color: "#ffffff", background: "linear-gradient(135deg,#7c3aed,#8b5cf6)", border: "none", cursor: (otpVerifying || otp.join("").length < 6) ? "not-allowed" : "pointer", opacity: (otpVerifying || otp.join("").length < 6) ? 0.6 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
                 {otpVerifying ? <><Loader2 style={{ width: 16, height: 16, animation: "spin 1s linear infinite" }} />Verifying…</> : <><ShieldCheck style={{ width: 16, height: 16 }} />Verify Code</>}
               </button>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                <button type="button" onClick={() => { setStep("email"); setOtp(["","","",""]); setError("") }}
+                <button type="button" onClick={() => { setStep("email"); setOtp(["", "", "", "", "", ""]); setError("") }}
                   style={{ fontSize: 13, color: "rgba(255,255,255,0.4)", background: "none", border: "none", cursor: "pointer", padding: 0 }}>
                   &larr; Change email
                 </button>
@@ -813,8 +781,8 @@ function SignupForm() {
               {/* Password */}
               <div>
                 <label style={labelS}>Password</label>
-                <GlassInput type={showPassword ? "text" : "password"} placeholder="Min 8 chars, uppercase, number, symbol"
-                  value={formData.password} onChange={set("password")} required
+                <GlassInput type={showPassword ? "text" : "password"} placeholder="Min 15 characters (passphrase recommended)"
+                  value={formData.password} onChange={set("password")} required autoComplete="new-password"
                   iconRight={
                     <button type="button" onClick={() => setShowPassword(!showPassword)}
                       style={{ background: "none", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.35)", display: "flex", padding: 0 }}

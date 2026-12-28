@@ -211,7 +211,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      {!["000000000000000000000000", "000000000000000000000001"].includes(String((user as any)._id ?? "")) && <SessionWatcher />}
+      <SessionWatcher />
 
       {/* Desktop collapsible sidebar */}
       <aside
