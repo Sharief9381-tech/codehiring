@@ -5,6 +5,8 @@
  */
 import { NextResponse } from "next/server"
 import { isDriveOwnerOrAdmin, requireAuth, requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { enforceResourceBudget } from "@/backend/lib/api-security-policy"
+import { sanitizeIdempotencyKey, beginIdempotentOperation, completeIdempotentOperation } from "@/backend/lib/idempotency"
 import { getCanonicalRoleFamily, isAdminRole } from "@/backend/lib/access-control"
 import { DriveModel } from "@/backend/lib/models/drive"
 import { notifyCollegeStudents, notifyCollegesByCodes } from "@/backend/lib/college-notify"
@@ -69,6 +71,16 @@ export async function POST(req: Request) {
     if (response) return response
     if (!isDatabaseAvailable()) return NextResponse.json({ error: "DB unavailable" }, { status: 503 })
 
+    const driveBudget = await enforceResourceBudget({
+      action: "drive-create",
+      category: "job_or_drive_create",
+      userId,
+      userRole: String(user.role ?? "recruiter"),
+      orgId: (user as any).companyId ?? (user as any).collegeId ?? null,
+      dailyOrgLimit: 50,
+    })
+    if (!driveBudget.allowed && driveBudget.response) return driveBudget.response
+
     if (getCanonicalRoleFamily(user.role) === "college") {
       const orgCheck = await requireVerifiedOrganization(user, "college")
       if (orgCheck) return orgCheck
@@ -100,6 +112,19 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json()
+    const idemKey = sanitizeIdempotencyKey(req.headers.get("idempotency-key"))
+    let idemRecordId: string | undefined
+    if (idemKey) {
+      const idem = await beginIdempotentOperation({
+        actorId: userId,
+        operation: "drive_create",
+        key: idemKey,
+        payload: { title: body?.title, type: body?.type, location: body?.location },
+      })
+      if (idem.conflict) return NextResponse.json({ error: "Idempotency key conflict." }, { status: 409 })
+      if (!idem.proceed) return NextResponse.json(idem.cachedBody ?? { success: true }, { status: idem.cachedStatus ?? 201 })
+      idemRecordId = idem.recordId
+    }
     const {
       title, type, description, location, salary, openPositions,
       hiringTimeline, applicationDeadline, assessmentDate, resultDate,
@@ -193,7 +218,9 @@ export async function POST(req: Request) {
       }
     }
 
-    return NextResponse.json({ drive }, { status: 201 })
+    const driveResBody = { drive }
+    await completeIdempotentOperation(idemRecordId, 201, driveResBody)
+    return NextResponse.json(driveResBody, { status: 201 })
   } catch (error) {
     console.error("Drives POST error:", error)
     return NextResponse.json({ error: "Failed to create drive" }, { status: 500 })

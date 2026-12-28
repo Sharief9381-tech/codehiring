@@ -4,8 +4,8 @@
  * and generates a Candidate Strength Report for each.
  */
 import { NextResponse } from "next/server"
-import { requireRole } from "@/backend/lib/auth-guards"
-import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { enforceResourceBudget } from "@/backend/lib/api-security-policy"
 import { UserModel } from "@/backend/lib/models/user"
 import { isDatabaseAvailable } from "@/backend/lib/database"
 import { groqChat, isGroqAvailable } from "@/backend/lib/groq"
@@ -33,10 +33,23 @@ function getStudentStats(student: any) {
 }
 
 export async function POST(request: Request) {
-  const { user: _rlUser, response: _rlRes } = await requireRole(["recruiter"])
+  const { user: _rlUser, userId, response: _rlRes } = await requireRole(["recruiter"])
   if (_rlRes) return _rlRes
-  const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(request), "recruiter-copilot", 20, 60000)
-  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
+  const orgCheck = await requireVerifiedOrganization(_rlUser, "company")
+  if (orgCheck) return orgCheck
+  const budget = await enforceResourceBudget({
+    action: "recruiter-copilot",
+    category: "ai_request",
+    userId,
+    userRole: String(_rlUser.role ?? "recruiter"),
+    orgId: (_rlUser as any).companyId ?? null,
+    dailyUserLimit: 40,
+    dailyOrgLimit: 200,
+    maxUserConcurrent: 2,
+    maxGlobalConcurrent: 30,
+    leaseTtlMs: 60_000,
+  })
+  if (!budget.allowed && budget.response) return budget.response
   try {
     const user = _rlUser
     void user
@@ -200,5 +213,7 @@ Job: ${roleTitle}`
   } catch (error) {
     console.error("Recruiter copilot error:", error)
     return NextResponse.json({ error: "Copilot failed" }, { status: 500 })
+  } finally {
+    await budget.release()
   }
 }

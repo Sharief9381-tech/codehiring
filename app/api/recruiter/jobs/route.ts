@@ -5,6 +5,8 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
+import { enforceResourceBudget } from "@/backend/lib/api-security-policy"
+import { sanitizeIdempotencyKey, beginIdempotentOperation, completeIdempotentOperation } from "@/backend/lib/idempotency"
 import { JobModel } from "@/backend/lib/models/job"
 import { NotificationModel } from "@/backend/lib/models/notification"
 import { notifyCollegesByCodes } from "@/backend/lib/college-notify"
@@ -30,12 +32,21 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const { user: user, response: _authRes } = await requireRole(["recruiter"])
+    const { user: user, userId, response: _authRes } = await requireRole(["recruiter"])
     if (_authRes) return _authRes
 
     const recruiter = user as any
     const orgCheck = await requireVerifiedOrganization(recruiter, "company")
     if (orgCheck) return orgCheck
+    const budget = await enforceResourceBudget({
+      action: "recruiter-job-create",
+      category: "job_or_drive_create",
+      userId,
+      userRole: String(recruiter.role ?? "recruiter"),
+      orgId: recruiter.companyId ?? null,
+      dailyOrgLimit: 50,
+    })
+    if (!budget.allowed && budget.response) return budget.response
     const missingProfile = getMissingRecruiterProfileFields(recruiter)
     if (missingProfile.length > 0) {
       return NextResponse.json(
@@ -48,6 +59,19 @@ export async function POST(request: Request) {
       )
     }
     const body = await request.json()
+    const idemKey = sanitizeIdempotencyKey(request.headers.get("idempotency-key"))
+    let idemRecordId: string | undefined
+    if (idemKey) {
+      const idem = await beginIdempotentOperation({
+        actorId: userId,
+        operation: "recruiter_job_create",
+        key: idemKey,
+        payload: { title: body?.title, type: body?.type, location: body?.location },
+      })
+      if (idem.conflict) return NextResponse.json({ error: "Idempotency key conflict." }, { status: 409 })
+      if (!idem.proceed) return NextResponse.json(idem.cachedBody ?? { success: true }, { status: idem.cachedStatus ?? 201 })
+      idemRecordId = idem.recordId
+    }
     const {
       title, type, location, salary, description,
       skills, deadline, minProblems, minRating, minCGPA,
@@ -159,7 +183,9 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({ success: true, job }, { status: 201 })
+    const resBody = { success: true, job }
+    await completeIdempotentOperation(idemRecordId, 201, resBody)
+    return NextResponse.json(resBody, { status: 201 })
   } catch (error) {
     console.error("POST /api/recruiter/jobs error:", error)
     return NextResponse.json({ error: "Failed to create job posting" }, { status: 500 })

@@ -1,10 +1,11 @@
 /**
- * Distributed Concurrency Leases & Daily Resource Quotas (MongoDB-backed).
+ * Atomic Distributed Concurrency Leases & Daily Resource Quotas (MongoDB-backed).
  *
- * - Expiring leases (`concurrency_leases`) ensure crashed or abandoned serverless
- *   invocations CANNOT permanently hold concurrency slots.
- * - Supports user, organization, and global concurrency limits.
- * - Daily usage budgets (`resource_quotas`) prevent runaway AI / code execution costs.
+ * Uses per-bucket lease arrays with atomic `$pull` (expired recovery) + conditional
+ * `$expr: { $lt: [{ $size: "$leases" }, maxConcurrent] }` inside `findOneAndUpdate`,
+ * ensuring zero concurrency races across multiple Vercel serverless instances.
+ *
+ * Crashed/abandoned requests automatically free their slots once `expiresAt` passes.
  */
 import crypto from "crypto"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
@@ -22,7 +23,6 @@ async function ensureLeaseIndexes() {
     const db = await getDatabase()
     await Promise.all([
       db.collection(LEASE_COLLECTION).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
-      db.collection(LEASE_COLLECTION).createIndex({ bucket: 1, expiresAt: 1 }),
       db.collection(QUOTA_COLLECTION).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     ])
   } catch {
@@ -30,16 +30,22 @@ async function ensureLeaseIndexes() {
   }
 }
 
+export interface LeaseHandle {
+  bucket: string
+  leaseId: string
+}
+
 export interface LeaseResult {
   acquired: boolean
   leaseIds: string[]
+  handles: LeaseHandle[]
   unavailable?: boolean
   blockedBucket?: string
 }
 
 /**
- * Acquires one expiring lease slot per bucket atomically.
- * Releases any previously acquired leases immediately if a later bucket is full.
+ * Atomically acquires one expiring lease slot per bucket using conditional MongoDB updates.
+ * Automatically cleans up previously acquired slots if any later bucket is full or fails.
  */
 export async function acquireConcurrencyLeases(
   buckets: Array<{ name: string; maxConcurrent: number }>,
@@ -47,13 +53,13 @@ export async function acquireConcurrencyLeases(
 ): Promise<LeaseResult> {
   if (!isDatabaseAvailable()) {
     if (process.env.NODE_ENV === "production") {
-      return { acquired: false, leaseIds: [], unavailable: true }
+      return { acquired: false, leaseIds: [], handles: [], unavailable: true }
     }
-    return { acquired: true, leaseIds: [] }
+    return { acquired: true, leaseIds: [], handles: [] }
   }
 
   await ensureLeaseIndexes()
-  const acquiredIds: string[] = []
+  const acquired: LeaseHandle[] = []
   const now = new Date()
   const expiresAt = new Date(now.getTime() + ttlMs)
 
@@ -62,42 +68,112 @@ export async function acquireConcurrencyLeases(
     const col = db.collection(LEASE_COLLECTION)
 
     for (const b of buckets) {
-      // Remove expired leases for this bucket first (defense in depth alongside TTL monitor)
-      const active = await col.countDocuments({ bucket: b.name, expiresAt: { $gt: now } })
-      if (active >= b.maxConcurrent) {
-        await releaseConcurrencyLeases(acquiredIds)
-        return { acquired: false, leaseIds: [], blockedBucket: b.name }
-      }
-      const id = `${b.name}:${crypto.randomUUID()}`
-      await col.insertOne({ _id: id as any, bucket: b.name, createdAt: now, expiresAt })
-      acquiredIds.push(id)
+      const maxSlots = Math.max(1, Math.floor(b.maxConcurrent))
+      const leaseId = crypto.randomUUID()
 
-      // Re-check after insert to eliminate race under heavy concurrency
-      const after = await col.countDocuments({ bucket: b.name, expiresAt: { $gt: now } })
-      if (after > b.maxConcurrent) {
-        await releaseConcurrencyLeases(acquiredIds)
-        return { acquired: false, leaseIds: [], blockedBucket: b.name }
+      // Ensure bucket document exists (idempotent upsert)
+      await col.updateOne(
+        { _id: b.name as any },
+        { $setOnInsert: { leases: [], expiresAt } },
+        { upsert: true },
+      )
+
+      // 1. Prune expired leases from crashed/abandoned invocations
+      await col.updateOne(
+        { _id: b.name as any },
+        { $pull: { leases: { expiresAt: { $lte: now } } } as any },
+      )
+
+      // 2. Atomically claim slot ONLY when active count < maxSlots
+      const claimed = await col.findOneAndUpdate(
+        {
+          _id: b.name as any,
+          $expr: { $lt: [{ $size: { $ifNull: ["$leases", []] } }, maxSlots] },
+        },
+        {
+          $push: { leases: { id: leaseId, expiresAt } } as any,
+          $set: { expiresAt: new Date(now.getTime() + Math.max(ttlMs, 10 * 60_000)), updatedAt: now },
+        },
+        { returnDocument: "after" },
+      )
+
+      if (!claimed) {
+        await releaseConcurrencyHandles(acquired)
+        return { acquired: false, leaseIds: [], handles: [], blockedBucket: b.name }
       }
+
+      acquired.push({ bucket: b.name, leaseId })
     }
-    return { acquired: true, leaseIds: acquiredIds }
+
+    return {
+      acquired: true,
+      leaseIds: acquired.map((h) => `${h.bucket}::${h.leaseId}`),
+      handles: acquired,
+    }
   } catch (err) {
     safeLogError("concurrency-lease:acquire", err)
-    await releaseConcurrencyLeases(acquiredIds)
+    await releaseConcurrencyHandles(acquired)
     if (process.env.NODE_ENV === "production") {
-      return { acquired: false, leaseIds: [], unavailable: true }
+      return { acquired: false, leaseIds: [], handles: [], unavailable: true }
     }
-    return { acquired: true, leaseIds: [] }
+    return { acquired: true, leaseIds: [], handles: [] }
   }
 }
 
-export async function releaseConcurrencyLeases(leaseIds: string[]): Promise<void> {
-  if (!leaseIds || leaseIds.length === 0 || !isDatabaseAvailable()) return
+/**
+ * Extends lease expiration for long-running legitimate operations.
+ */
+export async function renewConcurrencyLease(
+  bucket: string,
+  leaseId: string,
+  ttlMs = 60_000,
+): Promise<boolean> {
+  if (!bucket || !leaseId || !isDatabaseAvailable()) return false
   try {
     const db = await getDatabase()
-    await db.collection(LEASE_COLLECTION).deleteMany({ _id: { $in: leaseIds as any[] } })
+    const newExpiry = new Date(Date.now() + ttlMs)
+    const res = await db.collection(LEASE_COLLECTION).updateOne(
+      { _id: bucket as any, "leases.id": leaseId },
+      { $set: { "leases.$.expiresAt": newExpiry, expiresAt: new Date(Date.now() + Math.max(ttlMs, 10 * 60_000)) } },
+    )
+    return res.matchedCount > 0
+  } catch (err) {
+    safeLogError("concurrency-lease:renew", err)
+    return false
+  }
+}
+
+export async function releaseConcurrencyHandles(handles: LeaseHandle[]): Promise<void> {
+  if (!handles || handles.length === 0 || !isDatabaseAvailable()) return
+  try {
+    const db = await getDatabase()
+    const col = db.collection(LEASE_COLLECTION)
+    await Promise.all(
+      handles.map((h) =>
+        col.updateOne(
+          { _id: h.bucket as any },
+          { $pull: { leases: { id: h.leaseId } } as any },
+        ),
+      ),
+    )
   } catch (err) {
     safeLogError("concurrency-lease:release", err)
   }
+}
+
+/**
+ * Backwards-compatible release helper accepting encoded `bucket::leaseId` strings.
+ */
+export async function releaseConcurrencyLeases(leaseIds: string[]): Promise<void> {
+  if (!leaseIds || leaseIds.length === 0) return
+  const handles: LeaseHandle[] = []
+  for (const raw of leaseIds) {
+    const idx = raw.lastIndexOf("::")
+    if (idx > 0) {
+      handles.push({ bucket: raw.slice(0, idx), leaseId: raw.slice(idx + 2) })
+    }
+  }
+  await releaseConcurrencyHandles(handles)
 }
 
 export interface DailyQuotaResult {
@@ -115,7 +191,7 @@ export function getDailyQuotaLimit(category: string, fallback: number, env: Node
 }
 
 /**
- * Atomic UTC-day resource budget counter (e.g., daily AI messages or code runs per user/org).
+ * Atomic UTC-day resource budget counter (user / org / global scopes).
  */
 export async function consumeDailyQuota(
   scopeKey: string,

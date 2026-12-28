@@ -1,14 +1,26 @@
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
+import { enforceResourceBudget } from "@/backend/lib/api-security-policy"
 import { UserModel } from "@/backend/lib/models/user"
 import { PlatformAggregator } from "@/backend/lib/services/platform-aggregator"
 
 export async function POST() {
-  try {
-    const { user: user, response: _authRes } = await requireRole(["student"])
-    if (_authRes) return _authRes
+  const { user, userId, response: _authRes } = await requireRole(["student"])
+  if (_authRes) return _authRes
 
-    const userId = user._id as string
+  const budget = await enforceResourceBudget({
+    action: "sync-stats",
+    category: "report_generate",
+    userId,
+    userRole: String(user.role ?? "student"),
+    dailyUserLimit: 30,
+    maxUserConcurrent: 1,
+    maxGlobalConcurrent: 30,
+    leaseTtlMs: 90_000,
+  })
+  if (!budget.allowed && budget.response) return budget.response
+
+  try {
     const student = await UserModel.findById(userId)
     if (!student) return NextResponse.json({ error: "User not found" }, { status: 404 })
 
@@ -24,6 +36,8 @@ export async function POST() {
   } catch (error) {
     console.error("Sync stats error:", error)
     return NextResponse.json({ error: "Failed to sync stats" }, { status: 500 })
+  } finally {
+    await budget.release()
   }
 }
 

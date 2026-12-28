@@ -10,7 +10,7 @@
  */
 import { NextResponse } from "next/server"
 import { requireRole } from "@/backend/lib/auth-guards"
-import { rateLimitDistributed, getIP } from "@/backend/lib/rate-limit"
+import { enforceResourceBudget } from "@/backend/lib/api-security-policy"
 import { UserModel } from "@/backend/lib/models/user"
 
 const GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
@@ -26,10 +26,19 @@ function cleanText(t: string) {
 }
 
 export async function POST(request: Request) {
-  const { user: _rlUser, response: _rlRes } = await requireRole(["student"])
+  const { user: _rlUser, userId, response: _rlRes } = await requireRole(["student"])
   if (_rlRes) return _rlRes
-  const _rl = await rateLimitDistributed(_rlUser._id?.toString() || getIP(request), "resume-ai", 15, 60000)
-  if (!_rl.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((_rl.resetAt - Date.now()) / 1000))) } })
+  const budget = await enforceResourceBudget({
+    action: "resume-ai",
+    category: "ai_request",
+    userId,
+    userRole: String(_rlUser.role ?? "student"),
+    dailyUserLimit: 20,
+    maxUserConcurrent: 1,
+    maxGlobalConcurrent: 25,
+    leaseTtlMs: 60_000,
+  })
+  if (!budget.allowed && budget.response) return budget.response
   try {
     const user = _rlUser
 
@@ -200,5 +209,7 @@ Return ONLY valid JSON:
   } catch (err) {
     console.error("Resume AI error:", err)
     return NextResponse.json({ error: "Analysis failed" }, { status: 500 })
+  } finally {
+    await budget.release()
   }
 }
