@@ -55,15 +55,15 @@ test("sidebar skeleton does not use Math.random() and real-data audit doc exists
   assert.equal(fs.existsSync(path.join(ROOT, "docs/REAL-DATA-AUDIT.md")), true)
 })
 
-test("owner-approved landing page exception keeps explicit Sample data labels while analytics has no demo strings", () => {
+test("landing page removes Sample data badge text while analytics has no demo strings", () => {
   const landing = read("frontend/components/landing/landing-page.tsx")
   const showcase = read("frontend/components/landing/product-showcase.tsx")
   const analytics = read("frontend/components/student/analytics-dashboard.tsx")
 
-  // Owner explicitly requested restoring the exact 881a50f landing page showcase;
-  // verify it remains clearly labelled as "Sample data" and never leaks into portals.
-  assert.match(landing, /Sample data/)
-  assert.match(showcase, /Sample data/)
+  // Owner explicitly requested removing only the "Sample data" pill labels on landing cards
+  // while keeping all backend APIs and portals strictly real-data-only.
+  assert.equal(landing.includes("Sample data"), false)
+  assert.equal(showcase.includes("Sample data"), false)
   assert.equal(analytics.includes("Sample dataset"), false)
   assert.equal(analytics.includes("Disabled during demo preview"), false)
 })

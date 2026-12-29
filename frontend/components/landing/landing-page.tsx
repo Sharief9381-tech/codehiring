@@ -345,7 +345,6 @@ export function LandingPage() {
                     <div className="h-2.5 w-2.5 rounded-full bg-amber-500/60" />
                     <div className="h-2.5 w-2.5 rounded-full bg-emerald-500/60" />
                     <span className="ml-3 text-[10px] font-medium text-muted-foreground/50">codehiring.io - student@dashboard</span>
-                    <span className="ml-auto text-[10px] font-semibold text-muted-foreground/40 bg-white/5 border border-white/8 rounded-full px-2 py-0.5">Sample data</span>
                   </div>
                   <div className="p-5 space-y-4 text-xs">
                     {/* score */}

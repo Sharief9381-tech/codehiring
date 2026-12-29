@@ -141,7 +141,6 @@ function ScoreVisual() {
         <div className="bg-gradient-to-r from-violet-500/15 to-blue-500/8 px-5 pt-5 pb-4">
           <div className="flex items-center justify-between mb-1">
             <p className="text-[10px] text-zinc-500 uppercase tracking-widest">CodeHiring Score</p>
-            <span className="text-[10px] font-semibold text-muted-foreground/40 bg-white/5 border border-white/8 rounded-full px-2 py-0.5">Sample data</span>
           </div>
           <div className="flex items-end gap-3">
             <motion.span key={score} initial={{ scale: 1.2, color: "#a78bfa" }} animate={{ scale: 1, color: "#fff" }}
@@ -210,7 +209,6 @@ function DiscoverVisual() {
             <p className="text-xs font-bold text-amber-400">🤖 AI Talent Match</p>
             <div className="flex items-center gap-2">
               <span className="text-[10px] text-zinc-600">SDE Intern · Backend</span>
-              <span className="text-[10px] font-semibold text-muted-foreground/40 bg-white/5 border border-white/8 rounded-full px-2 py-0.5">Sample data</span>
             </div>
           </div>
         </div>
@@ -268,7 +266,6 @@ function HiredVisual() {
               <Calendar className="h-4 w-4 text-emerald-400" />
               <p className="text-xs font-bold text-emerald-400">Interview Scheduled</p>
             </div>
-            <span className="text-[10px] font-semibold text-muted-foreground/40 bg-white/5 border border-white/8 rounded-full px-2 py-0.5">Sample data</span>
           </div>
         </div>
         <div className="p-4 space-y-3">
@@ -320,7 +317,6 @@ function CollegeVisual() {
             <p className="text-xs font-bold text-teal-400">📊 Placement History</p>
             <div className="flex items-center gap-2">
               <span className="text-[10px] text-zinc-600">Sample College · 2021–2025</span>
-              <span className="text-[10px] font-semibold text-muted-foreground/40 bg-white/5 border border-white/8 rounded-full px-2 py-0.5">Sample data</span>
             </div>
           </div>
         </div>
