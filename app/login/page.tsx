@@ -169,18 +169,18 @@ function LoginPageInner() {
               lineHeight: 1.2, marginBottom: 16,
               textShadow: "0 0 40px rgba(139,92,246,0.4)",
             }}>
-              Where Coding Skills<br />
+              Where Skills Meet<br />
               <span style={{
                 background: "linear-gradient(135deg,#a78bfa,#818cf8,#60a5fa)",
                 WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
                 backgroundClip: "text",
               }}>
-                Meet Opportunities
+                Opportunity.
               </span>
             </h2>
 
             <p style={{ fontSize: 14, color: "rgba(167,139,250,0.65)", marginBottom: 24, lineHeight: 1.6 }}>
-              Join thousands of students, colleges, and recruiters using verified coding data to make smarter hiring decisions.
+              Connecting students, colleges, and recruiters through verified skills and smarter hiring.
             </p>
 
             <LiveIndicator />

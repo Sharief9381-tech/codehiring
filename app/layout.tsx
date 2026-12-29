@@ -21,8 +21,8 @@ const barlow = Barlow({
 })
 
 export const metadata: Metadata = {
-  title: "CodeHiring - Where Coding Skills Meet Opportunities",
-  description: "CodeHiring unifies student coding performance across all platforms, gives colleges placement analytics, and helps recruiters find verified talent.",
+  title: "CodeHiring — Where Skills Meet Opportunity.",
+  description: "Connecting students, colleges, and recruiters through verified skills and smarter hiring.",
   icons: {
     icon: [
       { url: "/icon-light-32x32.png", media: "(prefers-color-scheme: light)" },

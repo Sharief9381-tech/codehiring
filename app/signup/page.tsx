@@ -446,10 +446,13 @@ function SignupForm() {
       <div style={{ width: "100%", maxWidth: 460, position: "relative", zIndex: 10 }}>
 
         {/* Logo */}
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 28 }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, marginBottom: 28, textAlign: "center" }}>
           <Link href="/">
             <Image src="/codehiring-logo-dark.svg" alt="CodeHiring" width={160} height={40} style={{ height: 36, width: "auto" }} />
           </Link>
+          <p style={{ fontSize: 12, color: "rgba(167,139,250,0.72)", margin: 0, lineHeight: 1.5 }}>
+            Where Skills Meet Opportunity. Connecting students, colleges, and recruiters through verified skills and smarter hiring.
+          </p>
         </div>
 
         <div style={cardS}>
