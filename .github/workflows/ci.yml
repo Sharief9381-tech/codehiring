@@ -53,6 +53,9 @@ jobs:
           npm run test:coverage > reports/api-policy-coverage.json
           cat reports/api-policy-coverage.json
 
+      - name: Real-data-only regression audit
+        run: npm run audit:real-data
+
       - name: Production Next.js build
         env:
           NODE_ENV: production

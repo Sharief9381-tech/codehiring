@@ -31,6 +31,17 @@ MIGRATION_MONGODB_URI="<uri>" node backend/scripts/audit-synthetic-data.mjs
 ```
 Review collection counts and explicitly flagged records (`isDemo`, `isMock`, `isSample`, `synthetic: true`), take a verified MongoDB Atlas backup, and obtain explicit owner approval before deleting any database record.
 
+## Landing Page Sample-Data Sections Removed (Post-`881a50f`)
+All **5** visible sample-data sections on the public landing page were completely removed and replaced with real workflow visuals:
+1. **Hero sample student dashboard** (`frontend/components/landing/landing-page.tsx`): Removed `742/1000`, `442 solved`, `1654 CF rating`, `89 repos`, `78% PLACEMENT READY`, `92% PROFILE COMPLETE`, `3 NEW JOB MATCHES DETECTED`, and `"Sample data"` badge. Replaced with a clean 5-item **Verified Hiring Workflow** architecture visual (zero fabricated numbers).
+2. **`ProductShowcase` — "See CodeHiring in Action"** (`frontend/components/landing/product-showcase.tsx`): Completely replaced all 4 sample-data demo screens (`LeetCode 442`, `738 -> 742`, `Sample College · 2021–2025`, `Candidate A/B/C`, `University 1/2/3`, `97%/91%/86% match`, `Sample Company`, `Tomorrow · 10:00 AM · Google Meet`, `CodeHiring Score: 742`) with a connected interactive **5-step workflow** (Connect Coding Platforms → Build a Verified Profile → College Placement Insights → Recruiter Discovery → Interviews and Hiring) using supported platform icons and process diagrams only.
+3. **Live Platform Stats** (`frontend/components/landing/landing-page.tsx`, `app/api/landing/route.ts`): Removed artificial `+` suffix from `formatNum()`, added `confirmedPlacements` count from `placement_outcomes`, distinguished unavailable DB (`statsAvailable: false`, `null` values) from verified zero, and **hid the entire Live Platform Stats section** until verified DB records exist.
+4. **Loading shimmer cleanup** (`frontend/components/landing/landing-page.tsx`): Removed loading shimmer placeholder for `"Trusted by Students from"` so nothing implies nonexistent partnerships while loading.
+5. **Student Analytics dead strings** (`frontend/components/student/analytics-dashboard.tsx`): Removed dead `"Sample dataset"` and `"Disabled during demo preview"` strings.
+
+## Automated Regression Guard
+Added [`scripts/audit-real-data.mjs`](../scripts/audit-real-data.mjs) (`npm run audit:real-data`) and wired it into [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) so CI fails automatically if sample-data badges, fictional candidates/colleges/companies, hardcoded hero scores, or mock API fallbacks reappear in `app/` or `frontend/`.
+
 ## Validation Status
-- Verified offline by `tests/real-data-integrity.test.mjs` alongside all existing security/unit/integration suites, ESLint (`0` errors), TypeScript (`EXIT 0`), API policy coverage (`246/246`), and `next build`.
-- **Remaining unverified areas:** Live verification against a freshly provisioned empty MongoDB Atlas staging database and live external coding platform syncs (LeetCode, GitHub, Codeforces, CodeChef, AtCoder).
+- Verified offline by `npm run audit:real-data`, `tests/real-data-integrity.test.mjs`, all existing security/unit/integration suites, ESLint (`0` errors), TypeScript (`EXIT 0`), API policy coverage (`246/246`), and `next build`.
+- **Remaining unverified areas:** Live browser screenshot verification against the deployed production URL after push, live execution against a freshly provisioned empty MongoDB Atlas staging database, and live external coding platform syncs (LeetCode, GitHub, Codeforces, CodeChef, AtCoder).

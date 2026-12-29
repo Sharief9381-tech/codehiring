@@ -54,3 +54,43 @@ test("sidebar skeleton does not use Math.random() and real-data audit doc exists
   assert.equal(read("frontend/components/ui/sidebar.tsx").includes("Math.random()"), false)
   assert.equal(fs.existsSync(path.join(ROOT, "docs/REAL-DATA-AUDIT.md")), true)
 })
+
+test("landing page hero, product showcase, and live stats contain zero sample data or fake metrics", () => {
+  const landing = read("frontend/components/landing/landing-page.tsx")
+  const showcase = read("frontend/components/landing/product-showcase.tsx")
+  const analytics = read("frontend/components/student/analytics-dashboard.tsx")
+  const landingApi = read("app/api/landing/route.ts")
+
+  for (const forbidden of ["Sample data", "742", "1654", "442", "NEW JOB MATCHES DETECTED", "PLACEMENT READY"]) {
+    assert.equal(landing.includes(forbidden), false, `landing-page.tsx must not contain ${forbidden}`)
+  }
+  // Exact counts without artificial "+" suffix
+  assert.equal(landing.includes('`${n}+`'), false)
+  assert.match(landing, /hasMeaningfulStats/)
+
+  for (const forbidden of [
+    "Sample data",
+    "Sample College",
+    "Sample Company",
+    "Candidate A",
+    "Candidate B",
+    "Candidate C",
+    "University 1",
+    "University 2",
+    "University 3",
+    "Google Meet",
+    "97% match",
+    "742",
+    "1654",
+    "442",
+  ]) {
+    assert.equal(showcase.includes(forbidden), false, `product-showcase.tsx must not contain ${forbidden}`)
+  }
+
+  assert.equal(analytics.includes("Sample dataset"), false)
+  assert.equal(analytics.includes("Disabled during demo preview"), false)
+
+  assert.match(landingApi, /statsAvailable/)
+  assert.match(landingApi, /confirmedPlacements/)
+  assert.match(landingApi, /students:\s*null/)
+})

@@ -390,7 +390,7 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
   }, [dated.dailyBySource, range])
 
   const dsaTopics = useMemo(() => computeDsaTopics(lp), [lp])
-  const lastSyncLabel = demoMode ? "Sample dataset" : formatDateTime(metrics.lastSyncedAt)
+  const lastSyncLabel = formatDateTime(metrics.lastSyncedAt)
 
   // Real Easy / Medium / Hard difficulty breakdown (LeetCode)
   const difficulty = useMemo(() => {
@@ -780,13 +780,11 @@ export function AnalyticsDashboard({ student: initialStudent }: { student: Stude
             type="button"
             size="sm"
             onClick={handleSync}
-            disabled={syncing || controlsDisabled || demoMode}
+            disabled={syncing || controlsDisabled}
             title={
-              demoMode
-                ? "Disabled during demo preview"
-                : controlsDisabled
-                  ? "Connect at least one platform to sync stats"
-                  : "Refresh stats from connected platforms"
+              controlsDisabled
+                ? "Connect at least one platform to sync stats"
+                : "Refresh stats from connected platforms"
             }
             className={`h-10 gap-1.5 rounded-xl px-4 text-xs font-semibold border-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-55 motion-reduce:transition-none ${
               syncedRecently
