@@ -4,10 +4,15 @@ import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 export const revalidate = 60
 
 export async function GET() {
-  const fallback = { students: 0, companies: 0, platforms: 8 }
+  const unavailable = {
+    available: false,
+    students: null,
+    companies: null,
+    platforms: null,
+  }
 
   if (!isDatabaseAvailable()) {
-    return NextResponse.json(fallback)
+    return NextResponse.json(unavailable, { status: 503 })
   }
 
   try {
@@ -24,11 +29,12 @@ export async function GET() {
     }
 
     return NextResponse.json({
-      students:  roleMap["student"]   ?? 0,
+      available: true,
+      students: roleMap["student"] ?? 0,
       companies: roleMap["recruiter"] ?? 0,
       platforms: 8,
     })
   } catch {
-    return NextResponse.json(fallback)
+    return NextResponse.json(unavailable, { status: 503 })
   }
 }

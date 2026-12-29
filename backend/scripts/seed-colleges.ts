@@ -20,49 +20,49 @@ const COLLEGES = [
     name:    "RVR & JC College of Engineering",        // TODO: confirm full legal name
     short:   "RVR & JC",
     aliases: ["RVJC","RVRJ","RVRANDJC","RVRJCCE"].map(normalizeCode),
-    status:  "verified",
+    status:  "pending_verification",
   },
   {
     code:    "ADTPU",
     name:    "Aditya University",                       // TODO: confirm — "Aditya Institute of Technology and Management"?
     short:   "Aditya Univ",
     aliases: ["ADITYAUNIVERSITY","ADITYA","AITAM","ADITYAINSTITUTE"].map(normalizeCode),
-    status:  "verified",
+    status:  "pending_verification",
   },
   {
     code:    "GPREC",
     name:    "G. Pullaiah College of Engineering and Technology",
     short:   "GPREC",
     aliases: ["GPULLAREDDYENGINEERINGCOLLEGE","GPULLAREDDY","GPRECET"].map(normalizeCode),
-    status:  "verified",
+    status:  "pending_verification",
   },
   {
     code:    "IITD",
     name:    "Indian Institute of Technology Delhi",
     short:   "IIT Delhi",
     aliases: ["IITDELHI","IITDEL"].map(normalizeCode),
-    status:  "verified",
+    status:  "pending_verification",
   },
   {
     code:    "BITSPILANI",
     name:    "Birla Institute of Technology and Science, Pilani", // TODO: confirm preferred name/code
     short:   "BITS Pilani",
     aliases: ["BITS","BITSP","BITSHYDERABAD","BITSGOA"].map(normalizeCode),
-    status:  "verified",
+    status:  "pending_verification",
   },
   {
     code:    "NITK",
     name:    "National Institute of Technology Karnataka", // TODO: which NIT should be the canonical?
     short:   "NIT Karnataka",
     aliases: ["NIT","NITKARNATAKA","NITSURATHKAL"].map(normalizeCode),
-    status:  "verified",
+    status:  "pending_verification",
   },
   {
     code:    "SMGG",
     name:    "SMGG College",                            // TODO: please provide the full name
     short:   "SMGG",
     aliases: ["SMGG"].map(normalizeCode),
-    status:  "verified",
+    status:  "pending_verification",
   },
 ] as const
 

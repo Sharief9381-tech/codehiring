@@ -100,10 +100,7 @@ Return ONLY valid JSON with this exact structure:
     "competitiveProgramming": "brief statement about CP achievements"
   },
   "codingAchievements": [
-    "Achievement bullet point 1 with numbers (e.g., Solved 500+ problems on LeetCode with Knight badge)",
-    "Achievement bullet point 2",
-    "Achievement bullet point 3",
-    "Achievement bullet point 4"
+    "Include ONLY verified achievements derived directly from the supplied platform stats; return an empty array if insufficient data."
   ],
   "projectSuggestions": [
     {
@@ -115,7 +112,7 @@ Return ONLY valid JSON with this exact structure:
   ],
   "careerObjective": "One strong sentence career objective for ${targetRole || "SDE role"}",
   "strengths": ["strength 1", "strength 2", "strength 3"],
-  "atsScore": <number 60-95 based on profile strength>,
+  "atsScore": <number 0-100 based strictly on supplied evidence, or null if insufficient data>,
   "atsKeywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5", "keyword6"],
   "improvementTips": ["tip 1", "tip 2", "tip 3"],
   "suggestedRoles": ["role1", "role2", "role3"]

@@ -127,7 +127,7 @@ Return ONLY valid JSON:
       "original": "Worked on backend API development using Python",
       "score": <0-10>,
       "issues": ["Weak verb 'Worked on' - use 'Built', 'Designed', 'Engineered'", "No quantified result - how many endpoints? What load?", "Missing tech stack details"],
-      "improved": "Engineered 12 RESTful API endpoints using Python/FastAPI, reducing average response latency by 35% and serving 10,000+ daily requests",
+      "improved": "Truth-preserving rewrite using ONLY facts present in the resume (never invent metrics or request counts)",
       "explanation": "The original gives no signal of scale or impact. The rewrite uses a strong verb, specifies the number of endpoints, names the framework, quantifies latency improvement, and shows scale (10K requests). Each of these elements increases recruiter confidence."
     }
   ],

@@ -197,10 +197,15 @@ Use exactly this structure:
     if (!jsonMatch) throw new Error(`No JSON in response: ${raw.slice(0, 100)}`)
 
     const insights = JSON.parse(jsonMatch[0])
-    insights.estimatedPlacementReadiness = Number(insights.estimatedPlacementReadiness) || 50
-    insights.strengths    = insights.strengths    || []
-    insights.improvements = insights.improvements || []
-    insights.skillGaps    = insights.skillGaps    || []
+    const parsedScore = Number(insights.estimatedPlacementReadiness)
+    insights.estimatedPlacementReadiness =
+      Number.isFinite(parsedScore) && parsedScore >= 0 && parsedScore <= 100
+        ? Math.round(parsedScore)
+        : null
+    insights.strengths = Array.isArray(insights.strengths) ? insights.strengths : []
+    insights.improvements = Array.isArray(insights.improvements) ? insights.improvements : []
+    insights.skillGaps = Array.isArray(insights.skillGaps) ? insights.skillGaps : []
+    insights.aiGenerated = true
 
     // -- Save to cache --------------------------------------------------------
     await db.collection("ai_insights_cache").updateOne(

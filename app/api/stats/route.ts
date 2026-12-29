@@ -4,19 +4,20 @@ import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 export const revalidate = 60 // cache for 60 seconds
 
 export async function GET() {
-  // Fallback values shown when DB is unavailable
-  const fallback = {
-    students: 0,
-    colleges: 0,
-    recruiters: 0,
-    drives: 0,
-    problemsSolved: 0,
-    applications: 0,
-    platformConnections: 0,
+  // Distinguish unavailable DB (null) from verified zero activity (0)
+  const unavailable = {
+    available: false,
+    students: null,
+    colleges: null,
+    recruiters: null,
+    drives: null,
+    problemsSolved: null,
+    applications: null,
+    platformConnections: null,
   }
 
   if (!isDatabaseAvailable()) {
-    return NextResponse.json(fallback)
+    return NextResponse.json(unavailable, { status: 503 })
   }
 
   try {
@@ -91,6 +92,7 @@ export async function GET() {
     }
 
     return NextResponse.json({
+      available: true,
       students: roleMap["student"] ?? 0,
       colleges: roleMap["college"] ?? 0,
       recruiters: roleMap["recruiter"] ?? 0,
@@ -100,7 +102,7 @@ export async function GET() {
       platformConnections: connectionsResult[0]?.total ?? 0,
     })
   } catch (error) {
-    console.error("Stats API error:", error)
-    return NextResponse.json(fallback)
+    console.error("Stats API error:", error instanceof Error ? error.name : "Error")
+    return NextResponse.json(unavailable, { status: 503 })
   }
 }
