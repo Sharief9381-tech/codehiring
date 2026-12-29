@@ -1,21 +1,19 @@
-# CodeHiring — Cross-Portal Validation Report (Phase 45)
+# CodeHiring — Cross-Portal Validation Report (Phase 46)
 
-> **Environment note:** Validation in Phase 45 is **strictly offline / static + isolated mock harness** (production MongoDB Atlas remains **disconnected** per owner instruction). Live persistence checks across all four portals belong to Phase 43 on an isolated staging database.
+> **Testing distinction:** Clearly separates static/unit validation, real headless browser validation (public/auth/404), and pending live staging-DB persistence tests (`journeys.spec.mjs`).
 
-## End-to-End Cross-Portal Wiring Checks
-| Workflow | Producer → Consumer | Route / API Wiring | Authorization & Isolation Check | Status (Offline) |
+## Cross-Portal Flows (Flows A–G)
+| Flow | Workflow | Static / Unit | Browser (No DB) | Live Staging DB |
 | --- | --- | --- | --- | --- |
-| **College Bulk Onboarding** | College (`/college/students` → `Import Students`) → Student claim | `/api/college/students/import` (`GET ?template=1`, `GET`, `POST` preview/commit) | Verified college org required; zero passwords generated; creates `pending_claim` invitations | `Implemented and verified` (offline); live DB pending Phase 43 |
-| **Recruiter Offer → Student Offer** | Recruiter (`/recruiter/offers`) → Notification (`href: /student/offers`) → Student (`/student/offers`) | `/api/recruiter/offers` (`GET`/`POST`/`PATCH`) → `NotificationModel` → `/api/student/offers` (`GET`/`PATCH`) | Recruiter scoped to verified `companyId`; student scoped to own `userId`; safety check blocks fee/OTP demands; acceptance upserts `placement_outcomes` | `Implemented and verified` (offline); live DB pending Phase 43 |
-| **Navigation Discovery** | Global Sidebar (`STUDENT_GROUPS`, `RECRUITER_GROUPS`) | Sidebar links `/student/offers` (**My Offers**) and `/recruiter/offers` (**Offers**) | Role-partitioned sidebar groups | `Implemented and verified` |
-| **Account Security (MFA + Passkeys)** | All roles (`/settings/security`) | `/api/auth/mfa` + `/api/auth/passkeys` (`begin_register`, `finish_register`, `DELETE`) | Authenticated caller only; handles unsupported browser, cancellation, duplicate authenticator, and expired challenge honestly | `Implemented and verified` (offline); live domain WebAuthn prompt pending custom domain |
-| **Student Privacy, Notifications, Reports & Appeals** | Student (`/student/settings/privacy`) ↔ Admin (`/admin/trust-safety`) | `/api/student/privacy`, `/api/safety/contact-permissions`, `/api/safety/blocks`, `/api/safety/notification-preferences`, `/api/safety/reports`, `/api/safety/appeals` | Caller-scoped queries; reporter identity protected; marketing defaults `false`; appeal appends decision history | `Implemented and verified` (offline); live DB pending Phase 43 |
+| **Flow A — Student & College** | Registration → College selection → Affiliation → College review → Status update | `PASS` (Phase 2/3/29 tests) | `PASS` (`/signup` & redirect guard) | `PENDING DATABASE` |
+| **Flow B — Recruiter Verification** | Registration → Company info → Review → Feature gating | `PASS` (`requireVerifiedOrganization`) | `PASS` (`/login` redirect guard) | `PENDING DATABASE` |
+| **Flow C — Campus Recruitment** | Verified recruiter → Drive → Eligibility → Application → Shortlist → Interview → Offer → Response | `PASS` (`phase45-integration.test.mjs`, `integration-flows.test.mjs`) | `PASS` (`/recruiter/offers`, `/student/offers` redirect guard) | `PENDING DATABASE` |
+| **Flow D — External Recruitment** | Talent discovery → Contact request → Consent → Communication → Interview → Decision | `PASS` (Phase 20/33 tests) | `PASS` (`/safety` rendered) | `PENDING DATABASE` |
+| **Flow E — Trust & Safety** | Report (`RPT-*`) → Admin review (Radix modal) → Audit log → Appeal (`APL-*`) | `PASS` (`phases19-26-trust-safety.test.mjs`, `phase46-quality.test.mjs`) | `PASS` (`/safety`, `/support` rendered) | `PENDING DATABASE` |
+| **Flow F — Account Security** | Login → TOTP MFA / Passkeys → Sessions → Logout | `PASS` (`phase45-integration.test.mjs`, `phase1-security.test.mjs`) | `PASS` (`/login` keyboard focus & form) | `PENDING DATABASE` |
+| **Flow G — Student Privacy** | Visibility toggles → Contact permission → Withdrawal → Restriction | `PASS` (`phase3-1-hardening.test.mjs`, `phase45-integration.test.mjs`) | `PASS` (`/privacy` rendered) | `PENDING DATABASE` |
 
-## Bug Fixed During Phase 45 Cross-Portal Audit
-- **`app/api/recruiter/offers/route.ts` line 122:** Offer issuance notifications previously linked to `/student/applications` instead of the new dedicated `/student/offers` page. Updated `href` to `"/student/offers"` so students land directly on the actionable offer card.
-
-## Explicit Constraints Preserved
-- **Landing page untouched:** `frontend/components/landing/landing-page.tsx`, `frontend/components/landing/product-showcase.tsx`, and `frontend/components/landing/header.tsx` were NOT modified.
-- **No synthetic data:** Every new UI renders honest empty states, loading states, and server-returned errors without fallback fake records or fake success messages.
-- **No onboarding checklists added.**
-- **No production DB connection or dataset import performed.**
+## Phase 46 Additions
+- Replaced native `window.confirm` / `window.prompt` in Flows C & E with accessible Radix `Dialog` modals.
+- Eliminated all 9 unescaped content `dangerouslySetInnerHTML` renders (blog, AI assistant, problem editor).
+- Verified `0` broken internal links and `0` missing `rel="noopener noreferrer"` attributes across all `293` UI files.

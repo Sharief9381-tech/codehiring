@@ -1,8 +1,16 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Upload, Download, CheckCircle2, AlertTriangle, FileSpreadsheet, History } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/frontend/components/ui/dialog"
 
 interface ImportSummary {
   totalRows: number
@@ -46,19 +54,31 @@ export function StudentImportPanel() {
   const [invalidRows, setInvalidRows] = useState<InvalidRow[]>([])
   const [history, setHistory] = useState<ImportBatch[]>([])
   const [busy, setBusy] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
 
-  const loadHistory = async () => {
+  const loadHistory = useCallback(async () => {
     const res = await fetch("/api/college/students/import")
     if (res.ok) {
       const data = await res.json()
       setHistory(Array.isArray(data.history) ? data.history : [])
     }
-  }
+  }, [])
 
   useEffect(() => {
-    void loadHistory()
+    let active = true
+    fetch("/api/college/students/import")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data) {
+          setHistory(Array.isArray(data.history) ? data.history : [])
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
   }, [])
 
   const handleFile = async (file: File | null) => {
@@ -111,7 +131,6 @@ export function StudentImportPanel() {
 
   const commitImport = async () => {
     if (!summary || summary.invalidCount > 0 || summary.validCount === 0) return
-    if (!window.confirm(`Create ${summary.validCount} pending-claim student invitation(s)? No passwords will be generated.`)) return
     setBusy(true)
     setError("")
     setMessage("")
@@ -126,6 +145,7 @@ export function StudentImportPanel() {
         setError(data.error || "Import commit failed.")
         return
       }
+      setConfirmOpen(false)
       setMessage(`Batch ${data.batchId}: ${data.importedCount} pending-claim invitations created.`)
       setCsvText("")
       setFileName("")
@@ -204,7 +224,7 @@ export function StudentImportPanel() {
             {busy ? "Validating..." : "Validate & Preview"}
           </Button>
           {summary && summary.invalidCount === 0 && summary.validCount > 0 && (
-            <Button type="button" disabled={busy} onClick={() => void commitImport()}>
+            <Button type="button" disabled={busy} onClick={() => setConfirmOpen(true)}>
               Confirm Import ({summary.validCount})
             </Button>
           )}
@@ -300,6 +320,25 @@ export function StudentImportPanel() {
           </div>
         )}
       </div>
+
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Confirm Bulk Student Import</DialogTitle>
+            <DialogDescription>
+              Create {summary?.validCount ?? 0} passwordless pending-claim student invitation(s)? Students must verify their own email address before gaining access.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" disabled={busy} onClick={() => void commitImport()}>
+              {busy ? "Importing..." : "Create Invitations"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

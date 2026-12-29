@@ -111,9 +111,21 @@ function LoginPageInner() {
   }, [])
 
   const statCards = [
-    { value: loading ? "..." : (stats?.students  ?? 0), label: "Students",   suffix: stats?.students ? "+" : "" },
-    { value: loading ? "..." : (stats?.companies ?? 0), label: "Recruiters", suffix: stats?.companies ? "+" : "" },
-    { value: stats?.platforms ?? 8, label: "Platforms", suffix: "" },
+    {
+      value: loading ? "…" : (typeof stats?.students === "number" ? stats.students : "—"),
+      label: "Students",
+      suffix: "",
+    },
+    {
+      value: loading ? "…" : (typeof stats?.companies === "number" ? stats.companies : "—"),
+      label: "Recruiters",
+      suffix: "",
+    },
+    {
+      value: loading ? "…" : (typeof stats?.platforms === "number" ? stats.platforms : "—"),
+      label: "Platforms",
+      suffix: "",
+    },
   ]
 
   return (

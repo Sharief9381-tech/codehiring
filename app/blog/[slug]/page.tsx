@@ -69,24 +69,35 @@ function renderContent(content: string) {
     } else if (trimmed.startsWith("- ")) {
       elements.push(
         <li key={key++} className="text-sm text-muted-foreground leading-relaxed ml-4 list-disc">
-          <span dangerouslySetInnerHTML={{ __html: trimmed.slice(2).replace(/\*\*(.*?)\*\*/g, '<strong class="text-foreground">$1</strong>') }} />
+          {renderBoldText(trimmed.slice(2))}
         </li>
       )
     } else if (/^\d+\.\s/.test(trimmed)) {
       elements.push(
         <li key={key++} className="text-sm text-muted-foreground leading-relaxed ml-4 list-decimal">
-          <span dangerouslySetInnerHTML={{ __html: trimmed.replace(/^\d+\.\s/, "").replace(/\*\*(.*?)\*\*/g, '<strong class="text-foreground">$1</strong>') }} />
+          {renderBoldText(trimmed.replace(/^\d+\.\s/, ""))}
         </li>
       )
     } else {
       elements.push(
         <p key={key++} className="text-sm text-muted-foreground leading-relaxed">
-          <span dangerouslySetInnerHTML={{ __html: trimmed.replace(/\*\*(.*?)\*\*/g, '<strong class="text-foreground">$1</strong>') }} />
+          {renderBoldText(trimmed)}
         </p>
       )
     }
   }
   return elements
+}
+
+function renderBoldText(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*.*?\*\*)/g)
+  return parts.map((part, idx) =>
+    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
+      <strong key={idx} className="text-foreground">{part.slice(2, -2)}</strong>
+    ) : (
+      <span key={idx}>{part}</span>
+    )
+  )
 }
 
 export default async function BlogPostPage(

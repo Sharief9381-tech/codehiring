@@ -262,27 +262,27 @@ export function AdminBlog() {
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   {/* Toggle publish */}
-                  <button onClick={() => togglePublish(post)} title={post.published ? "Unpublish" : "Publish"}
+                  <button type="button" onClick={() => togglePublish(post)} title={post.published ? "Unpublish" : "Publish"} aria-label={post.published ? `Unpublish ${post.title}` : `Publish ${post.title}`}
                     className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-all">
-                    {post.published ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                    {post.published ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
                   </button>
                   {/* Preview */}
-                  <Link href={`/blog/${post.slug}`} target="_blank"
+                  <Link href={`/blog/${post.slug}`} target="_blank" rel="noopener noreferrer" aria-label={`Preview ${post.title} in new tab`}
                     className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-all">
-                    <ExternalLink className="h-4 w-4" />
+                    <ExternalLink className="h-4 w-4" aria-hidden="true" />
                   </Link>
                   {/* Edit */}
-                  <button onClick={() => openEdit(post)}
+                  <button type="button" onClick={() => openEdit(post)} aria-label={`Edit ${post.title}`}
                     className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-all">
-                    <Pencil className="h-4 w-4" />
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
                   </button>
                   {/* Delete */}
                   {post._id && (
-                    <button onClick={() => handleDelete(post._id!)} disabled={deleting === post._id}
+                    <button type="button" onClick={() => handleDelete(post._id!)} disabled={deleting === post._id} aria-label={`Delete ${post.title}`}
                       className="p-2 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-all disabled:opacity-40">
                       {deleting === post._id
-                        ? <Loader2 className="h-4 w-4 animate-spin" />
-                        : <Trash2 className="h-4 w-4" />}
+                        ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        : <Trash2 className="h-4 w-4" aria-hidden="true" />}
                     </button>
                   )}
                 </div>

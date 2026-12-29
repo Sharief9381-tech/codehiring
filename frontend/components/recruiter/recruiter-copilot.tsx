@@ -198,7 +198,7 @@ export function RecruiterCopilot() {
                           ))}
                         </div>
                       )}
-                      <Link href={`/u/${c.profileSlug}`} target="_blank">
+                      <Link href={`/u/${c.profileSlug}`} target="_blank" rel="noopener noreferrer">
                         <Button size="sm" variant="outline" className="gap-2 bg-transparent mt-1">
                           <ExternalLink className="h-3.5 w-3.5" />View Public Profile
                         </Button>

@@ -604,8 +604,17 @@ export default function ProblemEditor({ problemId }: Props) {
                   <>
                     <div>
                       <h1 className="text-base font-black mb-2" style={{ color: T.text }}>{title}</h1>
-                      <p className="text-sm leading-relaxed" style={{ color: T.text, lineHeight: "1.7" }}
-                        dangerouslySetInnerHTML={{ __html: desc.replace(/`([^`]+)`/g, `<code style="background:${T.panel};color:${T.keyword};padding:1px 5px;border-radius:4px;font-family:monospace">$1</code>`) }} />
+                      <p className="text-sm leading-relaxed" style={{ color: T.text, lineHeight: "1.7" }}>
+                        {String(desc).split(/(`[^`]+`)/g).map((part: string, idx: number) =>
+                          part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
+                            <code key={idx} style={{ background: T.panel, color: T.keyword, padding: "1px 5px", borderRadius: "4px", fontFamily: "monospace" }}>
+                              {part.slice(1, -1)}
+                            </code>
+                          ) : (
+                            <span key={idx}>{part}</span>
+                          )
+                        )}
+                      </p>
                     </div>
 
                     {/* Input Format — always show, fallback to generic if missing */}
@@ -678,8 +687,11 @@ export default function ProblemEditor({ problemId }: Props) {
                           {constraints.map((c: string, i: number) => (
                             <li key={i} className="flex items-start gap-2 text-xs">
                               <span className="mt-0.5 shrink-0" style={{ color: T.keyword }}>•</span>
-                              <code style={{ color: T.text, fontFamily: "monospace" }}
-                                dangerouslySetInnerHTML={{ __html: c.replace(/\^(\d+)/g, "<sup>$1</sup>") }} />
+                              <code style={{ color: T.text, fontFamily: "monospace" }}>
+                                {c.split(/(\^\d+)/g).map((part, idx) =>
+                                  /^\^\d+$/.test(part) ? <sup key={idx}>{part.slice(1)}</sup> : <span key={idx}>{part}</span>
+                                )}
+                              </code>
                             </li>
                           ))}
                         </ul>

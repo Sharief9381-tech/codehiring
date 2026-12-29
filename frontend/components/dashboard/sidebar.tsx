@@ -4,7 +4,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { usePathname, useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useSyncExternalStore } from "react"
 import { cn } from "@/shared/utils"
 import {
   LayoutDashboard,
@@ -23,7 +23,6 @@ import {
   Moon,
   Menu,
   X,
-  Sparkles,
   MessageSquarePlus,
   Megaphone,
   Handshake,
@@ -138,6 +137,7 @@ const ROLE_BADGE: Record<string, string> = {
 }
 
 const STORAGE_KEY = "codehiring-sidebar-collapsed"
+const emptySubscribe = () => () => {}
 
 function getNavGroups(role: DashboardUser["role"]): NavGroup[] {
   if (role === "college") return COLLEGE_GROUPS
@@ -154,18 +154,22 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
   const pathname = usePathname()
   const router = useRouter()
   const { theme, setTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
 
   useEffect(() => {
-    setMounted(true)
     try {
-      setCollapsed(window.localStorage.getItem(STORAGE_KEY) === "1")
+      const saved = window.localStorage.getItem(STORAGE_KEY) === "1"
+      if (saved) {
+        const id = requestAnimationFrame(() => setCollapsed(true))
+        return () => cancelAnimationFrame(id)
+      }
     } catch {
       // Ignore storage errors
     }
+    return undefined
   }, [])
 
   useEffect(() => {
@@ -203,7 +207,8 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
     } catch {
       // Redirect anyway
     }
-    window.location.assign("/login")
+    router.push("/login")
+    router.refresh()
   }
 
   const isRouteActive = (href: string) => {

@@ -5,8 +5,40 @@
  * PATCH /api/recruiter/offers — withdraw an issued offer (with audit log)
  */
 import crypto from "crypto"
+import type { UpdateFilter } from "mongodb"
 import { NextResponse } from "next/server"
 import { z } from "zod"
+
+interface OfferHistoryEntry {
+  status: string
+  at: Date
+  actorId: string
+  note: string
+}
+
+interface OfferDoc {
+  offerId: string
+  companyId: string
+  companyName: string
+  recruiterId: string
+  studentId: string
+  jobId: string | null
+  driveId: string | null
+  roleTitle: string
+  packageLpa: number | null
+  compensationNote: string | null
+  joiningDate: string | null
+  expiresAt: Date | null
+  status: string
+  history: OfferHistoryEntry[]
+  createdAt: Date
+  updatedAt: Date
+}
+
+function getUserCompanyField(user: Record<string, unknown>, field: "companyId" | "companyName"): string {
+  const val = user[field]
+  return typeof val === "string" ? val : ""
+}
 import { requireRole, requireVerifiedOrganization } from "@/backend/lib/auth-guards"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 import { PRIVATE_NO_STORE_HEADERS, assertNoMongoOperators, UnsafeQueryError } from "@/backend/lib/db-security"
@@ -41,7 +73,7 @@ export async function GET() {
   }
   try {
     const db = await getDatabase()
-    const companyId = String((user as any).companyId ?? "")
+    const companyId = getUserCompanyField(user as unknown as Record<string, unknown>, "companyId")
     const query = companyId ? { companyId } : { recruiterId: userId }
     const offers = await db
       .collection("job_offers")
@@ -87,16 +119,17 @@ export async function POST(request: Request) {
     const db = await getDatabase()
     const now = new Date()
     const offerId = `OFR-${now.toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`
-    const companyId = String((user as any).companyId ?? "")
+    const userRecord = user as unknown as Record<string, unknown>
+    const companyId = getUserCompanyField(userRecord, "companyId")
     const expiresDate = parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null
     if (expiresDate && !Number.isFinite(expiresDate.getTime())) {
       return NextResponse.json({ error: "Invalid offer expiration date." }, { status: 400 })
     }
 
-    const doc = {
+    const doc: OfferDoc = {
       offerId,
       companyId,
-      companyName: String((user as any).companyName ?? ""),
+      companyName: getUserCompanyField(userRecord, "companyName"),
       recruiterId: userId,
       studentId: parsed.data.studentId,
       jobId: parsed.data.jobId ?? null,
@@ -152,14 +185,15 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Database temporarily unavailable." }, { status: 503 })
     }
     const db = await getDatabase()
-    const companyId = String((user as any).companyId ?? "")
+    const companyId = getUserCompanyField(user as unknown as Record<string, unknown>, "companyId")
     const now = new Date()
-    const res = await db.collection("job_offers").updateOne(
+    const update: UpdateFilter<OfferDoc> = {
+      $set: { status: "withdrawn", updatedAt: now },
+      $push: { history: { status: "withdrawn", at: now, actorId: userId, note: parsed.data.reason } },
+    }
+    const res = await db.collection<OfferDoc>("job_offers").updateOne(
       { offerId: parsed.data.offerId, ...(companyId ? { companyId } : { recruiterId: userId }), status: "issued" },
-      {
-        $set: { status: "withdrawn", updatedAt: now },
-        $push: { history: { status: "withdrawn", at: now, actorId: userId, note: parsed.data.reason } } as any,
-      },
+      update,
     )
     if (res.matchedCount === 0) {
       return NextResponse.json({ error: "Actionable offer not found for your company." }, { status: 404 })

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { ShieldCheck, KeyRound, Laptop, LogOut, ArrowLeft, AlertTriangle, CheckCircle2, Fingerprint, Trash2 } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
@@ -67,7 +67,20 @@ export default function AccountSecurityPage() {
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(true)
 
-  const load = async () => {
+  const applySecurityPayload = (d: Record<string, unknown>, pk?: Record<string, unknown>) => {
+    setMfaEnabled(Boolean(d.mfaEnabled))
+    setMfaRequired(Boolean(d.mfaRequired))
+    setRecoveryRemaining(Number(d.recoveryCodesRemaining ?? 0))
+    setSessions(Array.isArray(d.sessions) ? (d.sessions as SessionItem[]) : [])
+    setEvents(Array.isArray(d.recentEvents) ? (d.recentEvents as SecurityEventItem[]) : [])
+    setLastPasswordChange(typeof d.lastPasswordChange === "string" ? d.lastPasswordChange : null)
+    if (pk) {
+      setPasskeys(Array.isArray(pk.passkeys) ? (pk.passkeys as PasskeyItem[]) : [])
+      setPasskeyRpId(typeof pk.rpID === "string" ? pk.rpID : "")
+    }
+  }
+
+  const load = useCallback(async () => {
     setLoading(true)
     try {
       const [res, pkRes] = await Promise.all([
@@ -76,25 +89,32 @@ export default function AccountSecurityPage() {
       ])
       if (res.ok) {
         const d = await res.json()
-        setMfaEnabled(Boolean(d.mfaEnabled))
-        setMfaRequired(Boolean(d.mfaRequired))
-        setRecoveryRemaining(Number(d.recoveryCodesRemaining ?? 0))
-        setSessions(Array.isArray(d.sessions) ? d.sessions : [])
-        setEvents(Array.isArray(d.recentEvents) ? d.recentEvents : [])
-        setLastPasswordChange(d.lastPasswordChange ?? null)
-      }
-      if (pkRes.ok) {
-        const pk = await pkRes.json()
-        setPasskeys(Array.isArray(pk.passkeys) ? pk.passkeys : [])
-        setPasskeyRpId(typeof pk.rpID === "string" ? pk.rpID : "")
+        const pk = pkRes.ok ? await pkRes.json() : undefined
+        applySecurityPayload(d, pk)
       }
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
-    void load()
+    let active = true
+    Promise.all([fetch("/api/auth/mfa"), fetch("/api/auth/passkeys")])
+      .then(async ([res, pkRes]) => {
+        if (!active || !res.ok) return
+        const d = await res.json()
+        const pk = pkRes.ok ? await pkRes.json() : undefined
+        if (active) applySecurityPayload(d, pk)
+      })
+      .catch(() => {
+        if (active) setError("Could not load security settings. Please try again.")
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
   }, [])
 
   const postAction = async (payload: Record<string, unknown>) => {
@@ -271,7 +291,7 @@ export default function AccountSecurityPage() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-5xl px-6 py-10 space-y-8">
+      <main className="mx-auto max-w-5xl px-6 py-10 space-y-8">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-primary mb-1">Settings</p>
           <h1 className="text-3xl font-bold text-foreground">Account Security</h1>
@@ -287,12 +307,12 @@ export default function AccountSecurityPage() {
           </div>
         )}
         {message && (
-          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4" /> {message}
+          <div role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /> {message}
           </div>
         )}
         {error && (
-          <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-700 dark:text-rose-300">
+          <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-700 dark:text-rose-300">
             {error}
           </div>
         )}
@@ -487,7 +507,7 @@ export default function AccountSecurityPage() {
             </ul>
           )}
         </section>
-      </div>
+      </main>
     </div>
   )
 }

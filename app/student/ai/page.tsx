@@ -75,7 +75,7 @@ function renderMarkdown(text: string) {
       elements.push(
         <div key={i} className="flex items-start gap-2 text-sm">
           <span className="text-primary mt-1 shrink-0">•</span>
-          <span dangerouslySetInnerHTML={{ __html: inlineFormat(line.slice(2)) }} />
+          <span>{renderInlineFormat(line.slice(2))}</span>
         </div>
       )
       i++; continue
@@ -86,7 +86,7 @@ function renderMarkdown(text: string) {
       elements.push(
         <div key={i} className="flex items-start gap-2 text-sm">
           <span className="text-primary font-bold shrink-0 min-w-[1.2rem]">{num}.</span>
-          <span dangerouslySetInnerHTML={{ __html: inlineFormat(line.replace(/^\d+\.\s/, "")) }} />
+          <span>{renderInlineFormat(line.replace(/^\d+\.\s/, ""))}</span>
         </div>
       )
       i++; continue
@@ -106,7 +106,7 @@ function renderMarkdown(text: string) {
             return (
               <div key={ri} className={`flex gap-2 ${ri === 0 ? "font-semibold border-b border-border/30 pb-1" : ""}`}>
                 {cells.map((c, ci) => (
-                  <span key={ci} className="flex-1 min-w-0" dangerouslySetInnerHTML={{ __html: inlineFormat(c.trim()) }} />
+                  <span key={ci} className="flex-1 min-w-0">{renderInlineFormat(c.trim())}</span>
                 ))}
               </div>
             )
@@ -117,18 +117,27 @@ function renderMarkdown(text: string) {
     }
     // Regular paragraph
     elements.push(
-      <p key={i} className="text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: inlineFormat(line) }} />
+      <p key={i} className="text-sm leading-relaxed">{renderInlineFormat(line)}</p>
     )
     i++
   }
   return elements
 }
 
-function inlineFormat(text: string): string {
-  return text
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*(.+?)\*/g, "<em>$1</em>")
-    .replace(/`(.+?)`/g, '<code class="bg-muted px-1 rounded text-xs font-mono">$1</code>')
+function renderInlineFormat(text: string): React.ReactNode[] {
+  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g)
+  return tokens.map((tok, idx) => {
+    if (tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) {
+      return <strong key={idx}>{tok.slice(2, -2)}</strong>
+    }
+    if (tok.startsWith("*") && tok.endsWith("*") && tok.length > 2) {
+      return <em key={idx}>{tok.slice(1, -1)}</em>
+    }
+    if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
+      return <code key={idx} className="bg-muted px-1 rounded text-xs font-mono">{tok.slice(1, -1)}</code>
+    }
+    return <span key={idx}>{tok}</span>
+  })
 }
 
 function MessageBubble({ msg }: { msg: Message }) {

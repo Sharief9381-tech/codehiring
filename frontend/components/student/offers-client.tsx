@@ -1,9 +1,17 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { BadgeCheck, Calendar, CheckCircle2, XCircle, AlertTriangle } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
 import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/frontend/components/ui/dialog"
 
 interface StudentOffer {
   offerId: string
@@ -19,46 +27,75 @@ interface StudentOffer {
 
 export function StudentOffersClient() {
   const [offers, setOffers] = useState<StudentOffer[]>([])
+  const [loadedAtMs, setLoadedAtMs] = useState<number>(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
+  const [pendingDecision, setPendingDecision] = useState<{ offerId: string; roleTitle: string; decision: "accept" | "decline" } | null>(null)
+  const [responding, setResponding] = useState(false)
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true)
     try {
       const res = await fetch("/api/student/offers")
       if (res.ok) {
         const data = await res.json()
         setOffers(Array.isArray(data.offers) ? data.offers : [])
+        setLoadedAtMs(Date.now())
       } else {
-        setError("Unable to load offers.")
+        setError("We couldn't load your offers. Please try again.")
       }
     } finally {
       setLoading(false)
     }
-  }
-
-  useEffect(() => {
-    void load()
   }, [])
 
-  const respond = async (offerId: string, decision: "accept" | "decline") => {
-    const label = decision === "accept" ? "Accept" : "Decline"
-    if (!window.confirm(`${label} offer ${offerId}? This action updates your placement status.`)) return
+  useEffect(() => {
+    let active = true
+    fetch("/api/student/offers")
+      .then(async (res) => {
+        if (!active) return
+        if (res.ok) {
+          const data = await res.json()
+          setOffers(Array.isArray(data.offers) ? data.offers : [])
+          setLoadedAtMs(Date.now())
+        } else {
+          setError("We couldn't load your offers. Please try again.")
+        }
+      })
+      .catch(() => {
+        if (active) setError("We couldn't load your offers. Please try again.")
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const confirmDecision = async () => {
+    if (!pendingDecision) return
+    setResponding(true)
     setError("")
     setMessage("")
-    const res = await fetch("/api/student/offers", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ offerId, decision }),
-    })
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      setError(data.error || "Unable to update offer.")
-      return
+    try {
+      const res = await fetch("/api/student/offers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ offerId: pendingDecision.offerId, decision: pendingDecision.decision }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(data.error || "Unable to update offer.")
+        return
+      }
+      setPendingDecision(null)
+      setMessage(`Offer ${data.status}.`)
+      void load()
+    } finally {
+      setResponding(false)
     }
-    setMessage(`Offer ${data.status}.`)
-    void load()
   }
 
   return (
@@ -90,7 +127,7 @@ export function StudentOffersClient() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {offers.map((o) => {
-              const expired = Boolean(o.expiresAt && new Date(o.expiresAt).getTime() <= Date.now())
+              const expired = Boolean(o.expiresAt && loadedAtMs > 0 && new Date(o.expiresAt).getTime() <= loadedAtMs)
               const actionable = o.status === "issued" && !expired
               return (
                 <div key={o.offerId} className="rounded-xl border border-border bg-card p-5 space-y-4">
@@ -124,11 +161,11 @@ export function StudentOffersClient() {
                   )}
 
                   {actionable && (
-                    <div className="flex gap-2">
-                      <Button size="sm" onClick={() => void respond(o.offerId, "accept")} className="gap-1.5">
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" onClick={() => setPendingDecision({ offerId: o.offerId, roleTitle: o.roleTitle, decision: "accept" })} className="gap-1.5">
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Accept Offer
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => void respond(o.offerId, "decline")} className="gap-1.5 text-rose-600 dark:text-rose-400">
+                      <Button size="sm" variant="outline" onClick={() => setPendingDecision({ offerId: o.offerId, roleTitle: o.roleTitle, decision: "decline" })} className="gap-1.5 text-rose-600 dark:text-rose-400">
                         <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> Decline
                       </Button>
                     </div>
@@ -139,6 +176,32 @@ export function StudentOffersClient() {
           </div>
         )}
       </div>
+
+      <Dialog open={pendingDecision !== null} onOpenChange={(open) => { if (!open) setPendingDecision(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {pendingDecision?.decision === "accept" ? "Accept Job Offer" : "Decline Job Offer"}
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to {pendingDecision?.decision} the offer for <strong>{pendingDecision?.roleTitle}</strong> (<span className="font-mono">{pendingDecision?.offerId}</span>)? This updates your official placement status.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" disabled={responding} onClick={() => setPendingDecision(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant={pendingDecision?.decision === "decline" ? "destructive" : "default"}
+              disabled={responding}
+              onClick={() => void confirmDecision()}
+            >
+              {responding ? "Updating..." : pendingDecision?.decision === "accept" ? "Confirm Accept" : "Confirm Decline"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

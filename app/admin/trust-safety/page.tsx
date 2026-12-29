@@ -1,9 +1,17 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { ShieldAlert, ArrowLeft, CheckCircle2, AlertTriangle } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/frontend/components/ui/dialog"
 
 const TABS = [
   "Overview",
@@ -20,15 +28,51 @@ const TABS = [
 
 type Tab = (typeof TABS)[number]
 
+interface PendingModerationAction {
+  actionType: string
+  reportRef?: string
+  targetUserId?: string
+  appealId?: string
+}
+
+interface TrustSafetyRecord {
+  reportRef?: string
+  category?: string
+  targetLabel?: string
+  targetEntityId?: string
+  priority?: string
+  status?: string
+  alertId?: string
+  summary?: string
+  severity?: string
+  eventType?: string
+  createdAt?: string
+  companyId?: string
+  legalName?: string
+  corporateEmailDomain?: string
+  verificationStatus?: string
+  collegeId?: string
+  officialName?: string
+  emailDomain?: string
+  userId?: string
+  name?: string
+  role?: string
+  reason?: string
+  appealId?: string
+  action?: string
+  entityType?: string
+  entityId?: string
+}
+
 interface TrustSafetyPayload {
   metrics: Record<string, number>
-  reports: Array<any>
-  alerts: Array<any>
-  appeals: Array<any>
-  suspendedAccounts: Array<any>
-  auditLogs: Array<any>
-  colleges: Array<any>
-  companies: Array<any>
+  reports: TrustSafetyRecord[]
+  alerts: TrustSafetyRecord[]
+  appeals: TrustSafetyRecord[]
+  suspendedAccounts: TrustSafetyRecord[]
+  auditLogs: TrustSafetyRecord[]
+  colleges: TrustSafetyRecord[]
+  companies: TrustSafetyRecord[]
 }
 
 export default function AdminTrustSafetyPage() {
@@ -39,8 +83,10 @@ export default function AdminTrustSafetyPage() {
   const [search, setSearch] = useState("")
   const [actionMsg, setActionMsg] = useState("")
   const [reasonDraft, setReasonDraft] = useState("")
+  const [pendingAction, setPendingAction] = useState<PendingModerationAction | null>(null)
+  const [actionBusy, setActionBusy] = useState(false)
 
-  const load = async (q = "") => {
+  const load = useCallback(async (q = "") => {
     setLoading(true)
     setError("")
     try {
@@ -58,34 +104,69 @@ export default function AdminTrustSafetyPage() {
     } finally {
       setLoading(false)
     }
-  }
-
-  useEffect(() => {
-    void load()
   }, [])
 
-  const runModerationAction = async (payload: { actionType: string; reportRef?: string; targetUserId?: string; appealId?: string }) => {
-    const reason = reasonDraft.trim() || window.prompt("Enter documented moderation reason (min 5 characters):")?.trim() || ""
+  useEffect(() => {
+    let active = true
+    fetch("/api/admin/trust-safety")
+      .then(async (res) => {
+        if (!active) return
+        if (res.status === 401 || res.status === 403) {
+          setError("Administrator access required.")
+          return
+        }
+        if (!res.ok) {
+          setError("Failed to load Trust & Safety data.")
+          return
+        }
+        setData(await res.json())
+      })
+      .catch(() => {
+        if (active) setError("Failed to load Trust & Safety data.")
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const runModerationAction = (payload: PendingModerationAction) => {
+    setError("")
+    setActionMsg("")
+    setPendingAction(payload)
+  }
+
+  const confirmModerationAction = async () => {
+    if (!pendingAction) return
+    const reason = reasonDraft.trim()
     if (reason.length < 5) {
       setError("A documented reason of at least 5 characters is required.")
       return
     }
-    if (!window.confirm(`Confirm moderation action "${payload.actionType}"? This will be audit logged.`)) return
+    setActionBusy(true)
     setError("")
     setActionMsg("")
-    const res = await fetch("/api/admin/trust-safety", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, reason, confirmed: true }),
-    })
-    const body = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      setError(body.error || "Moderation action failed.")
-      return
+    try {
+      const res = await fetch("/api/admin/trust-safety", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...pendingAction, reason, confirmed: true }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(body.error || "Moderation action failed.")
+        return
+      }
+      const type = pendingAction.actionType
+      setPendingAction(null)
+      setReasonDraft("")
+      setActionMsg(`Action "${type}" recorded.`)
+      void load(search)
+    } finally {
+      setActionBusy(false)
     }
-    setReasonDraft("")
-    setActionMsg(`Action "${payload.actionType}" recorded.`)
-    void load(search)
   }
 
   const m = data?.metrics ?? {}
@@ -113,7 +194,7 @@ export default function AdminTrustSafetyPage() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-7xl px-6 py-8 space-y-6">
+      <main className="mx-auto max-w-7xl px-6 py-8 space-y-6">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
             <ShieldAlert className="h-4 w-4" /> Admin
@@ -140,13 +221,13 @@ export default function AdminTrustSafetyPage() {
         </div>
 
         {error && (
-          <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300 flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0" /> {error}
+          <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300 flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" /> {error}
           </div>
         )}
         {actionMsg && (
-          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0" /> {actionMsg}
+          <div role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /> {actionMsg}
           </div>
         )}
 
@@ -208,9 +289,9 @@ export default function AdminTrustSafetyPage() {
                               <td className="py-2.5 pr-4 capitalize">{r.priority}</td>
                               <td className="py-2.5 pr-4 capitalize">{String(r.status).replace(/_/g, " ")}</td>
                               <td className="py-2.5 flex flex-wrap gap-1.5">
-                                <Button size="sm" variant="outline" onClick={() => void runModerationAction({ actionType: "resolve_report", reportRef: r.reportRef })}>Resolve</Button>
-                                <Button size="sm" variant="outline" onClick={() => void runModerationAction({ actionType: "reject_report", reportRef: r.reportRef })}>Dismiss</Button>
-                                <Button size="sm" variant="outline" onClick={() => void runModerationAction({ actionType: "request_clarification", reportRef: r.reportRef })}>Clarify</Button>
+                                <Button size="sm" variant="outline" onClick={() => runModerationAction({ actionType: "resolve_report", reportRef: r.reportRef })}>Resolve</Button>
+                                <Button size="sm" variant="outline" onClick={() => runModerationAction({ actionType: "reject_report", reportRef: r.reportRef })}>Dismiss</Button>
+                                <Button size="sm" variant="outline" onClick={() => runModerationAction({ actionType: "request_clarification", reportRef: r.reportRef })}>Clarify</Button>
                               </td>
                             </tr>
                           ))}
@@ -232,7 +313,7 @@ export default function AdminTrustSafetyPage() {
                         <p className="font-semibold text-foreground">{a.summary}</p>
                         <p className="text-muted-foreground capitalize">{a.alertId} · {a.severity} · {a.eventType}</p>
                       </div>
-                      <span className="text-muted-foreground">{new Date(a.createdAt).toLocaleString()}</span>
+                      <span className="text-muted-foreground">{a.createdAt ? new Date(a.createdAt).toLocaleString() : "—"}</span>
                     </div>
                   ))
                 )}
@@ -286,7 +367,7 @@ export default function AdminTrustSafetyPage() {
                         <p className="font-semibold text-foreground">{u.name} ({u.role})</p>
                         <p className="text-muted-foreground">Reason: {u.reason || "Not recorded"}</p>
                       </div>
-                      <Button size="sm" variant="outline" onClick={() => void runModerationAction({ actionType: "restore_account", targetUserId: u.userId })}>
+                      <Button size="sm" variant="outline" onClick={() => runModerationAction({ actionType: "restore_account", targetUserId: u.userId })}>
                         Restore Account
                       </Button>
                     </div>
@@ -306,7 +387,7 @@ export default function AdminTrustSafetyPage() {
                         <p className="font-semibold text-foreground">{ap.appealId} (Report {ap.reportRef})</p>
                         <p className="text-muted-foreground">{ap.reason}</p>
                       </div>
-                      <Button size="sm" variant="outline" onClick={() => void runModerationAction({ actionType: "review_appeal", appealId: ap.appealId, reportRef: ap.reportRef })}>
+                      <Button size="sm" variant="outline" onClick={() => runModerationAction({ actionType: "review_appeal", appealId: ap.appealId, reportRef: ap.reportRef })}>
                         Record Review
                       </Button>
                     </div>
@@ -323,7 +404,7 @@ export default function AdminTrustSafetyPage() {
                   data.auditLogs.map((l, i) => (
                     <div key={`${l.createdAt}-${i}`} className="border-b border-border/60 pb-2 text-xs flex flex-wrap justify-between gap-2">
                       <span><strong>{l.action}</strong> · {l.entityType} ({l.entityId})</span>
-                      <span className="text-muted-foreground">{new Date(l.createdAt).toLocaleString()}</span>
+                      <span className="text-muted-foreground">{l.createdAt ? new Date(l.createdAt).toLocaleString() : "—"}</span>
                     </div>
                   ))
                 )}
@@ -331,7 +412,40 @@ export default function AdminTrustSafetyPage() {
             )}
           </>
         )}
-      </div>
+      </main>
+
+      <Dialog open={pendingAction !== null} onOpenChange={(open) => { if (!open) setPendingAction(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Confirm Moderation Action</DialogTitle>
+            <DialogDescription>
+              Document the reason for <span className="font-mono font-semibold">{pendingAction?.actionType}</span>. Every moderation decision is permanently audit logged.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <label htmlFor="moderation-reason" className="text-xs font-medium text-foreground">
+              Moderation reason (minimum 5 characters)
+            </label>
+            <textarea
+              id="moderation-reason"
+              rows={3}
+              maxLength={500}
+              value={reasonDraft}
+              onChange={(e) => setReasonDraft(e.target.value)}
+              placeholder="Document the evidence or review outcome..."
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" disabled={actionBusy} onClick={() => setPendingAction(null)}>
+              Cancel
+            </Button>
+            <Button type="button" disabled={actionBusy || reasonDraft.trim().length < 5} onClick={() => void confirmModerationAction()}>
+              {actionBusy ? "Recording..." : "Confirm & Audit Log"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

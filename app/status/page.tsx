@@ -144,7 +144,7 @@ export default async function StatusPage() {
         {/* Actions */}
         <div className="flex flex-wrap gap-3">
           <Button asChild><a href="/admin">Admin Dashboard</a></Button>
-          <Button variant="outline" asChild><a href="/api/debug/test-system" target="_blank">Raw Status</a></Button>
+          <Button variant="outline" asChild><a href="/api/debug/test-system" target="_blank" rel="noopener noreferrer">Raw Status</a></Button>
         </div>
       </div>
     </div>

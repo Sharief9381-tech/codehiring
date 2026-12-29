@@ -1,9 +1,17 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { BadgeCheck, Plus, AlertTriangle, CheckCircle2, XCircle } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
 import { DashboardHeader } from "@/frontend/components/dashboard/header"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/frontend/components/ui/dialog"
 
 interface OfferItem {
   offerId: string
@@ -31,8 +39,11 @@ export function RecruiterOffersClient() {
   const [joiningDate, setJoiningDate] = useState("")
   const [expiresAt, setExpiresAt] = useState("")
   const [compensationNote, setCompensationNote] = useState("")
+  const [withdrawTargetId, setWithdrawTargetId] = useState<string | null>(null)
+  const [withdrawReason, setWithdrawReason] = useState("")
+  const [withdrawBusy, setWithdrawBusy] = useState(false)
 
-  const loadOffers = async () => {
+  const loadOffers = useCallback(async () => {
     setLoading(true)
     try {
       const res = await fetch("/api/recruiter/offers")
@@ -46,10 +57,30 @@ export function RecruiterOffersClient() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
-    void loadOffers()
+    let active = true
+    fetch("/api/recruiter/offers")
+      .then(async (res) => {
+        if (!active) return
+        if (res.ok) {
+          const data = await res.json()
+          setOffers(Array.isArray(data.offers) ? data.offers : [])
+        } else {
+          const err = await res.json().catch(() => ({}))
+          setError(err.error || "Unable to load offers.")
+        }
+      })
+      .catch(() => {
+        if (active) setError("Unable to load offers. Please try again.")
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
   }, [])
 
   const issueOffer = async (e: React.FormEvent) => {
@@ -89,24 +120,42 @@ export function RecruiterOffersClient() {
     }
   }
 
-  const withdrawOffer = async (offerId: string) => {
-    const reason = window.prompt("Enter reason for withdrawing this offer (min 5 characters):")?.trim() || ""
-    if (reason.length < 5) return
-    if (!window.confirm(`Withdraw offer ${offerId}?`)) return
+  const openWithdrawDialog = (offerId: string) => {
+    setWithdrawTargetId(offerId)
+    setWithdrawReason("")
     setError("")
     setMessage("")
-    const res = await fetch("/api/recruiter/offers", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ offerId, reason }),
-    })
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      setError(data.error || "Could not withdraw offer.")
+  }
+
+  const confirmWithdrawOffer = async () => {
+    if (!withdrawTargetId) return
+    const reason = withdrawReason.trim()
+    if (reason.length < 5) {
+      setError("Please enter a withdrawal reason of at least 5 characters.")
       return
     }
-    setMessage(`Offer ${offerId} withdrawn.`)
-    void loadOffers()
+    setWithdrawBusy(true)
+    setError("")
+    setMessage("")
+    try {
+      const res = await fetch("/api/recruiter/offers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ offerId: withdrawTargetId, reason }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(data.error || "Could not withdraw offer.")
+        return
+      }
+      const id = withdrawTargetId
+      setWithdrawTargetId(null)
+      setWithdrawReason("")
+      setMessage(`Offer ${id} withdrawn.`)
+      void loadOffers()
+    } finally {
+      setWithdrawBusy(false)
+    }
   }
 
   return (
@@ -207,7 +256,7 @@ export function RecruiterOffersClient() {
                       <td className="p-3 capitalize font-medium">{o.status}</td>
                       <td className="p-3">
                         {o.status === "issued" && (
-                          <Button size="sm" variant="outline" onClick={() => void withdrawOffer(o.offerId)} className="gap-1 text-rose-600 dark:text-rose-400">
+                          <Button size="sm" variant="outline" onClick={() => openWithdrawDialog(o.offerId)} className="gap-1 text-rose-600 dark:text-rose-400">
                             <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> Withdraw
                           </Button>
                         )}
@@ -220,6 +269,39 @@ export function RecruiterOffersClient() {
           )}
         </div>
       </div>
+
+      <Dialog open={withdrawTargetId !== null} onOpenChange={(open) => { if (!open) setWithdrawTargetId(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Withdraw Offer</DialogTitle>
+            <DialogDescription>
+              Provide a documented reason to withdraw offer <span className="font-mono font-medium">{withdrawTargetId}</span>. This action is audit logged.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <label htmlFor="withdraw-reason" className="text-xs font-medium text-foreground">
+              Withdrawal reason (minimum 5 characters)
+            </label>
+            <textarea
+              id="withdraw-reason"
+              rows={3}
+              maxLength={500}
+              value={withdrawReason}
+              onChange={(e) => setWithdrawReason(e.target.value)}
+              placeholder="Explain why this offer is being withdrawn..."
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" disabled={withdrawBusy} onClick={() => setWithdrawTargetId(null)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" disabled={withdrawBusy || withdrawReason.trim().length < 5} onClick={() => void confirmWithdrawOffer()}>
+              {withdrawBusy ? "Withdrawing..." : "Confirm Withdraw"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

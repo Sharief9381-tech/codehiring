@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { Lock, ArrowLeft, ShieldCheck, AlertTriangle, EyeOff, Ban, Bell, Flag } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
@@ -85,7 +85,7 @@ export default function StudentPrivacyCommunicationPage() {
   const [statusMsg, setStatusMsg] = useState("")
   const [error, setError] = useState("")
 
-  const loadAll = async () => {
+  const loadAll = useCallback(async () => {
     setLoading(true)
     try {
       const [pRes, permRes, bRes, nRes, rRes, aRes] = await Promise.all([
@@ -124,10 +124,57 @@ export default function StudentPrivacyCommunicationPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
-    void loadAll()
+    let active = true
+    Promise.all([
+      fetch("/api/student/privacy"),
+      fetch("/api/safety/contact-permissions"),
+      fetch("/api/safety/blocks"),
+      fetch("/api/safety/notification-preferences"),
+      fetch("/api/safety/reports"),
+      fetch("/api/safety/appeals"),
+    ])
+      .then(async ([pRes, permRes, bRes, nRes, rRes, aRes]) => {
+        if (!active) return
+        if (pRes.ok) {
+          const pd = await pRes.json()
+          if (active) setPrefs(pd.privacySettings ?? {})
+        }
+        if (permRes.ok) {
+          const cd = await permRes.json()
+          if (active) {
+            setPermissions(Array.isArray(cd.permissions) ? cd.permissions : [])
+            setHistory(Array.isArray(cd.history) ? cd.history : [])
+          }
+        }
+        if (bRes.ok) {
+          const bd = await bRes.json()
+          if (active) setBlocks(Array.isArray(bd.blocks) ? bd.blocks : [])
+        }
+        if (nRes.ok) {
+          const nd = await nRes.json()
+          if (active && nd.preferences) setNotifPrefs(nd.preferences)
+        }
+        if (rRes.ok) {
+          const rd = await rRes.json()
+          if (active) setReports(Array.isArray(rd.reports) ? rd.reports : [])
+        }
+        if (aRes.ok) {
+          const ad = await aRes.json()
+          if (active) setAppeals(Array.isArray(ad.appeals) ? ad.appeals : [])
+        }
+      })
+      .catch(() => {
+        if (active) setError("Could not load privacy settings. Please try again.")
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
   }, [])
 
   const togglePref = async (key: string) => {
@@ -278,7 +325,7 @@ export default function StudentPrivacyCommunicationPage() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-5xl px-6 py-10 space-y-8">
+      <main className="mx-auto max-w-5xl px-6 py-10 space-y-8">
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
             <Lock className="h-4 w-4" aria-hidden="true" /> Student Settings
@@ -297,12 +344,12 @@ export default function StudentPrivacyCommunicationPage() {
         </div>
 
         {statusMsg && (
-          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4" /> {statusMsg}
+          <div role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" /> {statusMsg}
           </div>
         )}
         {error && (
-          <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-700 dark:text-rose-300">
+          <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-700 dark:text-rose-300">
             {error}
           </div>
         )}
@@ -550,7 +597,7 @@ export default function StudentPrivacyCommunicationPage() {
             )}
           </section>
         </div>
-      </div>
+      </main>
     </div>
   )
 }

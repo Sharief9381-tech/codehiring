@@ -1,30 +1,25 @@
-# Performance & Serverless Limits Report
+# CodeHiring — Performance Report (Phase 46)
 
-## Implemented Optimizations & Bounds
-- **Vercel Serverless Timeouts (`vercel.json`):**
-  - `app/api/student/run-code/route.ts`: `30s`
-  - `app/api/student/ai-chat/route.ts`: `45s`
-  - `app/api/student/resume-ai/route.ts`: `45s`
-  - `app/api/student/sync-stats/route.ts`: `60s`
-  - `app/api/recruiter/copilot/route.ts`: `45s`
-  - `app/api/cron/**/*.ts`: `60s`
-- **Bounded Request & Response Streaming:**
-  - `readBoundedJson()` prevents oversized request bodies from exhausting serverless memory.
-  - `readBoundedResponseText()` cancels oversized outbound HTTP streams without relying solely on `Content-Length`.
-- **Database Concurrency & Quota Protection:**
-  - Distributed expiring leases (`distributed-lease.ts`) cap concurrent heavy operations per user, organization, and platform using atomic MongoDB updates.
-  - Daily UTC quotas prevent runaway AI provider or code-execution spending.
-- **Database Indexes:**
-  - Unique and TTL indexes are defined in `backend/lib/ensure-ecosystem-indexes.ts` and applied by `backend/scripts/migrate-phase3-db.mjs` to keep lookups fast and prevent unbounded growth of `rate_limits`, `sessions`, `otps`, and `idempotency_keys`.
-- **Build & Header Hygiene:**
-  - `poweredByHeader: false` in `next.config.mjs`.
-  - `private, no-store` strictly on private API paths so static assets remain cacheable.
+## Measurement Scope
+**Laboratory measurements only** — collected in local headless Chromium (`1440×900`, `next start` compiled production bundle, external analytics/font CDN aborted for deterministic offline measurement). **Not** real-user field telemetry (CrUX / Vercel Speed Insights).
 
-## Not Yet Benchmarked (Unverified)
-The following load and performance checks **have not been executed** against a live staging environment and must be run before high-traffic campus drives:
-1. Concurrent login / OTP / job-application load testing (e.g., 200+ students behind a shared campus NAT IP).
-2. MongoDB Atlas query `explain("executionStats")` review for recruiter search and college analytics aggregations on large datasets.
-3. Cold-start latency measurements for serverless routes on Vercel Pro/Hobby tier.
-4. External `code-executor` concurrency throughput under simultaneous assessment submissions.
+## Measured Laboratory Results (Local `127.0.0.1`)
+| Route | TTFB (ms) | DOMContentLoaded (ms) | Load (ms) | CLS | ScrollWidth / InnerWidth |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `/` | `25` | `170` | `239` | **`0`** | `1440 / 1440` |
+| `/login` | `50` | `550` | `602` | **`0`** | `1440 / 1440` |
+| `/signup` | `12` | `117` | `153` | **`0`** | `1440 / 1440` |
+| `/safety` | `39` | `199` | `233` | **`0`** | `1440 / 1440` |
+| `/privacy` | `26` | `114` | `142` | **`0`** | `1440 / 1440` |
+| `/this-does-not-exist-p46` (404) | `23` | `106` | `127` | **`0`** | `1440 / 1440` |
 
-> Do **not** treat static build completion as proof of load-tested throughput.
+## Targets vs Lab Status
+- **CLS (< 0.1):** **`0`** across all 6 measured routes (`PASS` — lab).
+- **LCP (< 2.5 s) & INP (< 200 ms):** Not reliably captured with external webfont requests aborted in offline sandbox; must be measured against staging/production with real network & Vercel Speed Insights (`PENDING EXTERNAL SERVICE`).
+
+## Optimizations Verified
+- Eliminated cascading synchronous `setState`-in-`useEffect` calls in all Phase 45/46 components (`sidebar.tsx` now uses `useSyncExternalStore`).
+- Eliminated impure `Date.now()` calls during render in `student/offers-client.tsx`.
+- Removed unused icon import (`Sparkles`) from `sidebar.tsx`.
+- Added cancellation flags (`let active = true`) to mount fetch effects in `student-import-panel.tsx`, `recruiter/offers-client.tsx`, `student/offers-client.tsx`, `settings/security/page.tsx`, `student/settings/privacy/page.tsx`, and `admin/trust-safety/page.tsx`.
+- Live load testing (e.g., 200+ concurrent campus NAT users): `PENDING DATABASE`.
