@@ -71,6 +71,7 @@ const STUDENT_GROUPS: NavGroup[] = [
       { href: "/student/prep", label: "Company Track", icon: Flag },
       { href: "/student/resume", label: "Resume", icon: FileText },
       { href: "/student/jobs", label: "Jobs & Applications", icon: Briefcase },
+      { href: "/student/offers", label: "My Offers", icon: Trophy },
     ],
   },
 ]
@@ -110,6 +111,7 @@ const RECRUITER_GROUPS: NavGroup[] = [
       { href: "/recruiter/jobs", label: "Job Postings", icon: FileText },
       { href: "/recruiter/pipeline", label: "Applicant Pipeline", icon: Target },
       { href: "/recruiter/interviews", label: "Interviews", icon: BookOpen },
+      { href: "/recruiter/offers", label: "Offers", icon: Trophy },
       { href: "/recruiter/drives", label: "Hiring Drives", icon: Briefcase },
     ],
   },

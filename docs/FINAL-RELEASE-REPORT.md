@@ -1,15 +1,15 @@
-# CodeHiring — Final Production Readiness Report (Phases 1–44)
+# CodeHiring — Final Production Readiness Report (Phases 1–45)
 
 **Release Recommendation:** **`READY FOR DATABASE INTEGRATION`** *(for isolated staging database integration & migration dry-runs; NOT yet ready for public production until external infrastructure, legal review, and Phase 43 E2E validation complete.)*
 
-## Measured Evidence Summary
-- **API Route Files / Exported Methods:** `161` route files / `256` registered HTTP methods (`0` missing, `0` stale, `237` runtime auth-enforced, `51` org/membership-checked, `87` rate-limited, `17` resource-budgeted, `42` audit-logged, `22` kill-switch-guarded)
-- **Unit & Security Tests:** `156/156` passed (`19` files, `45` suites, `0` failed, `0` skipped)
+## Measured Evidence Summary (Post-Phase 45)
+- **UI Pages / API Route Files / Exported Methods:** `82` pages / `161` route files (`127` UI-linked, `34` unlinked internal/secondary) / `256` registered HTTP methods (`0` missing, `0` stale, `237` runtime auth-enforced, `51` org/membership-checked, `87` rate-limited, `17` resource-budgeted, `12` idempotency-protected, `42` audit-logged, `22` feature-flag-guarded)
+- **Unit & Security Tests:** `163/163` passed (`20` files, `45` suites, `0` failed, `0` skipped)
 - **Integration Tests:** `9/9` passed (`3` suites)
-- **Real-Data Audit:** `EXIT 0` (`0` violations across `447` files; owner-approved landing page showcase preserved as-is)
-- **ESLint (15 new/modified files):** `EXIT 0` (`0` errors)
+- **Real-Data Audit:** `EXIT 0` (`0` violations across `452` files; owner-approved landing page showcase preserved as-is)
+- **ESLint (10 Phase 45 files):** `EXIT 0` (`0` errors, `10` warnings)
 - **TypeScript (`tsc --noEmit`):** `EXIT 0`
-- **Production Build (`next build`):** `EXIT 0` (`163/163` static pages generated)
+- **Production Build (`next build`):** `EXIT 0` (`163/163` static pages + dynamic `ƒ /recruiter/offers` and `ƒ /student/offers`)
 
 ## Key Additions in Phases 27–44
 - **College Bulk Onboarding & Eligibility:** [`shared/placement-eligibility.ts`](../shared/placement-eligibility.ts), [`backend/lib/csv-import.ts`](../backend/lib/csv-import.ts), `/api/college/students/import` (blank template, dry-run preview, passwordless `pending_claim` invitations).

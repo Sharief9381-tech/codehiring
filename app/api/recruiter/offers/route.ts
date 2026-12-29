@@ -118,7 +118,7 @@ export async function POST(request: Request) {
       type: "application",
       title: `Offer received: ${parsed.data.roleTitle}`,
       message: `${doc.companyName || "A verified recruiter"} issued an offer for ${parsed.data.roleTitle}.`,
-      href: "/student/applications",
+      href: "/student/offers",
     }).catch(() => {})
 
     await writeAuditLog({

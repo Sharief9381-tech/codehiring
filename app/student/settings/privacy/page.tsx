@@ -2,8 +2,16 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Lock, ArrowLeft, ShieldCheck, AlertTriangle, EyeOff, Ban } from "lucide-react"
+import { Lock, ArrowLeft, ShieldCheck, AlertTriangle, EyeOff, Ban, Bell, Flag } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
+
+const NOTIFICATION_TOGGLES: Array<{ key: string; label: string; desc: string }> = [
+  { key: "messages", label: "Direct messages", desc: "Receive notifications for new in-platform messages." },
+  { key: "connectionRequests", label: "Connection requests", desc: "Notify when verified recruiters send connection or hiring requests." },
+  { key: "interviewInvitations", label: "Interview invitations", desc: "Notify when interviews are scheduled, updated, or cancelled." },
+  { key: "securityAlerts", label: "Security alerts", desc: "Notify on new sign-ins, MFA changes, and account security events." },
+  { key: "marketingCommunications", label: "Marketing updates", desc: "Optional product announcements and tips. Disabled by default." },
+]
 
 const TOGGLES: Array<{ key: string; label: string; desc: string }> = [
   { key: "allowPublicProfile", label: "Public profile visibility", desc: "Allow your coding summary (no contact details) to appear at your public profile URL." },
@@ -35,11 +43,42 @@ interface ConsentLog {
   createdAt: string
 }
 
+interface ReportItem {
+  reportRef: string
+  category: string
+  targetEntityType: string
+  targetLabel?: string | null
+  status: string
+  priority?: string
+  resolutionSummary?: string | null
+  createdAt: string
+}
+
+interface AppealItem {
+  appealId: string
+  reportRef: string
+  status: string
+  decisionNote?: string | null
+  createdAt: string
+}
+
 export default function StudentPrivacyCommunicationPage() {
   const [prefs, setPrefs] = useState<Record<string, boolean>>({})
+  const [notifPrefs, setNotifPrefs] = useState<Record<string, boolean>>({
+    messages: true,
+    connectionRequests: true,
+    interviewInvitations: true,
+    securityAlerts: true,
+    marketingCommunications: false,
+  })
   const [permissions, setPermissions] = useState<PermissionItem[]>([])
   const [history, setHistory] = useState<ConsentLog[]>([])
   const [blocks, setBlocks] = useState<Array<{ blockedId: string; createdAt: string }>>([])
+  const [reports, setReports] = useState<ReportItem[]>([])
+  const [appeals, setAppeals] = useState<AppealItem[]>([])
+  const [appealReportRef, setAppealReportRef] = useState("")
+  const [appealReason, setAppealReason] = useState("")
+  const [appealBusy, setAppealBusy] = useState(false)
   const [previewSample, setPreviewSample] = useState("")
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -49,10 +88,13 @@ export default function StudentPrivacyCommunicationPage() {
   const loadAll = async () => {
     setLoading(true)
     try {
-      const [pRes, permRes, bRes] = await Promise.all([
+      const [pRes, permRes, bRes, nRes, rRes, aRes] = await Promise.all([
         fetch("/api/student/privacy"),
         fetch("/api/safety/contact-permissions"),
         fetch("/api/safety/blocks"),
+        fetch("/api/safety/notification-preferences"),
+        fetch("/api/safety/reports"),
+        fetch("/api/safety/appeals"),
       ])
       if (pRes.ok) {
         const pd = await pRes.json()
@@ -66,6 +108,18 @@ export default function StudentPrivacyCommunicationPage() {
       if (bRes.ok) {
         const bd = await bRes.json()
         setBlocks(Array.isArray(bd.blocks) ? bd.blocks : [])
+      }
+      if (nRes.ok) {
+        const nd = await nRes.json()
+        if (nd.preferences) setNotifPrefs(nd.preferences)
+      }
+      if (rRes.ok) {
+        const rd = await rRes.json()
+        setReports(Array.isArray(rd.reports) ? rd.reports : [])
+      }
+      if (aRes.ok) {
+        const ad = await aRes.json()
+        setAppeals(Array.isArray(ad.appeals) ? ad.appeals : [])
       }
     } finally {
       setLoading(false)
@@ -96,6 +150,61 @@ export default function StudentPrivacyCommunicationPage() {
       }
     } finally {
       setSaving(false)
+    }
+  }
+
+  const toggleNotifPref = async (key: string) => {
+    const next = !notifPrefs[key]
+    setNotifPrefs((prev) => ({ ...prev, [key]: next }))
+    setSaving(true)
+    setError("")
+    setStatusMsg("")
+    try {
+      const res = await fetch("/api/safety/notification-preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [key]: next }),
+      })
+      if (!res.ok) {
+        setNotifPrefs((prev) => ({ ...prev, [key]: !next }))
+        setError("Could not save notification preference.")
+      } else {
+        setStatusMsg("Notification preference updated.")
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const submitAppeal = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError("")
+    setStatusMsg("")
+    if (appealReportRef.trim().length < 4 || appealReason.trim().length < 15) {
+      setError("Enter a valid report reference (e.g., RPT-...) and explain your appeal (minimum 15 characters).")
+      return
+    }
+    setAppealBusy(true)
+    try {
+      const res = await fetch("/api/safety/appeals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reportRef: appealReportRef.trim(),
+          reason: appealReason.trim(),
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(data.error || "Could not submit appeal.")
+        return
+      }
+      setAppealReportRef("")
+      setAppealReason("")
+      setStatusMsg(`Appeal ${data.appealId ?? ""} submitted for moderator review.`)
+      void loadAll()
+    } finally {
+      setAppealBusy(false)
     }
   }
 
@@ -270,6 +379,118 @@ export default function StudentPrivacyCommunicationPage() {
               ))}
             </div>
           )}
+        </section>
+
+        <section className="rounded-xl border border-border bg-card p-6 space-y-4">
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-primary" aria-hidden="true" />
+            <h2 className="text-lg font-semibold text-foreground">Notification Preferences</h2>
+          </div>
+          {loading ? (
+            <p className="text-sm text-muted-foreground">Loading notification preferences...</p>
+          ) : (
+            <div className="divide-y divide-border">
+              {NOTIFICATION_TOGGLES.map((t) => (
+                <div key={t.key} className="flex items-start justify-between gap-4 py-3.5">
+                  <div>
+                    <p className="text-sm font-medium text-foreground">{t.label}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{t.desc}</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(notifPrefs[t.key])}
+                    disabled={saving}
+                    onClick={() => void toggleNotifPref(t.key)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                      notifPrefs[t.key] ? "bg-violet-600" : "bg-muted"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                        notifPrefs[t.key] ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-border bg-card p-6 space-y-5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Flag className="h-4 w-4 text-primary" aria-hidden="true" />
+              <h2 className="text-lg font-semibold text-foreground">My Safety Reports &amp; Appeals</h2>
+            </div>
+            <Link href="/safety" className="text-xs font-medium text-primary hover:underline">
+              Submit a new safety report
+            </Link>
+          </div>
+
+          <div className="grid gap-6 md:grid-cols-2">
+            <div className="space-y-2.5">
+              <h3 className="text-sm font-semibold text-foreground">Submitted Reports</h3>
+              {reports.length === 0 ? (
+                <p className="text-xs text-muted-foreground">You have not submitted any safety reports.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {reports.map((r) => (
+                    <li key={r.reportRef} className="rounded-lg border border-border p-3 text-xs space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-foreground">{r.reportRef}</span>
+                        <span className="capitalize rounded bg-secondary px-2 py-0.5 text-muted-foreground">{r.status.replace(/_/g, " ")}</span>
+                      </div>
+                      <p className="text-muted-foreground capitalize">{r.category.replace(/_/g, " ")} · {r.targetEntityType}</p>
+                      {r.resolutionSummary && <p className="text-foreground">{r.resolutionSummary}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="space-y-2.5">
+              <h3 className="text-sm font-semibold text-foreground">Appeals</h3>
+              {appeals.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No moderation appeals submitted.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {appeals.map((a) => (
+                    <li key={a.appealId} className="rounded-lg border border-border p-3 text-xs space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-foreground">{a.appealId}</span>
+                        <span className="capitalize rounded bg-secondary px-2 py-0.5 text-muted-foreground">{a.status.replace(/_/g, " ")}</span>
+                      </div>
+                      <p className="text-muted-foreground">Report: <span className="font-mono">{a.reportRef}</span></p>
+                      {a.decisionNote && <p className="text-foreground">{a.decisionNote}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          <form onSubmit={(e) => void submitAppeal(e)} className="border-t border-border pt-4 space-y-3">
+            <h3 className="text-sm font-semibold text-foreground">Submit an Appeal</h3>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <input
+                value={appealReportRef}
+                onChange={(e) => setAppealReportRef(e.target.value.toUpperCase().slice(0, 40))}
+                placeholder="Report ref (e.g., RPT-XXXX)"
+                className="rounded-lg border border-border bg-background px-3 py-2 text-sm font-mono text-foreground"
+              />
+              <input
+                value={appealReason}
+                onChange={(e) => setAppealReason(e.target.value.slice(0, 2000))}
+                placeholder="Reason for appeal (min 15 characters)"
+                className="sm:col-span-2 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+              />
+            </div>
+            <Button type="submit" size="sm" disabled={appealBusy}>
+              {appealBusy ? "Submitting..." : "Submit Appeal"}
+            </Button>
+          </form>
         </section>
 
         <section className="rounded-xl border border-border bg-card p-6 space-y-3">
