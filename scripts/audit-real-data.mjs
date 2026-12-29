@@ -13,6 +13,13 @@ import path from "node:path"
 
 const ROOT = process.cwd()
 const SCAN_DIRS = ["app", "frontend"]
+// Owner-approved explicit UI showcase exception: the platform owner explicitly
+// requested keeping the previous (881a50f) marketing landing page as-is.
+// All authenticated portals, APIs, and other pages remain strictly enforced.
+const OWNER_APPROVED_LANDING_EXCEPTIONS = new Set([
+  "frontend/components/landing/landing-page.tsx",
+  "frontend/components/landing/product-showcase.tsx",
+])
 
 const FORBIDDEN_PATTERNS = [
   { id: "sample_data_label", re: />\s*Sample\s+data\s*</i, desc: "Visible 'Sample data' badge/label in UI" },
@@ -43,8 +50,9 @@ let filesScanned = 0
 
 for (const dir of SCAN_DIRS) {
   for (const file of walk(path.join(ROOT, dir))) {
-    filesScanned++
     const rel = path.relative(ROOT, file).replace(/\\/g, "/")
+    if (OWNER_APPROVED_LANDING_EXCEPTIONS.has(rel)) continue
+    filesScanned++
     const content = fs.readFileSync(file, "utf8")
     for (const rule of FORBIDDEN_PATTERNS) {
       if (rule.re.test(content)) {

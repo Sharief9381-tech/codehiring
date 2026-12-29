@@ -69,7 +69,9 @@ function useCountUp(target: number, duration = 1400) {
 }
 
 function formatNum(n: number) {
-  return Math.trunc(n).toLocaleString("en-IN")
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M+`
+  if (n >= 1_000)     return `${(n / 1_000).toFixed(1)}K+`
+  return n > 0 ? `${n}+` : "0"
 }
 
 // --- top-colleges hook -------------------------------------------
@@ -107,13 +109,12 @@ const PLATFORMS = [
 ]
 
 const STAT_META = [
-  { key: "students",            label: "Registered Students", icon: GraduationCap, color: "text-violet-400"  },
-  { key: "colleges",            label: "Verified Colleges",   icon: Building2,     color: "text-emerald-400" },
-  { key: "recruiters",          label: "Verified Companies",  icon: Briefcase,     color: "text-amber-400"   },
-  { key: "drives",              label: "Published Drives",    icon: Users,         color: "text-cyan-400"    },
-  { key: "problemsSolved",      label: "Problems Solved",     icon: Code2,         color: "text-rose-400"    },
-  { key: "applications",        label: "Applications",        icon: FileText,      color: "text-purple-400"  },
-  { key: "confirmedPlacements", label: "Confirmed Placements",icon: Trophy,        color: "text-emerald-400" },
+  { key: "students",       label: "Students",        icon: GraduationCap, color: "text-violet-400"  },
+  { key: "colleges",       label: "Colleges",        icon: Building2,     color: "text-emerald-400" },
+  { key: "recruiters",     label: "Companies",       icon: Briefcase,     color: "text-amber-400"   },
+  { key: "drives",         label: "Hiring Drives",   icon: Users,         color: "text-cyan-400"    },
+  { key: "problemsSolved", label: "Problems Solved", icon: Code2,         color: "text-rose-400"    },
+  { key: "applications",   label: "Applications",    icon: Trophy,        color: "text-purple-400"  },
 ]
 
 const FEATURES = [
@@ -156,25 +157,31 @@ const FEATURES = [
 ]
 
 // --- per-stat component (hook at top level) -----------------------
-function StatItem({ s, stats }: { s: typeof STAT_META[number]; stats: Record<string, number | null> }) {
-  const rawVal = stats[s.key]
-  const hasVal = typeof rawVal === "number" && Number.isFinite(rawVal)
-  const count = useCountUp(hasVal ? rawVal : 0)
-  const Icon = s.icon
+function StatItem({ s, loaded, stats, fetchFailed }: { s: typeof STAT_META[number]; loaded: boolean; stats: Record<string, number>; fetchFailed: boolean }) {
+  const val   = stats[s.key] ?? 0
+  const count = useCountUp(loaded ? val : 0)
+  const Icon  = s.icon
 
-  if (!hasVal) return null
+  // Hide the stat entirely if fetch failed and value is 0
+  if (fetchFailed && val === 0) return null
 
   return (
     <motion.div variants={fadeUp}
-      whileHover={{ y: -4, transition: { type: "spring", stiffness: 400 } }}
+      whileHover={{ y: -6, scale: 1.05, transition: { type: "spring", stiffness: 400 } }}
+      whileTap={{ scale: 0.97 }}
       className="flex-1 flex flex-col items-center justify-center gap-2 py-6 px-3 rounded-none border-r border-border/40 last:border-r-0 bg-transparent hover:bg-[rgb(var(--sci))]/3 transition-colors cursor-default group">
       <div className="w-9 h-9 rounded-lg bg-[rgb(var(--sci))]/5 border border-[rgb(var(--sci))]/10 flex items-center justify-center group-hover:border-[rgb(var(--sci))]/30 transition-colors">
         <Icon className={`h-4 w-4 ${s.color}`} style={{ width: 16, height: 16 }} />
       </div>
-      <span className={`text-2xl font-black tabular-nums leading-none ${s.color}`}>
-        {formatNum(count)}
-      </span>
-      <span className="text-xs text-[var(--sci-fg)]/60 font-semibold text-center">{s.label}</span>
+      {/* Shimmer placeholder until loaded */}
+      {!loaded ? (
+        <div className="h-7 w-14 rounded bg-white/8 animate-pulse" />
+      ) : (
+        <span className={`text-2xl font-black tabular-nums leading-none ${s.color}`}>
+          {val > 0 ? formatNum(count) : "—"}
+        </span>
+      )}
+      <span className="text-xs text-[var(--sci-fg)]/40 font-semibold">{s.label}</span>
     </motion.div>
   )
 }
@@ -268,12 +275,8 @@ export function LandingPage() {
   const testimonials = data?.siteConfig?.testimonials ?? []
   const openCareers  = data?.openCareers ?? 0
 
-  const statsAvailable = Boolean(data?.statsAvailable) && !fetchFailed
-  const stats: Record<string, number | null> = statsAvailable ? { ...rawStats } : {}
-  const hasMeaningfulStats =
-    loaded &&
-    statsAvailable &&
-    STAT_META.some((m) => typeof stats[m.key] === "number" && (stats[m.key] as number) > 0)
+  // Never let top-colleges override the authoritative stats from /api/landing
+  const stats: Record<string, number> = { ...rawStats }
 
   return (
     <div className="bg-background">
@@ -327,7 +330,7 @@ export function LandingPage() {
 
             </div>
 
-            {/* RIGHT - exact original terminal frame showing real platform workflow (ZERO sample metrics) */}
+            {/* RIGHT - terminal mockup */}
             <motion.div
               initial={{ opacity: 0, y: 32 }} animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.9, delay: 0.4, ease: "easeOut" }}
@@ -336,42 +339,56 @@ export function LandingPage() {
               <div className="relative">
                 <div className="absolute inset-0 bg-[rgb(var(--sci))]/8 blur-3xl rounded-3xl" />
                 <div className="relative border border-[rgb(var(--sci))]/20 bg-[--sci-bg-page]/90 backdrop-blur-sm rounded-sm overflow-hidden shadow-[0_0_60px_rgba(var(--sci),0.08)]">
-                  {/* original titlebar */}
+                  {/* titlebar */}
                   <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-[rgb(var(--sci))]/10 bg-[rgb(var(--sci))]/3">
                     <div className="h-2.5 w-2.5 rounded-full bg-red-500/60" />
                     <div className="h-2.5 w-2.5 rounded-full bg-amber-500/60" />
                     <div className="h-2.5 w-2.5 rounded-full bg-emerald-500/60" />
-                    <span className="ml-3 text-[10px] font-medium text-muted-foreground/50">codehiring.io - verified-workflow</span>
+                    <span className="ml-3 text-[10px] font-medium text-muted-foreground/50">codehiring.io - student@dashboard</span>
+                    <span className="ml-auto text-[10px] font-semibold text-muted-foreground/40 bg-white/5 border border-white/8 rounded-full px-2 py-0.5">Sample data</span>
                   </div>
-                  <div className="p-5 space-y-3 text-xs">
-                    <div className="flex items-center justify-between pb-1">
+                  <div className="p-5 space-y-4 text-xs">
+                    {/* score */}
+                    <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-[var(--sci-fg)]/40 text-[9px] uppercase tracking-widest mb-0.5">{"// VERIFIED WORKFLOW"}</p>
-                        <p className="text-lg font-black text-white">Real Data Only</p>
+                        <p className="text-[var(--sci-fg)]/40 text-[9px] uppercase tracking-widest mb-0.5">{"// CODEHIRING SCORE"}</p>
+                        <p className="text-3xl font-black text-white tabular-nums">742
+                          <span className="text-sm text-muted-foreground/70">/1000</span>
+                        </p>
                       </div>
                       <motion.div animate={{ rotate: [0, 8, -8, 0] }} transition={{ duration: 4, repeat: Infinity }}
-                        className="w-10 h-10 border border-[rgb(var(--sci))]/20 bg-[rgb(var(--sci))]/5 rounded-sm flex items-center justify-center">
-                        <Sparkles className="h-5 w-5 text-[var(--sci-fg)]" />
+                        className="w-12 h-12 border border-[rgb(var(--sci))]/20 bg-[rgb(var(--sci))]/5 rounded-sm flex items-center justify-center">
+                        <Sparkles className="h-6 w-6 text-[var(--sci-fg)]" />
                       </motion.div>
                     </div>
-                    {[
-                      { icon: Code2, label: "Coding Platform Integration", sub: "LeetCode, GitHub, Codeforces & more", color: "text-amber-400" },
-                      { icon: ShieldCheck, label: "Verified Student Profiles", sub: "Synced stats & privacy-by-default controls", color: "text-violet-400" },
-                      { icon: Building2, label: "College Placement Management", sub: "Cohort tracking & campus drives", color: "text-emerald-400" },
-                      { icon: Users, label: "Recruiter Discovery", sub: "Authorized, consent-based talent search", color: "text-cyan-400" },
-                    ].map(({ icon: Icon, label, sub, color }) => (
-                      <div key={label} className="flex items-center gap-3 border border-[rgb(var(--sci))]/10 bg-[rgb(var(--sci))]/3 px-3 py-2">
-                        <Icon className={`h-4 w-4 shrink-0 ${color}`} aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-bold text-white leading-tight">{label}</p>
-                          <p className="text-[10px] text-zinc-400 truncate">{sub}</p>
+                    {/* platforms */}
+                    <div className="flex gap-2">
+                      {[["⚡","442","solved","text-amber-400"],["🔵","1654","CF rating","text-cyan-400"],["🐙","89","repos","text-slate-300"]].map(([e,v,s,c]) => (
+                        <div key={String(s)} className="flex-1 border border-[rgb(var(--sci))]/8 bg-[rgb(var(--sci))]/3 p-2 text-center">
+                          <p className="text-base">{e}</p>
+                          <p className={`text-sm font-black ${c} tabular-nums`}>{v}</p>
+                          <p className="text-[9px] text-muted-foreground/70">{s}</p>
+                        </div>
+                      ))}
+                    </div>
+                    {/* bars */}
+                    {[["PLACEMENT READY", 78, "bg-[var(--sci-fg)]"], ["PROFILE COMPLETE", 92, "bg-violet-500"]].map(([l, v, c]) => (
+                      <div key={String(l)}>
+                        <div className="flex justify-between text-[9px] mb-1 text-muted-foreground/70">
+                          <span>{l}</span><span className="text-muted-foreground">{v}%</span>
+                        </div>
+                        <div className="h-1 bg-muted/30">
+                          <motion.div initial={{ width: 0 }} animate={{ width: `${v}%` }}
+                            transition={{ duration: 1.2, delay: 0.8 }}
+                            className={`h-full ${c}`} />
                         </div>
                       </div>
                     ))}
-                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.0 }}
-                      className="border border-[rgb(var(--sci))]/15 bg-[rgb(var(--sci))]/5 p-2.5">
-                      <p className="text-[var(--sci-fg)] text-[11px] font-bold">▶ HIRING OPPORTUNITIES</p>
-                      <p className="text-zinc-400 text-[10px] mt-0.5">APPLICATIONS · INTERVIEWS · OFFERS</p>
+                    {/* match */}
+                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.5 }}
+                      className="border border-[rgb(var(--sci))]/15 bg-[rgb(var(--sci))]/5 p-3">
+                      <p className="text-[var(--sci-fg)] text-xs font-bold">▶ 3 NEW JOB MATCHES DETECTED</p>
+                      <p className="text-zinc-400 text-[11px] mt-0.5">BASED ON VERIFIED CODING PROFILE</p>
                     </motion.div>
                   </div>
                 </div>
@@ -420,29 +437,41 @@ export function LandingPage() {
         </Section>
       )}
 
-      {/* ══ PRODUCT SHOWCASE (Connected Workflow — Zero Sample Data) ══ */}
-      <ProductShowcase />
-
-      {/* ══ LIVE STATS (Hidden until verified DB records exist) ════ */}
-      {hasMeaningfulStats && (
-        <Section id="stats">
-          <div className="mx-auto max-w-6xl px-6">
-            <FadeUp>
-              <div className="flex items-center gap-3 mb-6">
-                <div className="h-px flex-1 bg-[rgb(var(--sci))]/10" />
-                <span className="text-xs font-semibold tracking-wide text-[var(--sci-fg)]/70">Live Platform Stats</span>
-                <div className="h-px flex-1 bg-[rgb(var(--sci))]/10" />
-              </div>
-              <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={stagger}
-                className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 border border-[rgb(var(--sci))]/10 bg-[rgb(var(--sci))]/2">
-                {STAT_META.map((s) => (
-                  <StatItem key={s.key} s={s} stats={stats} />
-                ))}
-              </motion.div>
-            </FadeUp>
+      {/* Shimmer while loading (only if not yet loaded) */}
+      {!topCollegesResult.loaded && (
+        <Section>
+          <div className="mx-auto max-w-5xl px-6">
+            <p className="text-center text-xs font-bold uppercase tracking-widest text-muted-foreground/60 mb-5">Trusted by Students from</p>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {[80, 96, 72, 110, 88, 76, 100, 84].map((w, i) => (
+                <div key={i} className="h-8 rounded-full bg-white/6 animate-pulse" style={{ width: w }} />
+              ))}
+            </div>
           </div>
         </Section>
       )}
+
+      {/* ══ PRODUCT SHOWCASE ════════════════════════════════════════ */}
+      <ProductShowcase />
+
+      {/* ══ LIVE STATS ══════════════════════════════════════════════ */}
+      <Section id="stats">
+        <div className="mx-auto max-w-5xl px-6">
+          <FadeUp>
+            <div className="flex items-center gap-3 mb-6">
+              <div className="h-px flex-1 bg-[rgb(var(--sci))]/10" />
+              <span className="text-xs font-semibold tracking-wide text-[var(--sci-fg)]/60">Live Platform Stats</span>
+              <motion.span animate={{ opacity: [1, 0.2, 1] }} transition={{ duration: 1.2, repeat: Infinity }}
+                className="h-1.5 w-1.5 bg-[var(--sci-fg)]" />
+              <div className="h-px flex-1 bg-[rgb(var(--sci))]/10" />
+            </div>
+            <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={stagger}
+              className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 border border-[rgb(var(--sci))]/10 bg-[rgb(var(--sci))]/2">
+              {STAT_META.map(s => <StatItem key={s.key} s={s} loaded={loaded && topCollegesResult.loaded} stats={stats} fetchFailed={fetchFailed} />)}
+            </motion.div>
+          </FadeUp>
+        </div>
+      </Section>
 
       {/* ══ AI FEATURES ═════════════════════════════════════════════ */}
       <Section>
