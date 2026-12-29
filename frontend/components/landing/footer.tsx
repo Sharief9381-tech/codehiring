@@ -16,6 +16,7 @@ const links = {
     { label: "Blog", href: "/blog" },
     { label: "Feedback", href: "/feedback" },
     { label: "Contact", href: "/contact" },
+    { label: "Help & Support", href: "/support" },
   ],
   For: [
     { label: "Students", href: "/student/dashboard" },
@@ -27,6 +28,7 @@ const links = {
     { label: "Privacy Policy", href: "/privacy" },
     { label: "Terms of Service", href: "/terms" },
     { label: "Security", href: "/security" },
+    { label: "Safety Resources", href: "/safety" },
   ],
 }
 
@@ -64,10 +66,10 @@ export function Footer() {
                   <Linkedin className="h-4 w-4" />
                 </a>
               )}
-              <a href="mailto:support@codehiring.io"
+              <Link href="/support" aria-label="Help and Support"
                 className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-foreground hover:border-primary/50 transition-colors">
                 <Mail className="h-4 w-4" />
-              </a>
+              </Link>
             </div>
           </div>
 

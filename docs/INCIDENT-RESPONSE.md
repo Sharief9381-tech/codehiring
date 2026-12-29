@@ -1,41 +1,37 @@
-# Incident Response Playbook
+# Incident Response & Monitoring Playbook (Phases 16 & 26)
 
 ## Severity Classification
 | Severity | Definition | Initial Response Target |
 | --- | --- | --- |
-| **SEV-1 (Critical)** | Suspected data breach, auth/RBAC bypass, leaked credentials, total production outage | Immediate (≤ 15 min) |
-| **SEV-2 (High)** | Elevated 5xx errors, code-executor compromise/outage, payment/email outage, abuse spike | ≤ 1 hour |
-| **SEV-3 (Medium)** | Single subsystem degraded (AI provider timeout, platform sync failures) | ≤ 4 hours |
-| **SEV-4 (Low)** | Minor UI defect, non-security logging issue | Next business day |
+| **SEV-1 (Critical)** | Suspected data breach, auth/RBAC bypass, leaked credentials, total outage | Immediate (≤ 15 min) |
+| **SEV-2 (High)** | Elevated 5xx errors, recruitment scam ring, code-executor outage, abuse spike | ≤ 1 hour |
+| **SEV-3 (Medium)** | Single subsystem degraded, repeated authorization denials, spam burst | ≤ 4 hours |
+| **SEV-4 (Low)** | Minor UI defect, informational anomaly | Next business day |
 
-## Immediate Containment Controls (Built into Code)
-Operators can isolate failing or abused subsystems via Vercel environment variables (see `backend/lib/feature-flags.ts`):
-- `DISABLE_AI_FEATURES=true`
-- `DISABLE_CODE_EXECUTION=true`
-- `DISABLE_FILE_UPLOADS=true`
-- `DISABLE_BULK_EXPORTS=true`
-- `DISABLE_EXTERNAL_SYNC=true`
-- `DISABLE_OUTBOUND_EMAIL=true`
-- `DISABLE_NEW_REGISTRATIONS=true`
-- `DISABLE_JOB_PUBLISHING=true`
+## Phase 26 Privacy-Safe Monitoring (`security_events` & `safety_alerts`)
+Tracked event categories (severity: `informational` | `low` | `medium` | `high` | `critical`):
+- Excessive registrations, OTP requests, or contact-info requests
+- Flagged scam/fee/credential job listings or messages
+- Abuse reports (`payment_demand`, `impersonation`, `fake_job`, `spam_message`)
+- MFA disablement, recovery code regeneration, session revocations
+- Consequential moderator actions (`suspend_account`, `revoke_verification`)
 
-All flags return HTTP `503` with `code: "FEATURE_TEMPORARILY_DISABLED"` without deleting user data.
+> Raw passwords, OTPs, session tokens, resume contents, and unnecessary personal data are **never** logged. `security_events` automatically expire after **180 days** via TTL index.
+
+## Immediate Containment Controls (Built-In Kill Switches)
+Set any flag to `"true"` in Vercel Environment Variables and redeploy (`backend/lib/feature-flags.ts`, HTTP `503` without data loss):
+- `DISABLE_AI_FEATURES`
+- `DISABLE_CODE_EXECUTION`
+- `DISABLE_FILE_UPLOADS`
+- `DISABLE_RESUME_PROCESSING`
+- `DISABLE_BULK_EXPORTS`
+- `DISABLE_EXTERNAL_SYNC`
+- `DISABLE_OUTBOUND_EMAIL`
+- `DISABLE_NEW_REGISTRATIONS`
+- `DISABLE_JOB_PUBLISHING`
 
 ## Incident Steps
-### 1. Suspected Secret or Credential Leak
-1. Rotate the exposed secret immediately (`NEXTAUTH_SECRET`, `CRON_SECRET`, `EXECUTOR_SECRET`, `MONGODB_URI`, AI API keys, or `DATA_ENCRYPTION_KEYS` via versioned key rotation — never delete the old key ID until records are re-encrypted).
-2. Rotating `NEXTAUTH_SECRET` / revoking documents in `sessions` invalidates active sessions.
-3. Inspect `audit_logs` and Vercel logs for unauthorized access using correlation IDs (`x-request-id`).
-
-### 2. Automated Abuse / Credential Stuffing / Scraping
-1. Confirm MongoDB-backed distributed rate limiting is active and healthy via `/api/health`.
-2. Verify offending IPs/accounts are receiving HTTP `429` with `Retry-After`.
-3. Temporarily tighten `RATE_LIMIT_*` env overrides or pause `DISABLE_NEW_REGISTRATIONS=true`.
-
-### 3. Database Connectivity Outage
-1. Check `GET /api/health` (returns DB status, `auditFailures`, feature flags, `Cache-Control: no-store`).
-2. Verify MongoDB Atlas cluster status, network IP access list, and TLS certificate validity.
-3. Fail-closed endpoints (`ai_request`, `code_execution`, `recruiter_search`, `report_generate`, auth/OTP) automatically reject requests with `503` rather than bypassing security controls.
-
-### 4. Post-Incident Review
-Record timeline, root cause, affected scope (using `audit_logs`), containment actions, and preventive test cases added to `tests/`. Never claim zero impact without checking `audit_logs` and provider telemetry.
+1. **Credential / Secret Leak:** Rotate affected keys immediately (`NEXTAUTH_SECRET`, `CRON_SECRET`, `EXECUTOR_SECRET`, `MONGODB_URI`, AI keys, or versioned `DATA_ENCRYPTION_KEYS`), revoke `sessions`, and review `audit_logs` by `x-request-id`.
+2. **Spam / Scam Wave:** Inspect `/admin/trust-safety` → **Suspicious Activity** & **Reports**, restrict messaging/posting or suspend confirmed abusive accounts with documented reason, and direct affected Indian users to `/safety` (1930 / `cybercrime.gov.in` / 1909 / Chakshu).
+3. **Database Outage:** Check `GET /api/health` (`auditFailures`, `features`, DB status). Fail-closed routes automatically return HTTP `503`.
+4. **Post-Incident Review:** Document timeline, root cause, affected scope (from `audit_logs`), and regression test cases added to `tests/`.

@@ -439,11 +439,38 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
                       <User className="h-4 w-4" aria-hidden="true" /> View Profile
                     </Link>
                   </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/messages" className="gap-2 cursor-pointer rounded-lg text-sm">
+                      <MessageSquarePlus className="h-4 w-4" aria-hidden="true" /> Messages
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/settings/security" className="gap-2 cursor-pointer rounded-lg text-sm">
+                      <Settings className="h-4 w-4" aria-hidden="true" /> Account Security &amp; MFA
+                    </Link>
+                  </DropdownMenuItem>
+                  {user.role === "student" && (
+                    <DropdownMenuItem asChild>
+                      <Link href="/student/settings/privacy" className="gap-2 cursor-pointer rounded-lg text-sm">
+                        <Flag className="h-4 w-4" aria-hidden="true" /> Privacy &amp; Communication
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem asChild>
+                    <Link href="/support" className="gap-2 cursor-pointer rounded-lg text-sm">
+                      <Handshake className="h-4 w-4" aria-hidden="true" /> Help &amp; Support
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/safety" className="gap-2 cursor-pointer rounded-lg text-sm">
+                      <Target className="h-4 w-4" aria-hidden="true" /> Safety Resources
+                    </Link>
+                  </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => setFeedbackOpen(true)}
                     className="gap-2 cursor-pointer rounded-lg text-sm"
                   >
-                    <MessageSquarePlus className="h-4 w-4" aria-hidden="true" /> Support & Feedback
+                    <MessageSquarePlus className="h-4 w-4" aria-hidden="true" /> Quick Feedback
                   </DropdownMenuItem>
                   {(user.role === "college" || user.role === "recruiter") && (
                     <DropdownMenuItem asChild>

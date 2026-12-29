@@ -1,22 +1,18 @@
 /**
  * GET / PATCH /api/student/privacy
- * Manages student visibility preferences and explicit consent withdrawal.
+ * Phase 20 — Independent Privacy & Communication controls.
+ * Privacy by default: missing, null, or invalid values ALWAYS resolve to false.
  */
 import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
-import { assertNoMongoOperators, DATA_RETENTION_POLICY, UnsafeQueryError } from "@/backend/lib/db-security"
+import { assertNoMongoOperators, DATA_RETENTION_POLICY, PRIVATE_NO_STORE_HEADERS, UnsafeQueryError } from "@/backend/lib/db-security"
 import { logAccessEvent } from "@/backend/lib/access-audit"
+import { PRIVACY_COMMUNICATION_KEYS, normalizePrivacySettings } from "@/backend/lib/contact-privacy"
 import { UserModel } from "@/backend/lib/models/user"
+import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
+import { TRUST_SAFETY_COLLECTIONS } from "@/backend/lib/trust-safety-collections"
 import { safeLogError } from "@/backend/lib/token-security"
-
-const PRIVACY_BOOLEAN_KEYS = [
-  "allowPublicProfile",
-  "allowPeerComparison",
-  "allowCrossCollegeComparison",
-  "allowRecruiterDiscovery",
-  "showContactToRecruiters",
-] as const
 
 export async function GET() {
   try {
@@ -28,22 +24,18 @@ export async function GET() {
     const student = (await UserModel.findById(userId)) as any
     if (!student) return NextResponse.json({ error: "User not found" }, { status: 404 })
 
-    const p = (student.privacySettings && typeof student.privacySettings === "object")
-      ? student.privacySettings
-      : {}
-
-    // PRIVACY BY DEFAULT: missing, null, or invalid values return false
+    const normalized = normalizePrivacySettings(student.privacySettings)
+    // Maintain backward compatibility with legacy `showContactToRecruiters` field
+    const legacyContact = student.privacySettings?.showContactToRecruiters === true
     return NextResponse.json({
       privacySettings: {
-        allowPublicProfile: p.allowPublicProfile === true,
-        allowPeerComparison: p.allowPeerComparison === true && student.showInCompare !== false,
-        allowCrossCollegeComparison: p.allowCrossCollegeComparison === true,
-        allowRecruiterDiscovery: p.allowRecruiterDiscovery === true,
-        showContactToRecruiters: p.showContactToRecruiters === true,
+        ...normalized,
+        allowPeerComparison: normalized.allowPeerComparison && student.showInCompare !== false,
+        showContactToRecruiters: legacyContact || normalized.showEmailToRecruiters || normalized.showPhoneToRecruiters,
       },
       isOpenToWork: Boolean(student.isOpenToWork),
       retentionPolicy: DATA_RETENTION_POLICY,
-    })
+    }, { headers: PRIVATE_NO_STORE_HEADERS })
   } catch (err) {
     safeLogError("student-privacy-get", err)
     return NextResponse.json({ error: "Failed to load privacy preferences." }, { status: 500 })
@@ -70,22 +62,34 @@ export async function PATCH(request: Request) {
 
     const updates: Record<string, any> = {}
     if (body.withdrawAllConsent === true) {
-      updates.privacySettings = {
-        allowPublicProfile: false,
-        allowPeerComparison: false,
-        allowCrossCollegeComparison: false,
-        allowRecruiterDiscovery: false,
-        showContactToRecruiters: false,
-      }
+      const allFalse: Record<string, boolean> = { showContactToRecruiters: false }
+      for (const k of PRIVACY_COMMUNICATION_KEYS) allFalse[k] = false
+      updates.privacySettings = allFalse
       updates.showInCompare = false
       updates.isOpenToWork = false
+
+      if (isDatabaseAvailable()) {
+        const db = await getDatabase()
+        const now = new Date()
+        await db.collection(TRUST_SAFETY_COLLECTIONS.contactPermissions).updateMany(
+          { studentId: userId, status: { $in: ["pending", "approved"] } },
+          { $set: { status: "withdrawn", revokedAt: now, updatedAt: now } },
+        )
+        await db.collection(TRUST_SAFETY_COLLECTIONS.consentHistory).insertOne({
+          studentId: userId,
+          recipientId: "all",
+          action: "withdraw_all_consent",
+          fields: [],
+          createdAt: now,
+        })
+      }
     } else {
       const existing = (await UserModel.findById(userId)) as any
       const current = (existing?.privacySettings && typeof existing.privacySettings === "object")
         ? { ...existing.privacySettings }
         : {}
       let changed = false
-      for (const k of PRIVACY_BOOLEAN_KEYS) {
+      for (const k of [...PRIVACY_COMMUNICATION_KEYS, "showContactToRecruiters" as const]) {
         if (typeof body[k] === "boolean") {
           current[k] = body[k]
           changed = true
@@ -116,7 +120,7 @@ export async function PATCH(request: Request) {
       outcome: "allowed",
     })
 
-    return NextResponse.json({ success: true, updates })
+    return NextResponse.json({ success: true, updates }, { headers: PRIVATE_NO_STORE_HEADERS })
   } catch (err) {
     safeLogError("student-privacy-patch", err)
     return NextResponse.json({ error: "Failed to update privacy preferences." }, { status: 500 })

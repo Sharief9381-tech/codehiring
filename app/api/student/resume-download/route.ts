@@ -6,6 +6,8 @@ import { NextResponse } from "next/server"
 import { ObjectId } from "mongodb"
 import { requireRole } from "@/backend/lib/auth-guards"
 import { sanitizeSafeFilename } from "@/backend/lib/rbac"
+import { rateLimitDistributed } from "@/backend/lib/rate-limit"
+import { getSpamLimitRule } from "@/backend/lib/anti-spam"
 import { UserModel } from "@/backend/lib/models/user"
 import { safeLogError } from "@/backend/lib/token-security"
 
@@ -13,6 +15,15 @@ export async function GET() {
   try {
     const { userId, response: _authRes } = await requireRole(["student"])
     if (_authRes) return _authRes
+
+    const dlRule = getSpamLimitRule("resume_download")
+    const dlRl = await rateLimitDistributed(`resume-dl:${userId}`, "resume-download", dlRule.limit, dlRule.windowMs)
+    if (!dlRl.allowed) {
+      return NextResponse.json(
+        { error: `Daily resume download limit (${dlRule.limit}/day) reached.` },
+        { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil((dlRl.resetAt - Date.now()) / 1000))) } },
+      )
+    }
 
     if (!ObjectId.isValid(userId)) {
       return NextResponse.json({ error: "Invalid account session" }, { status: 400 })

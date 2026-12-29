@@ -12,6 +12,8 @@ import { JobModel } from "@/backend/lib/models/job"
 import { NotificationModel } from "@/backend/lib/models/notification"
 import { notifyCollegesByCodes } from "@/backend/lib/college-notify"
 import { getMissingRecruiterProfileFields } from "@/shared/recruiter-profile-guard"
+import { evaluateRecruitmentSafety } from "@/backend/lib/recruitment-safety"
+import { recordSecurityEvent } from "@/backend/lib/trust-safety-db"
 import { getDatabase, isDatabaseAvailable } from "@/backend/lib/database"
 
 export async function GET() {
@@ -98,6 +100,9 @@ export async function POST(request: Request) {
           .filter(Boolean)
       : []
 
+    const safetyCheck = evaluateRecruitmentSafety(`${title}\n${description}`)
+    const effectiveStatus = safetyCheck.requiresManualReview ? "pending_review" : status
+
     const jobData = {
       recruiterId: recruiter._id?.toString() ?? "",
       companyId: recruiter.companyId || null,
@@ -127,7 +132,20 @@ export async function POST(request: Request) {
       allowedDegrees: allowedDegrees
         ? (Array.isArray(allowedDegrees) ? allowedDegrees : String(allowedDegrees).split(",").map((s: string) => s.trim()).filter(Boolean))
         : [],
-      status,
+      status: effectiveStatus,
+      moderationOutcome: safetyCheck.outcome,
+      safetyWarning: safetyCheck.warningText,
+    }
+
+    if (safetyCheck.requiresManualReview) {
+      await recordSecurityEvent({
+        userId,
+        actorRole: String(recruiter.role ?? "recruiter"),
+        eventType: "job_flagged_manual_review",
+        severity: "high",
+        summary: `Job "${String(title).slice(0, 80)}" held for recruitment safety review.`,
+        createAlert: true,
+      })
     }
 
     if (!isDatabaseAvailable()) {

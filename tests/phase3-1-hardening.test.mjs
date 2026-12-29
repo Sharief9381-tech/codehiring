@@ -106,9 +106,14 @@ describe("Phase 3.1 Static Integration Verification", () => {
     assert.ok(read("app/api/public/profile/[username]/route.ts").includes('"privacySettings.allowPublicProfile": true'))
     // Peer compare enforces cross-college consent
     assert.ok(read("app/api/student/compare/route.ts").includes("isPeerComparisonAllowed"))
-    // Privacy API defaults strictly to === true
-    assert.ok(read("app/api/student/privacy/route.ts").includes("allowPublicProfile: p.allowPublicProfile === true"))
-    assert.ok(read("app/api/student/privacy/route.ts").includes("allowCrossCollegeComparison"))
+    // Privacy API defaults strictly to === true (inline or via normalizePrivacySettings)
+    const privacySrc = read("app/api/student/privacy/route.ts")
+    assert.ok(
+      privacySrc.includes("allowPublicProfile: p.allowPublicProfile === true") ||
+        (privacySrc.includes("normalizePrivacySettings(") &&
+          read("backend/lib/contact-privacy.ts").includes("src[key] === true")),
+    )
+    assert.ok(privacySrc.includes("allowCrossCollegeComparison") || read("backend/lib/contact-privacy.ts").includes("allowCrossCollegeComparison"))
     // badge-try rejects dotted/operator badgeId
     assert.ok(read("app/api/student/badge-try/route.ts").includes("/^[a-zA-Z0-9_-]{1,64}$/"))
     // assessment-history rejects MongoDB operators
