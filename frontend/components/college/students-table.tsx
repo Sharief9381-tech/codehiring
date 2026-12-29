@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useMemo } from "react"
+import Link from "next/link"
 import { Button } from "@/frontend/components/ui/button"
 import { Input } from "@/frontend/components/ui/input"
 import { Avatar, AvatarFallback } from "@/frontend/components/ui/avatar"
@@ -119,6 +120,7 @@ export function StudentsTable() {
   const [college, setCollege] = useState<{ name: string; code: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [errorStatus, setErrorStatus] = useState<number | null>(null)
 
   const [search, setSearch] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
@@ -151,6 +153,7 @@ export function StudentsTable() {
   const fetchStudents = useCallback(async () => {
     setLoading(true)
     setError(null)
+    setErrorStatus(null)
     try {
       const params = new URLSearchParams()
       if (department !== "all") params.set("department", department)
@@ -160,7 +163,22 @@ export function StudentsTable() {
       if (debouncedSearch) params.set("search", debouncedSearch)
 
       const res = await fetch(`/api/college/students?${params.toString()}`, { cache: "no-store" })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}))
+        const serverMsg = typeof errBody?.error === "string" && errBody.error.trim() ? errBody.error.trim() : null
+        setErrorStatus(res.status)
+        if (res.status === 401) {
+          setError(serverMsg || "Your session has expired. Please sign in again.")
+        } else if (res.status === 403) {
+          setError(serverMsg || "Your college must be verified before accessing the student directory.")
+        } else if (res.status === 503) {
+          setError(serverMsg || "The student directory service is temporarily unavailable. Please try again shortly.")
+        } else {
+          setError(serverMsg || "Unable to load student directory. Please try again.")
+        }
+        setStudents([])
+        return
+      }
       const data = await res.json()
       setStudents(Array.isArray(data.students) ? data.students : [])
       setAvailableDepartments(Array.isArray(data.availableDepartments) ? data.availableDepartments : [])
@@ -169,7 +187,8 @@ export function StudentsTable() {
       setCollege(data.college ?? null)
       setPage(1)
     } catch {
-      setError("Unable to load student directory. Please try again.")
+      setErrorStatus(null)
+      setError("Unable to load student directory. Please check your connection and try again.")
       setStudents([])
     } finally {
       setLoading(false)
@@ -271,23 +290,29 @@ export function StudentsTable() {
 
   return (
     <>
-      <div className="rounded-xl border border-border bg-card overflow-hidden">
+      <div className="min-w-0 rounded-xl border border-border bg-card overflow-hidden">
         {/* Directory header */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-border/70 px-5 py-4">
-          <div>
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between border-b border-border/70 px-4 sm:px-5 py-4 min-w-0">
+          <div className="min-w-0">
             <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
-              <Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <Users className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
               Student Directory
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>
-                {unfilteredTotal === 0
-                  ? "No student records registered yet"
-                  : students.length === unfilteredTotal
-                    ? `${students.length} registered student${students.length === 1 ? "" : "s"}`
-                    : `Showing ${students.length} of ${unfilteredTotal} registered students`}
+                {loading
+                  ? "Loading student directory..."
+                  : error
+                    ? errorStatus === 403
+                      ? "Verification required to access student records"
+                      : "Student directory currently unavailable"
+                    : unfilteredTotal === 0
+                      ? "No student records registered yet"
+                      : students.length === unfilteredTotal
+                        ? `${students.length} registered student${students.length === 1 ? "" : "s"}`
+                        : `Showing ${students.length} of ${unfilteredTotal} registered students`}
               </span>
-              {unfilteredTotal > 0 && (
+              {!loading && !error && unfilteredTotal > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span>{connectedCount} with linked coding profiles</span>
@@ -314,7 +339,7 @@ export function StudentsTable() {
               )}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => void fetchStudents()} disabled={loading} className="gap-1.5">
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
               Refresh
@@ -365,21 +390,21 @@ export function StudentsTable() {
         </div>
 
         {/* Filter bar */}
-        <div className="flex flex-col gap-3 border-b border-border/60 bg-muted/20 px-5 py-3.5 lg:flex-row lg:items-center">
-          <div className="relative flex-1 min-w-[200px]">
+        <div className="flex flex-col gap-3 border-b border-border/60 bg-muted/20 px-4 sm:px-5 py-3.5 xl:flex-row xl:items-center min-w-0">
+          <div className="relative flex-1 min-w-0 w-full">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
               placeholder="Search by name, roll number, email, department, or skill..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 h-9 bg-background text-sm"
+              className="pl-9 h-9 bg-background text-sm w-full"
               aria-label="Search students"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center min-w-0">
             <Select value={department} onValueChange={setDepartment}>
-              <SelectTrigger className="h-9 w-[155px] bg-background text-xs" aria-label="Filter by department">
+              <SelectTrigger className="h-9 w-full sm:w-[150px] bg-background text-xs" aria-label="Filter by department">
                 <SelectValue placeholder="Department" />
               </SelectTrigger>
               <SelectContent>
@@ -393,7 +418,7 @@ export function StudentsTable() {
             </Select>
 
             <Select value={year} onValueChange={setYear}>
-              <SelectTrigger className="h-9 w-[130px] bg-background text-xs" aria-label="Filter by graduation batch">
+              <SelectTrigger className="h-9 w-full sm:w-[125px] bg-background text-xs" aria-label="Filter by graduation batch">
                 <SelectValue placeholder="Batch" />
               </SelectTrigger>
               <SelectContent>
@@ -407,7 +432,7 @@ export function StudentsTable() {
             </Select>
 
             <Select value={status} onValueChange={setStatus}>
-              <SelectTrigger className="h-9 w-[145px] bg-background text-xs" aria-label="Filter by placement status">
+              <SelectTrigger className="h-9 w-full sm:w-[138px] bg-background text-xs" aria-label="Filter by placement status">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -419,7 +444,7 @@ export function StudentsTable() {
             </Select>
 
             <Select value={connectivity} onValueChange={setConnectivity}>
-              <SelectTrigger className="h-9 w-[155px] bg-background text-xs" aria-label="Filter by platform connectivity">
+              <SelectTrigger className="h-9 w-full sm:w-[148px] bg-background text-xs" aria-label="Filter by platform connectivity">
                 <SelectValue placeholder="Platforms" />
               </SelectTrigger>
               <SelectContent>
@@ -441,11 +466,28 @@ export function StudentsTable() {
         {/* Body */}
         {error ? (
           <div role="alert" className="p-8 text-center space-y-3">
-            <AlertCircle className="h-8 w-8 mx-auto text-rose-600 dark:text-rose-400" aria-hidden="true" />
-            <p className="text-sm text-foreground">{error}</p>
-            <Button variant="outline" size="sm" onClick={() => void fetchStudents()}>
-              Retry
-            </Button>
+            <AlertCircle className={`h-8 w-8 mx-auto ${errorStatus === 403 ? "text-amber-600 dark:text-amber-400" : "text-rose-600 dark:text-rose-400"}`} aria-hidden="true" />
+            <p className="text-sm font-medium text-foreground max-w-md mx-auto">{error}</p>
+            {errorStatus === 403 && (
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                Complete your institution profile and wait for administrator verification to view student records.
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {errorStatus === 403 && (
+                <Button asChild size="sm">
+                  <Link href="/college/profile">View College Profile</Link>
+                </Button>
+              )}
+              {errorStatus === 401 && (
+                <Button asChild size="sm">
+                  <Link href="/login">Sign In</Link>
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={() => void fetchStudents()}>
+                Retry
+              </Button>
+            </div>
           </div>
         ) : loading ? (
           <div className="p-6 space-y-3" aria-busy="true" aria-label="Loading student records">

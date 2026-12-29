@@ -11,14 +11,14 @@ import { GraduationCap, Trophy, Upload } from "lucide-react"
 export default function StudentsPage() {
   const [tab, setTab] = useState("list")
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col min-w-0">
       <DashboardHeader
         title="Students"
         description="Manage verified students, rankings, and bulk CSV onboarding"
       />
-      <div className="flex-1 p-4 md:p-6 max-w-screen-2xl mx-auto w-full space-y-4">
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="h-9">
+      <div className="flex-1 min-w-0 p-4 md:p-6 max-w-screen-2xl mx-auto w-full space-y-4">
+        <Tabs value={tab} onValueChange={setTab} className="min-w-0">
+          <TabsList className="h-auto min-h-9 flex-wrap max-w-full justify-start">
             <TabsTrigger value="list" className="gap-2 text-sm">
               <GraduationCap className="h-4 w-4" aria-hidden="true" /> All Students
             </TabsTrigger>
