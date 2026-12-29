@@ -5,24 +5,45 @@ import Image from "next/image"
 import { useState, useEffect } from "react"
 import { useTheme } from "next-themes"
 import { Button } from "@/frontend/components/ui/button"
-import { Menu, X, Sun, Moon, LayoutDashboard } from "lucide-react"
+import { Menu, X, Sun, Moon, LayoutDashboard, LogIn } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
+
+function getDashboardHrefFromRoleCookie(): string | null {
+  if (typeof document === "undefined") return null
+  const match = document.cookie.match(/(?:^|;\s*)session_role=([^;]+)/)
+  const role = match ? decodeURIComponent(match[1]).trim().toLowerCase() : ""
+  if (role === "student") return "/student/dashboard"
+  if (role === "college" || role === "college_admin" || role === "placement_officer") return "/college/dashboard"
+  if (role === "recruiter" || role === "company_admin") return "/recruiter/dashboard"
+  if (role === "admin" || role === "super_admin") return "/admin"
+  return null
+}
+
+const NAV_LINKS = [
+  { href: "#features", label: "Features" },
+  { href: "#how-it-works", label: "How it Works" },
+  { href: "#platforms", label: "Platforms" },
+  { href: "#stats", label: "Live Stats" },
+  { href: "/blog", label: "Blog" },
+  { href: "/about", label: "About" },
+]
 
 export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const { theme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const [dashboardHref, setDashboardHref] = useState<string | null>(null)
 
   useEffect(() => {
     setMounted(true)
+    setDashboardHref(getDashboardHrefFromRoleCookie())
     const onScroll = () => setScrolled(window.scrollY > 20)
     window.addEventListener("scroll", onScroll)
     return () => window.removeEventListener("scroll", onScroll)
   }, [])
 
   const isDark = theme === "dark"
-  const dashboardHref = "/student/dashboard"
 
   return (
     <header className={`fixed top-0 left-0 right-0 z-50 h-14 transition-all duration-300 ${
@@ -45,14 +66,7 @@ export function Header() {
 
         {/* Desktop nav */}
         <div className="hidden items-center gap-1 md:flex">
-          {[
-            { href: "#features", label: "Features" },
-            { href: "#how-it-works", label: "How it Works" },
-            { href: "#platforms", label: "Platforms" },
-            { href: "#stats", label: "Live Stats" },
-            { href: "/blog", label: "Blog" },
-            { href: "/about", label: "About" },
-          ].map((item) => (
+          {NAV_LINKS.map((item) => (
             <Link key={item.href} href={item.href}
               className="text-sm text-zinc-400 hover:text-white transition-colors px-3 py-2 rounded-lg hover:bg-white/5">
               {item.label}
@@ -64,11 +78,12 @@ export function Header() {
         <div className="hidden items-center gap-2 md:flex">
           {mounted && (
             <button onClick={() => setTheme(isDark ? "light" : "dark")}
+              aria-label="Toggle color theme"
               className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:text-white hover:bg-white/8 transition-all">
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
           )}
-          {dashboardHref && (
+          {dashboardHref ? (
             <Link href={dashboardHref}>
               <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                 <Button size="sm" className="bg-violet-600 hover:bg-violet-500 text-white border-0 shadow-lg shadow-violet-500/25 gap-2">
@@ -76,6 +91,21 @@ export function Header() {
                 </Button>
               </motion.div>
             </Link>
+          ) : (
+            <>
+              <Link href="/login">
+                <Button size="sm" variant="ghost" className="text-zinc-300 hover:text-white hover:bg-white/8 gap-1.5">
+                  <LogIn className="h-4 w-4" /> Sign In
+                </Button>
+              </Link>
+              <Link href="/signup">
+                <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
+                  <Button size="sm" className="bg-violet-600 hover:bg-violet-500 text-white border-0 shadow-lg shadow-violet-500/25">
+                    Get Started
+                  </Button>
+                </motion.div>
+              </Link>
+            </>
           )}
         </div>
 
@@ -83,11 +113,13 @@ export function Header() {
         <div className="flex items-center gap-2 md:hidden">
           {mounted && (
             <button onClick={() => setTheme(isDark ? "light" : "dark")}
+              aria-label="Toggle color theme"
               className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:text-white transition-all">
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
           )}
           <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label="Toggle navigation menu"
             className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:text-white transition-all">
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -100,28 +132,34 @@ export function Header() {
           <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
             className="md:hidden border-t border-white/8 bg-background/95 backdrop-blur-xl px-6 py-4 space-y-1">
-            {[
-              { href: "#features", label: "Features" },
-              { href: "#how-it-works", label: "How it Works" },
-              { href: "#platforms", label: "Platforms" },
-              { href: "#stats", label: "Live Stats" },
-              { href: "/blog", label: "Blog" },
-              { href: "/about", label: "About" },
-            ].map((item) => (
+            {NAV_LINKS.map((item) => (
               <Link key={item.href} href={item.href} onClick={() => setMobileMenuOpen(false)}
                 className="flex items-center px-3 py-2.5 text-sm text-zinc-400 hover:text-white hover:bg-white/5 rounded-xl transition-all">
                 {item.label}
               </Link>
             ))}
-            {dashboardHref && (
-              <div className="flex gap-2 pt-3 border-t border-white/8">
-                <Link href={dashboardHref} className="flex-1">
+            <div className="flex gap-2 pt-3 border-t border-white/8">
+              {dashboardHref ? (
+                <Link href={dashboardHref} onClick={() => setMobileMenuOpen(false)} className="flex-1">
                   <Button className="w-full bg-violet-600 hover:bg-violet-500 text-white border-0 gap-2">
                     <LayoutDashboard className="h-4 w-4" /> Dashboard
                   </Button>
                 </Link>
-              </div>
-            )}
+              ) : (
+                <>
+                  <Link href="/login" onClick={() => setMobileMenuOpen(false)} className="flex-1">
+                    <Button variant="outline" className="w-full gap-1.5">
+                      <LogIn className="h-4 w-4" /> Sign In
+                    </Button>
+                  </Link>
+                  <Link href="/signup" onClick={() => setMobileMenuOpen(false)} className="flex-1">
+                    <Button className="w-full bg-violet-600 hover:bg-violet-500 text-white border-0">
+                      Get Started
+                    </Button>
+                  </Link>
+                </>
+              )}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
