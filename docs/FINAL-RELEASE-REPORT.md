@@ -1,20 +1,21 @@
-# CodeHiring — Final Production Readiness Report
+# CodeHiring — Final Production Readiness Report (Phases 1–44)
 
-**Final Release Decision:** **`READY FOR STAGING ONLY`**
+**Release Recommendation:** **`READY FOR DATABASE INTEGRATION`** *(for isolated staging database integration & migration dry-runs; NOT yet ready for public production until external infrastructure, legal review, and Phase 43 E2E validation complete.)*
 
-This report replaces the previous `9d5e946` report and accurately separates local verified results, pending GitHub Actions remote execution, and external owner setup requirements.
+## Measured Evidence Summary
+- **API Route Files / Exported Methods:** `161` route files / `256` registered HTTP methods (`0` missing, `0` stale, `237` runtime auth-enforced, `51` org/membership-checked, `87` rate-limited, `17` resource-budgeted, `42` audit-logged, `22` kill-switch-guarded)
+- **Unit & Security Tests:** `156/156` passed (`19` files, `45` suites, `0` failed, `0` skipped)
+- **Integration Tests:** `9/9` passed (`3` suites)
+- **Real-Data Audit:** `EXIT 0` (`0` violations across `447` files; owner-approved landing page showcase preserved as-is)
+- **ESLint (15 new/modified files):** `EXIT 0` (`0` errors)
+- **TypeScript (`tsc --noEmit`):** `EXIT 0`
+- **Production Build (`next build`):** `EXIT 0` (`163/163` static pages generated)
 
-## Summary of Fixes Since `9d5e946`
-1. **CI Root Cause Fixed:** Included missing `tests/helpers/test-harness.mjs` (plus `tests/e2e/journeys.spec.mjs`, `playwright.config.mjs`, `tests/README.md`, `tests/.env.test.example`) which caused `tests/integration-flows.test.mjs` to fail with `ERR_MODULE_NOT_FOUND` on clean CI checkouts.
-2. **ESLint Installed & Configured:** Installed `eslint@9.39.5` and `eslint-config-next@16.5.3` with flat config [eslint.config.mjs](../eslint.config.mjs). Fixed all **64** real code errors (`49` `react/no-unescaped-entities`, `11` `prefer-const`, `3` `react/jsx-no-comment-textnodes`, `1` `@typescript-eslint/no-unsafe-function-type`). Set the 5 React 19 Compiler advisory rules to `"warn"` so modernization debt stays visible without risky rewrites. Removed the CI ESLint skip fallback.
-3. **CI/CD Quality Gates Hardened:** Updated [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) to run `npm ci`, `npm run lint`, `npm run typecheck`, unit/security tests (emitting `reports/unit-tests.tap`), `npm run test:integration`, `npm run test:coverage` (emitting `reports/api-policy-coverage.json`), `npm run build`, report artifact upload, and `docker build ./code-executor`. Added `test:integration`, `test:coverage`, and `validate` scripts to `package.json`.
-4. **Expanded Runtime Enforcement & Kill Switches:** Added `resume_processing` kill switch (`DISABLE_RESUME_PROCESSING`), wired `DISABLE_OUTBOUND_EMAIL` and corrected OTP expiry wording (`5 minutes`) in `backend/lib/email.ts`, wired `enforceResourceBudget()` + `requireFeatureEnabled()` into `platforms/sync`, `evaluate-code`, `smart-resume`, `smart-resume/generate`, `smart-resume/enhance`, `ai-insights`, and `resume-ai`, and removed raw `err.message`/`String(err)` leaks.
-5. **Measured API Policy Coverage:** Built [`scripts/verify-api-policy.mjs`](../scripts/verify-api-policy.mjs) producing separate counts for discovered (`224`), registered (`224`), runtime auth-enforced (`205`), `enforceResourceBudget()`-protected (`17`), rate-limited (`69`), kill-switch-guarded (`22`), and test-referenced (`110/224` methods across `77/147` files).
-6. **Expanded Four-Portal E2E Spec:** Expanded `tests/e2e/journeys.spec.mjs` to cover Student, College, Recruiter, and Admin portal journeys plus cross-portal authorization checks.
-7. **Owner Setup Guide:** Created [OWNER-SETUP-GUIDE.md](./OWNER-SETUP-GUIDE.md) covering all 10 external services (accurately reflecting Gmail SMTP `GMAIL_USER`/`GMAIL_APP_PASSWORD`).
-
-## Honest Release Decision Rationale
-- **Why not `READY FOR PUBLIC PRODUCTION` or `READY FOR CONTROLLED PILOT` yet:**
-  - Remote GitHub Actions has not yet executed on this new commit.
-  - External infrastructure (isolated Staging/Production MongoDB Atlas clusters, least-privilege DB user, M10+ backups & restore drill, isolated `code-executor` host, uptime/error alerts, live Playwright E2E against staging DB, campus NAT load tests, and legal review of draft retention/privacy docs) requires owner action.
-- **Why `READY FOR STAGING ONLY`:** All local required quality gates pass cleanly with zero lint errors, zero TypeScript errors, zero failing unit/integration/policy tests, and a clean production Next.js build.
+## Key Additions in Phases 27–44
+- **College Bulk Onboarding & Eligibility:** [`shared/placement-eligibility.ts`](../shared/placement-eligibility.ts), [`backend/lib/csv-import.ts`](../backend/lib/csv-import.ts), `/api/college/students/import` (blank template, dry-run preview, passwordless `pending_claim` invitations).
+- **Recruiter & Student Offers + Canonical ATS State Machine:** [`shared/ats-workflow.ts`](../shared/ats-workflow.ts), `/api/recruiter/offers`, `/api/student/offers` (separating unique placed students from total offers).
+- **WebAuthn / Passkeys:** [`backend/lib/webauthn.ts`](../backend/lib/webauthn.ts), `/api/auth/passkeys` (`@simplewebauthn/server`).
+- **Document Security:** [`backend/lib/document-security.ts`](../backend/lib/document-security.ts) (6 categories, size limits, short-lived HMAC signed download tokens).
+- **Dataset Validation Tool (Phase 42):** [`backend/scripts/validate-dataset-import.mjs`](../backend/scripts/validate-dataset-import.mjs) (strictly read-only, zero password generation or auto-verification).
+- **Legal & Security Pages:** Updated `/privacy`, `/terms`, `/security` (fixed outdated SHA-256 text to bcrypt cost 12, removed hardcoded `mailto:*@CodeHiring.io`), added `/cookies`.
+- **Full Documentation Suite:** See [MASTER-IMPLEMENTATION-PROGRESS.md](./MASTER-IMPLEMENTATION-PROGRESS.md), [PILOT-LAUNCH-PLAN.md](./PILOT-LAUNCH-PLAN.md), [OWNER-SETUP-GUIDE.md](./OWNER-SETUP-GUIDE.md), [OWNER-SECURITY-SETUP.md](./OWNER-SECURITY-SETUP.md), [DATABASE-ARCHITECTURE.md](./DATABASE-ARCHITECTURE.md), [DATASET-IMPORT-GUIDE.md](./DATASET-IMPORT-GUIDE.md), and [DATABASE-MIGRATION-GUIDE.md](./DATABASE-MIGRATION-GUIDE.md).

@@ -27,6 +27,7 @@ const links = {
   Legal: [
     { label: "Privacy Policy", href: "/privacy" },
     { label: "Terms of Service", href: "/terms" },
+    { label: "Cookie Policy", href: "/cookies" },
     { label: "Security", href: "/security" },
     { label: "Safety Resources", href: "/safety" },
   ],

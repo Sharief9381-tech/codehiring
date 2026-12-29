@@ -1,7 +1,7 @@
 {
-  "version": "26.0.0",
+  "version": "44.0.0",
   "generatedFrom": "app/api/**/route.ts",
-  "totalEndpoints": 246,
+  "totalEndpoints": 256,
   "endpoints": [
     {
       "path": "/api/admin/blog",
@@ -698,6 +698,66 @@
       "auditLogged": true
     },
     {
+      "path": "/api/auth/passkeys",
+      "file": "app/api/auth/passkeys/route.ts",
+      "method": "DELETE",
+      "classification": "authenticated",
+      "authRequired": true,
+      "allowedRoles": [
+        "student",
+        "college",
+        "recruiter",
+        "admin",
+        "super_admin"
+      ],
+      "orgVerificationRequired": false,
+      "rateLimitCategory": "login",
+      "csrfRequired": true,
+      "idempotencyRecommended": false,
+      "maxBodyBytes": 8192,
+      "auditLogged": true
+    },
+    {
+      "path": "/api/auth/passkeys",
+      "file": "app/api/auth/passkeys/route.ts",
+      "method": "GET",
+      "classification": "authenticated",
+      "authRequired": true,
+      "allowedRoles": [
+        "student",
+        "college",
+        "recruiter",
+        "admin",
+        "super_admin"
+      ],
+      "orgVerificationRequired": false,
+      "rateLimitCategory": "dashboard_read",
+      "csrfRequired": false,
+      "idempotencyRecommended": false,
+      "maxBodyBytes": 0,
+      "auditLogged": true
+    },
+    {
+      "path": "/api/auth/passkeys",
+      "file": "app/api/auth/passkeys/route.ts",
+      "method": "POST",
+      "classification": "authenticated",
+      "authRequired": true,
+      "allowedRoles": [
+        "student",
+        "college",
+        "recruiter",
+        "admin",
+        "super_admin"
+      ],
+      "orgVerificationRequired": false,
+      "rateLimitCategory": "login",
+      "csrfRequired": true,
+      "idempotencyRecommended": false,
+      "maxBodyBytes": 16384,
+      "auditLogged": true
+    },
+    {
       "path": "/api/auth/reset-password",
       "file": "app/api/auth/reset-password/route.ts",
       "method": "POST",
@@ -1193,6 +1253,41 @@
       "csrfRequired": false,
       "idempotencyRecommended": false,
       "maxBodyBytes": 0,
+      "auditLogged": true
+    },
+    {
+      "path": "/api/college/students/import",
+      "file": "app/api/college/students/import/route.ts",
+      "method": "GET",
+      "classification": "college_only",
+      "authRequired": true,
+      "allowedRoles": [
+        "college",
+        "college_admin",
+        "placement_officer"
+      ],
+      "orgVerificationRequired": true,
+      "rateLimitCategory": "dashboard_read",
+      "csrfRequired": false,
+      "idempotencyRecommended": false,
+      "maxBodyBytes": 0,
+      "auditLogged": true
+    },
+    {
+      "path": "/api/college/students/import",
+      "file": "app/api/college/students/import/route.ts",
+      "method": "POST",
+      "classification": "college_only",
+      "authRequired": true,
+      "allowedRoles": [
+        "college",
+        "college_admin"
+      ],
+      "orgVerificationRequired": true,
+      "rateLimitCategory": "report_generate",
+      "csrfRequired": true,
+      "idempotencyRecommended": false,
+      "maxBodyBytes": 1048576,
       "auditLogged": true
     },
     {
@@ -2431,6 +2526,57 @@
       "idempotencyRecommended": false,
       "maxBodyBytes": 0,
       "auditLogged": false
+    },
+    {
+      "path": "/api/recruiter/offers",
+      "file": "app/api/recruiter/offers/route.ts",
+      "method": "GET",
+      "classification": "recruiter_only",
+      "authRequired": true,
+      "allowedRoles": [
+        "recruiter",
+        "company_admin"
+      ],
+      "orgVerificationRequired": true,
+      "rateLimitCategory": "dashboard_read",
+      "csrfRequired": false,
+      "idempotencyRecommended": false,
+      "maxBodyBytes": 0,
+      "auditLogged": true
+    },
+    {
+      "path": "/api/recruiter/offers",
+      "file": "app/api/recruiter/offers/route.ts",
+      "method": "PATCH",
+      "classification": "recruiter_only",
+      "authRequired": true,
+      "allowedRoles": [
+        "recruiter",
+        "company_admin"
+      ],
+      "orgVerificationRequired": true,
+      "rateLimitCategory": "job_or_drive_create",
+      "csrfRequired": true,
+      "idempotencyRecommended": false,
+      "maxBodyBytes": 8192,
+      "auditLogged": true
+    },
+    {
+      "path": "/api/recruiter/offers",
+      "file": "app/api/recruiter/offers/route.ts",
+      "method": "POST",
+      "classification": "recruiter_only",
+      "authRequired": true,
+      "allowedRoles": [
+        "recruiter",
+        "company_admin"
+      ],
+      "orgVerificationRequired": true,
+      "rateLimitCategory": "job_or_drive_create",
+      "csrfRequired": true,
+      "idempotencyRecommended": false,
+      "maxBodyBytes": 16384,
+      "auditLogged": true
     },
     {
       "path": "/api/recruiter/pipeline",
@@ -3697,6 +3843,38 @@
       "idempotencyRecommended": false,
       "maxBodyBytes": 0,
       "auditLogged": false
+    },
+    {
+      "path": "/api/student/offers",
+      "file": "app/api/student/offers/route.ts",
+      "method": "GET",
+      "classification": "student_only",
+      "authRequired": true,
+      "allowedRoles": [
+        "student"
+      ],
+      "orgVerificationRequired": false,
+      "rateLimitCategory": "dashboard_read",
+      "csrfRequired": false,
+      "idempotencyRecommended": false,
+      "maxBodyBytes": 0,
+      "auditLogged": true
+    },
+    {
+      "path": "/api/student/offers",
+      "file": "app/api/student/offers/route.ts",
+      "method": "PATCH",
+      "classification": "student_only",
+      "authRequired": true,
+      "allowedRoles": [
+        "student"
+      ],
+      "orgVerificationRequired": false,
+      "rateLimitCategory": "job_apply",
+      "csrfRequired": true,
+      "idempotencyRecommended": false,
+      "maxBodyBytes": 8192,
+      "auditLogged": true
     },
     {
       "path": "/api/student/privacy",

@@ -6,46 +6,45 @@ import { BackButton } from "@/frontend/components/layout/back-button"
 
 export const metadata = {
   title: "Security - CodeHiring",
-  description: "How CodeHiring keeps your data and accounts secure.",
+  description: "Technical and operational measures protecting CodeHiring accounts and data.",
 }
 
 const practices = [
   {
     icon: Lock,
-    title: "Password Hashing",
-    desc: "Passwords are hashed using SHA-256 with a server-side salt. Plain-text passwords are never stored or logged anywhere in the system.",
+    title: "Adaptive Password Hashing",
+    desc: "Passwords are hashed with bcrypt (cost factor 12) and never stored or logged in plaintext. Legacy hashes upgrade transparently on login.",
   },
   {
     icon: KeyRound,
-    title: "Session Tokens",
-    desc: "Authentication is handled via cryptographically random 64-character session tokens stored in secure HTTP-only cookies.",
+    title: "Sessions & MFA",
+    desc: "Cryptographically random session identifiers sit in HttpOnly, SameSite cookies over HTTPS. Supports RFC 6238 TOTP MFA, recovery codes, and WebAuthn passkeys.",
   },
   {
     icon: Server,
-    title: "Encrypted Transport",
-    desc: "All data between your browser and our servers is transmitted over HTTPS/TLS. Unencrypted HTTP connections are rejected.",
+    title: "Encrypted Transport & TLS",
+    desc: "All traffic and production MongoDB connections enforce TLS with strict certificate and hostname validation.",
   },
   {
     icon: Eye,
-    title: "Minimal Data Exposure",
-    desc: "Password fields are never returned in API responses. Public APIs only expose the fields strictly necessary for the UI.",
+    title: "Privacy by Default",
+    desc: "Sensitive fields are stripped from API responses. Student contact information stays hidden until explicitly consented per recipient.",
   },
   {
     icon: ShieldCheck,
-    title: "Role-Based Access Control",
-    desc: "Every API route verifies the authenticated user's role before processing. Student data is only visible to authorized colleges and recruiters.",
+    title: "RBAC & Organization Isolation",
+    desc: "Server-side role, ownership, and verified college/company membership checks protect every non-public API route.",
   },
   {
     icon: AlertTriangle,
-    title: "Input Validation",
-    desc: "All user input is validated server-side. Database queries use parameterized operations to prevent injection attacks.",
+    title: "Abuse & Scam Protection",
+    desc: "Distributed rate limits, atomic concurrency leases, daily quotas, anti-spam rules, and recruitment-safety moderation guard against abuse.",
   },
 ]
 
 export default function SecurityPage() {
   return (
     <div className="min-h-screen bg-background">
-      {/* Nav */}
       <div className="border-b border-border bg-background/80 backdrop-blur sticky top-0 z-10">
         <div className="mx-auto max-w-4xl px-6 py-4 flex items-center gap-4">
           <Link href="/" className="flex items-center gap-2">
@@ -59,19 +58,18 @@ export default function SecurityPage() {
 
       <div className="mx-auto max-w-4xl px-6 py-12">
         <div className="mb-12">
-          <p className="text-sm text-primary font-semibold uppercase tracking-widest mb-3">Trust & Safety</p>
+          <p className="text-sm text-primary font-semibold uppercase tracking-widest mb-3">Trust &amp; Safety</p>
           <h1 className="text-4xl font-bold text-foreground mb-4">Security</h1>
           <p className="text-muted-foreground max-w-2xl leading-relaxed">
-            We take the security of your data seriously. Here&apos;s an overview of the technical and operational measures we have in place to keep your account and data safe.
+            An overview of the security safeguards built into CodeHiring. No online system can guarantee complete security; please review our <Link href="/safety" className="text-primary underline">Safety Resources</Link> if you encounter suspicious activity.
           </p>
         </div>
 
-        {/* Security practices grid */}
         <div className="grid gap-4 sm:grid-cols-2 mb-14">
           {practices.map((p) => (
-            <SpotlightCard key={p.title} spotlightColor="rgba(139,92,246,0.15)" className="p-6 cursor-pointer">
+            <SpotlightCard key={p.title} spotlightColor="rgba(139,92,246,0.15)" className="p-6">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 mb-4">
-                <p.icon className="h-5 w-5 text-primary" />
+                <p.icon className="h-5 w-5 text-primary" aria-hidden="true" />
               </div>
               <h3 className="font-semibold text-foreground mb-2">{p.title}</h3>
               <p className="text-sm text-muted-foreground leading-relaxed">{p.desc}</p>
@@ -79,23 +77,16 @@ export default function SecurityPage() {
           ))}
         </div>
 
-        {/* Vulnerability reporting */}
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-8">
-          <div className="flex items-center gap-3 mb-4">
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-8 space-y-3">
+          <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-500/10">
-              <AlertTriangle className="h-5 w-5 text-amber-500" />
+              <AlertTriangle className="h-5 w-5 text-amber-500" aria-hidden="true" />
             </div>
-            <h2 className="text-xl font-semibold text-foreground">Found a Vulnerability?</h2>
+            <h2 className="text-xl font-semibold text-foreground">Found a Security Issue?</h2>
           </div>
-          <p className="text-sm text-muted-foreground leading-relaxed mb-4">
-            We welcome responsible disclosure. If you discover a security issue, please report it privately to us before making it public. We commit to acknowledging reports within 48 hours and resolving valid issues within 14 days.
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Please report suspected vulnerabilities privately through our tracked <Link href="/support?category=safety_concern" className="text-primary underline">Help &amp; Support Center</Link> rather than posting them publicly.
           </p>
-          <a
-            href="mailto:security@CodeHiring.io"
-            className="inline-flex items-center gap-2 text-sm font-medium text-amber-600 hover:text-amber-500 transition-colors"
-          >
-            Report a vulnerability &rarr; security@CodeHiring.io
-          </a>
         </div>
       </div>
     </div>
