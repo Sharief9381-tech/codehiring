@@ -29,8 +29,8 @@ export function BackButton({
   }
 
   return (
-    <button onClick={handleBack} className={className}>
-      <ArrowLeft className="h-4 w-4" />
+    <button type="button" onClick={handleBack} className={className}>
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
       {label}
     </button>
   )

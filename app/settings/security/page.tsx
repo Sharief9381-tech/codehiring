@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { ShieldCheck, KeyRound, Laptop, LogOut, ArrowLeft, AlertTriangle, CheckCircle2, Fingerprint, Trash2 } from "lucide-react"
+import { ShieldCheck, KeyRound, Laptop, LogOut, AlertTriangle, CheckCircle2, Fingerprint, Trash2 } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
+import { BackButton } from "@/frontend/components/layout/back-button"
 
 interface PasskeyItem {
   id: string
@@ -282,9 +283,7 @@ export default function AccountSecurityPage() {
     <div className="min-h-screen bg-background">
       <div className="border-b border-border bg-card/60 backdrop-blur sticky top-0 z-10">
         <div className="mx-auto max-w-5xl px-6 py-4 flex items-center justify-between gap-4">
-          <Link href="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
-          </Link>
+          <BackButton label="Back" />
           <Link href="/safety" className="text-xs font-medium text-primary hover:underline">
             Safety Resources
           </Link>

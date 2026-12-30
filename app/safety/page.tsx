@@ -1,7 +1,8 @@
 import Link from "next/link"
-import { ShieldAlert, ExternalLink, Phone, ArrowLeft, Info } from "lucide-react"
+import { ShieldAlert, ExternalLink, Phone, Info } from "lucide-react"
 import { INDIA_SAFETY_RESOURCES } from "@/backend/lib/trust-safety-collections"
 import { RecruitmentSafetyBanner } from "@/frontend/components/safety/safety-banner"
+import { BackButton } from "@/frontend/components/layout/back-button"
 
 export const metadata = {
   title: "Safety Resources - CodeHiring",
@@ -13,9 +14,7 @@ export default function SafetyResourcesPage() {
     <div className="min-h-screen bg-background">
       <div className="border-b border-border bg-card/60 backdrop-blur sticky top-0 z-10">
         <div className="mx-auto max-w-4xl px-6 py-4 flex items-center justify-between gap-4">
-          <Link href="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to CodeHiring
-          </Link>
+          <BackButton label="Back" />
           <Link href="/support" className="text-sm font-medium text-primary hover:underline">
             Help &amp; Support
           </Link>

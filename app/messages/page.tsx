@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { MessageSquare, Send, Archive, VolumeX, ArrowLeft, Search, Check, X, AlertTriangle } from "lucide-react"
+import { MessageSquare, Send, Archive, VolumeX, Search, Check, X, AlertTriangle } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
+import { BackButton } from "@/frontend/components/layout/back-button"
 import { RecruitmentSafetyBanner } from "@/frontend/components/safety/safety-banner"
 import { ReportDialog } from "@/frontend/components/safety/report-dialog"
 
@@ -118,9 +119,7 @@ export default function MessagesPage() {
     <div className="min-h-screen bg-background">
       <div className="border-b border-border bg-card/60 backdrop-blur sticky top-0 z-10">
         <div className="mx-auto max-w-6xl px-6 py-4 flex items-center justify-between gap-4">
-          <Link href="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Home
-          </Link>
+          <BackButton label="Back" />
           <span className="text-xs text-muted-foreground">Protected in transit (TLS) &amp; access-controlled storage</span>
         </div>
       </div>

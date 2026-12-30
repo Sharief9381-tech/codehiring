@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { LifeBuoy, CheckCircle2, ArrowLeft, ShieldAlert, Clock } from "lucide-react"
+import { LifeBuoy, CheckCircle2, ShieldAlert, Clock } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
+import { BackButton } from "@/frontend/components/layout/back-button"
 
 interface Ticket {
   ticketRef: string
@@ -89,9 +90,7 @@ export default function SupportPage() {
     <div className="min-h-screen bg-background">
       <div className="border-b border-border bg-card/60 backdrop-blur sticky top-0 z-10">
         <div className="mx-auto max-w-5xl px-6 py-4 flex items-center justify-between gap-4">
-          <Link href="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to CodeHiring
-          </Link>
+          <BackButton label="Back" />
           <Link href="/safety" className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-600 dark:text-amber-400 hover:underline">
             <ShieldAlert className="h-4 w-4" aria-hidden="true" /> Safety Resources
           </Link>
