@@ -304,16 +304,15 @@ export function LandingPage() {
               {/* headline */}
               <motion.h1 initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.1 }}
                 className="text-5xl sm:text-6xl lg:text-7xl font-black text-white leading-[1.05] tracking-tight mb-5">
-                Find Talent.<br />
-                <span className="gradient-text">Based on Skills,</span><br />
-                Not Resumes.
+                Where Skills<br />
+                <span className="gradient-text">Meet Opportunity.</span>
               </motion.h1>
 
               {/* typewriter removed — was overclaiming */}
 
               <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.3 }}
                 className="text-zinc-400 max-w-xl leading-relaxed mb-8 text-base">
-                Practice DSA, take company-specific mock assessments, and build a verified coding profile that recruiters and colleges can trust.
+                Connecting students, colleges, and recruiters through verified skills and smarter hiring.
               </motion.p>
 
               {/* CTAs */}
