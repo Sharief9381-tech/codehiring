@@ -8,15 +8,18 @@ import { Button } from "@/frontend/components/ui/button"
 import { Menu, X, Sun, Moon, LayoutDashboard, LogIn } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 
-function getDashboardHrefFromRoleCookie(): string | null {
-  if (typeof document === "undefined") return null
-  const match = document.cookie.match(/(?:^|;\s*)session_role=([^;]+)/)
-  const role = match ? decodeURIComponent(match[1]).trim().toLowerCase() : ""
+function getDashboardHrefFromRole(roleRaw: string | null | undefined): string | null {
+  const role = String(roleRaw ?? "").trim().toLowerCase()
   if (role === "student") return "/student/dashboard"
   if (role === "college" || role === "college_admin" || role === "placement_officer") return "/college/dashboard"
   if (role === "recruiter" || role === "company_admin") return "/recruiter/dashboard"
   if (role === "admin" || role === "super_admin") return "/admin"
   return null
+}
+
+function hasRoleCookie(): boolean {
+  if (typeof document === "undefined") return false
+  return /(?:^|;\s*)session_role=[^;]+/.test(document.cookie)
 }
 
 const NAV_LINKS = [
@@ -37,10 +40,31 @@ export function Header() {
 
   useEffect(() => {
     setMounted(true)
-    setDashboardHref(getDashboardHrefFromRoleCookie())
     const onScroll = () => setScrolled(window.scrollY > 20)
     window.addEventListener("scroll", onScroll)
-    return () => window.removeEventListener("scroll", onScroll)
+
+    let active = true
+    if (hasRoleCookie()) {
+      fetch("/api/auth/user", { credentials: "include", cache: "no-store" })
+        .then(async (res) => {
+          if (!active) return
+          if (res.ok) {
+            const data = await res.json().catch(() => null)
+            setDashboardHref(getDashboardHrefFromRole(data?.user?.role))
+          } else {
+            document.cookie = "session_role=; Max-Age=0; path=/"
+            setDashboardHref(null)
+          }
+        })
+        .catch(() => {
+          if (active) setDashboardHref(null)
+        })
+    }
+
+    return () => {
+      active = false
+      window.removeEventListener("scroll", onScroll)
+    }
   }, [])
 
   const isDark = theme === "dark"
