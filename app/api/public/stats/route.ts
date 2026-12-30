@@ -7,6 +7,7 @@ export async function GET() {
   const unavailable = {
     available: false,
     students: null,
+    colleges: null,
     companies: null,
     platforms: null,
   }
@@ -31,6 +32,7 @@ export async function GET() {
     return NextResponse.json({
       available: true,
       students: roleMap["student"] ?? 0,
+      colleges: roleMap["college"] ?? 0,
       companies: roleMap["recruiter"] ?? 0,
       platforms: 8,
     })

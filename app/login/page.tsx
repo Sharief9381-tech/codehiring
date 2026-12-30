@@ -20,6 +20,7 @@ const features = [
 
 interface LiveStats {
   students: number
+  colleges: number
   companies: number
   platforms: number
 }
@@ -117,6 +118,11 @@ function LoginPageInner() {
       suffix: "",
     },
     {
+      value: loading ? "…" : (typeof stats?.colleges === "number" ? stats.colleges : "—"),
+      label: "Colleges",
+      suffix: "",
+    },
+    {
       value: loading ? "…" : (typeof stats?.companies === "number" ? stats.companies : "—"),
       label: "Recruiters",
       suffix: "",
@@ -186,9 +192,9 @@ function LoginPageInner() {
             <LiveIndicator />
 
             {/* Stats row - fixed height prevents layout shift */}
-            <div style={{ display: "flex", gap: 16, marginBottom: 32, minHeight: 62 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 32, minHeight: 62 }}>
               {loading
-                ? [0,1,2].map(i => (
+                ? [0,1,2,3].map(i => (
                   <div key={i} style={{
                     background: "rgba(124,58,237,0.08)", border: "1px solid rgba(139,92,246,0.12)",
                     borderRadius: 12, padding: "10px 18px", minWidth: 72,
